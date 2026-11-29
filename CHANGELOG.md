@@ -25,6 +25,8 @@ Tested live with the real Low model (qwen3.5:9b): 35 questions plus 6 questions 
 - **The closing question about you is dropped** when the answer before it stands on its own. A short clarifying question ("Did you mean the film or the book?") stays.
 - **It no longer makes up a reading or source it wasn't shown**; it says it hasn't seen it.
 
+Re-tested live: 41 of 41 answers right, only 1 reply ending in a question (was over 20), and 8 of 11 writing requests copied exactly the suggestion. The other three (a grammar check, a summary and a book citation) got worse with the marking, so the instruction now asks for the finished, corrected text in full sentences. That last change still needs its own live check.
+
 ## 0.35.4 — Voice commands, measured and made reliable
 
 Every command was simulated the way it really arrives by voice. That means plain, casual, vague and niche wordings, each written the way different hearing engines write it ("6 p.m.", "6 PM", "six p m", digits or words), with and without the wake word, and with fillers like "um", "can you" and "thanks". About 11,000 spoken lines in all.

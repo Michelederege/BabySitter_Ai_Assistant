@@ -288,8 +288,10 @@ def read_open_draft(
 # text and not "That sentence now agrees with itself. Does that work?".
 COPY_OPEN, COPY_CLOSE = "<copy>", "</copy>"
 COPY_FORMAT = (
-    " (Format for this answer: first the exact text to paste, between <copy> and </copy>, with nothing "
-    "else inside the markers. After it, at most one short sentence. Do not end with a question.)"
+    " (Do the task fully and correctly first: a correction is the fixed version, never the original words; "
+    "a summary or a paragraph is complete sentences; a citation follows that style's own order and punctuation. "
+    "Put that finished text, and only it, between <copy> and </copy>. After it, at most one short sentence. "
+    "Do not end with a question.)"
 )
 _WRITE_ASK = re.compile(
     r"\b(?:write|rewrite|re-write|reword|rephrase|paraphrase|proofread|fix|correct|edit|improve|polish|tidy|"
@@ -340,7 +342,8 @@ def split_copy(reply: str) -> tuple[str, str]:
     text = reply or ""
     marked = re.search(r"<copy>\s*(.*?)\s*(?:</copy>|$)", text, flags=re.IGNORECASE | re.DOTALL)
     if marked and marked.group(1).strip():
-        return marked.group(1).strip(), strip_copy_marks(text)
+        # Quote marks around the whole suggestion are not part of it.
+        return marked.group(1).strip().strip('"“”').strip(), strip_copy_marks(text)
     clean = strip_copy_marks(text)
     lead = _LEAD_IN.search(clean)
     if lead:
