@@ -349,7 +349,7 @@ def split_copy(reply: str) -> tuple[str, str]:
         if inside and len(inside.group(1).split()) >= 3:
             return inside.group(1).strip(), clean
         # Commentary after the text ("That fixes the verbs.", "Does that work?") is not pasted.
-        after = re.split(r"(?<=[.!?])\s+(?=(?:This|That|It|These|Those|Does|Do|Would|Want|Let me|I )\b)", after)[0].strip()
+        after = re.split(r"(?<=[.!?])\s+(?=(?:That (?:should|will|fixes|makes|reads|covers|keeps|way)|Does|Do you|Would|Want|Let me|Hope|I (?:fixed|changed|kept|made|hope))\b)", after)[0].strip()
         if len(after.split()) >= 3:
             return after.strip(' "“”'), clean
     quoted = re.findall(r"[\"“]([^\"”]{20,})[\"”]", clean)
