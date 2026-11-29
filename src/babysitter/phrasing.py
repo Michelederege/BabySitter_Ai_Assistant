@@ -96,6 +96,8 @@ class PhraseBook:
             return "It's time. This is your alarm."
         if lowered == "wake up":
             return "Time to wake up."
+        if lowered == "timer":
+            return "Time's up. Your timer is done."
         if lowered.startswith("to "):
             return f"Time to {clean[3:].strip()}."
         return f"Reminder: {clean}."

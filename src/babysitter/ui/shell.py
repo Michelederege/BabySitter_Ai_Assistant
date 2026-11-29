@@ -3179,6 +3179,14 @@ class Shell:
         from babysitter.commands import strip_typed_name
 
         text = strip_typed_name(text, self.controller.settings.keyword)
+        try:
+            from babysitter.personality import persona_name
+
+            nickname = persona_name()
+        except Exception:  # noqa: BLE001
+            nickname = ""
+        if nickname:
+            text = strip_typed_name(text, nickname)
         typed_quick = match_quick_command(text)
         if typed_quick is not None and typed_quick.kind == "undo":
             self.window.home.typed.clear()
@@ -5753,6 +5761,7 @@ class Shell:
         if items is None:
             items = load_list("schedule.json")
         pending = None
+        pending_moment = now
         rung = getattr(self, "_rung_ids", None)
         if rung is None:
             rung = self._rung_ids = set()
@@ -5768,9 +5777,9 @@ class Shell:
                 continue
             if moment.tzinfo is None:
                 moment = moment.replace(tzinfo=now.tzinfo)
-            if moment <= now:
-                pending = item
-                break
+            # The earliest due rings first, not the one saved first.
+            if moment <= now and (pending is None or moment < pending_moment):
+                pending, pending_moment = item, moment
         if pending is None:
             return
         pending["fired"] = "yes"
@@ -5784,6 +5793,18 @@ class Shell:
         from babysitter.phrasing import PhraseBook
 
         speech = PhraseBook.ring_line(str(pending.get("text") or ""))
+        if now - pending_moment > timedelta(minutes=15):
+            # Missed while BabySitter was closed or the PC asleep: say so, or a
+            # two-day-old reminder sounded as if it were due now.
+            from babysitter.commands import spoken_clock
+
+            day = pending_moment.date()
+            when = (
+                f"at {spoken_clock(pending_moment)}" if day == now.date()
+                else f"yesterday at {spoken_clock(pending_moment)}" if day == (now - timedelta(days=1)).date()
+                else f"on {pending_moment.strftime('%A, %B')} {pending_moment.day}"
+            )
+            speech = f"Missed earlier, due {when}. {speech}"
         self.window.home.set_reply(
             "reminder",
             speech,

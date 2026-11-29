@@ -2,6 +2,33 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## 0.35.3 — A deeper bug sweep
+
+Five kinds of testing beyond single sentences:
+- About 10,500 garbled and odd lines thrown at every command reader. None crashed.
+- Reminders checked across clock changes, month ends, year end and leap years.
+- 287 damaged or odd saved files. BabySitter now opens and works with every one.
+- Multi-step conversations driven through the real window.
+- The reminder clock running live.
+
+**Fixed:**
+- **A goal saved without an ID crashed "what are my goals".** Worse, deleting one such item deleted every one of them, because they all matched the same empty ID. Every saved item now gets its own ID when the file is read.
+- **"On the 31st at 9" said on the 31st after 9** got no time and never rang. It now goes to the next month that has a 31st. A weekday still moves a week, and a named date like "December 1st" still never slides.
+- **"In 1 hour" across a clock change** rang at the right moment but showed and said the old clock's time. It now says the time your clock will actually read.
+- **Reminders missed while BabySitter was closed** were said as if due right now. One that's more than 15 minutes late now begins "Missed earlier, due yesterday at 9:00 AM…".
+- **Several reminders due at once** now ring earliest first, not in the order they were saved.
+- **A finished timer** said "Reminder: Timer." It now says "Time's up. Your timer is done."
+- **"Open number 0"** went to the AI and started loading the model. It now says the list's range.
+- **Typing the nickname** you gave ("call yourself Jarvis") at the start or end of a line is now dropped too, like the wake word.
+- "Run a marathon is done" now starts with a capital.
+
+**Checked and fine:**
+- Each reminder rings exactly once.
+- A cancelled timer stays silent, and with two timers, cancelling one leaves the other.
+- Undo works, including with nothing to undo.
+- A weather question asks for your town first.
+- Nothing left the PC during any of the conversations.
+
 ## 0.35.2 — 393 everyday wordings checked
 
 Nearly 400 everyday ways of asking were run through the command reader, each with the answer it should give. 25 came out wrong. All are fixed or deliberately left to the chat, and the whole list is now a test, so they stay fixed.

@@ -30,7 +30,24 @@ def load_list(name: str) -> list[dict]:
     if not isinstance(raw, list):
         _keep_unreadable(path)
         return []
-    return [item for item in raw if isinstance(item, dict)]
+    items = [item for item in raw if isinstance(item, dict)]
+    # An item with no id (an older file, or one edited by hand) crashed "what
+    # are my goals", and removing one such item removed every one of them,
+    # since they all matched the empty id. Each gets its own id, saved once.
+    seen: set[str] = set()
+    changed = False
+    for item in items:
+        item_id = item.get("id")
+        if not isinstance(item_id, str) or not item_id or item_id in seen:
+            item["id"] = uuid.uuid4().hex[:10]
+            changed = True
+        seen.add(item["id"])
+    if changed:
+        try:
+            save_list(name, items)
+        except OSError:
+            pass  # still usable in memory; the next save writes the ids
+    return items
 
 
 def _keep_unreadable(path: Path) -> None:

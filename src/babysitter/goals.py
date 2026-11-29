@@ -311,7 +311,7 @@ def apply_spoken(items: list[dict], command: QuickCommand, last_id: str = "") ->
     if kind == "goals":
         speech = goals_speech(stored)
         pending = open_goals(stored)
-        last_id = pending[0]["id"] if len(pending) == 1 else ""
+        last_id = str(pending[0].get("id") or "") if len(pending) == 1 else ""
     elif kind == "goal_show":
         found, speech = _resolve(command.detail, stored, last_id)
         if found is not None:
@@ -345,10 +345,10 @@ def apply_spoken(items: list[dict], command: QuickCommand, last_id: str = "") ->
                 speech = f"Dropped {name}."
                 last_id = ""
             elif str(found.get("done") or "") == "yes":
-                speech = f"{name} is already done."
+                speech = f"{name[:1].upper()}{name[1:]} is already done."
             else:
                 found["done"] = "yes"
-                speech = f"{name} is done. It stays on the Board."
+                speech = f"{name[:1].upper()}{name[1:]} is done. It stays on the Board."
     else:
         speech = goals_speech(stored)
     return GoalTurn(kind, speech, goals_detail(stored), stored, last_id, added_id, True)

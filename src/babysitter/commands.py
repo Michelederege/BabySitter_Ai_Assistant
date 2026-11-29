@@ -893,7 +893,9 @@ def _open_index(phrase: str) -> int | None:
     token = match.group(1)
     if token.isdigit():
         value = int(token)
-        return value if 1 <= value <= 99 else None
+        # 0 and numbers past the list still count as asking to open one, so the
+        # window says the list's range instead of sending "open 0" to the AI.
+        return value if 0 <= value <= 999 else None
     return _OPEN_WORDS.get(token)
 
 
@@ -1686,21 +1688,21 @@ def _day_number(digits: str | None, word: str | None) -> int | None:
     return _ORDINALS.get(" ".join((word or "").split()))
 
 
-def _named_day(folded: str, now: datetime) -> tuple[int, tuple[int, int], bool] | None:
-    """Days from today that the words name, their slice, and whether that day may roll a week on.
+def _named_day(folded: str, now: datetime) -> tuple[int, tuple[int, int], int] | None:
+    """Days from today that the words name, their slice, and how many days it may roll on (0: never).
 
     "Friday" said on a Friday after the time has passed means next Friday, so
     a weekday naming today may move on seven days. A date never moves.
     """
     after = _DAY_AFTER.search(folded)
     if after:
-        return 2, after.span(), False
+        return 2, after.span(), 0
     ahead = _IN_DAYS.search(folded)
     if ahead:
         count = 1 if ahead.group(1) in {"a", "an", "one"} else 2 if ahead.group(1) == "a couple of" else _count_words(ahead.group(1))
         if count is not None and 0 < count <= 366:
             days = count * (7 if ahead.group(2).startswith("week") else 1)
-            return days, ahead.span(), False
+            return days, ahead.span(), 0
     for pattern, month_group, digit_group, word_group in ((_MONTH_FIRST, 1, 2, 3), (_DAY_FIRST, 3, 1, 2)):
         match = pattern.search(folded)
         if not match:
@@ -1717,7 +1719,7 @@ def _named_day(folded: str, now: datetime) -> tuple[int, tuple[int, int], bool] 
             except ValueError:
                 day = None
             if day is not None and day >= today:
-                return (day - today).days, match.span(), False
+                return (day - today).days, match.span(), 0
         return None
     match = _BARE_DATE.search(folded)
     if match:
@@ -1726,20 +1728,27 @@ def _named_day(folded: str, now: datetime) -> tuple[int, tuple[int, int], bool] 
             today = now.date()
             year, month = today.year, today.month
             # Today counts (the time may still be ahead); the 31st skips short months.
-            for _ in range(13):
+            # Said on the day after its time has gone, it rolls to the next month that has it.
+            found: list[date] = []
+            for _ in range(15):
                 try:
                     day = date(year, month, number)
                 except ValueError:
                     day = None
                 if day is not None and day >= today:
-                    return (day - today).days, match.span(), False
+                    found.append(day)
+                    if len(found) == 2:
+                        break
                 year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+            if found:
+                roll = (found[1] - found[0]).days if len(found) == 2 and found[0] == today else 0
+                return (found[0] - today).days, match.span(), roll
     match = _WEEKDAY_RE.search(folded)
     if match:
         ahead = (_WEEKDAYS[match.group(2)] - now.weekday()) % 7
         if match.group(1) == "next" and ahead == 0:
             ahead = 7
-        return ahead, match.span(), ahead == 0
+        return ahead, match.span(), 7 if ahead == 0 else 0
     return None
 
 
@@ -1921,7 +1930,7 @@ def _locate_when(
         if moment is not None and named is not None and moment.date() != (now + timedelta(days=earliest)).date():
             # The time on the named day has gone: the same weekday next week, or
             # for a date, no reading at all (it never slides to the day after).
-            moment = read(earliest + 7) if named[2] else None
+            moment = read(earliest + named[2]) if named[2] else None
         return moment
 
     colon = re.search(r"(?:\bat\s+)?\b(\d{1,2}):(\d{2})\s*(am|pm)?\b", folded)
@@ -1943,6 +1952,10 @@ def _locate_when(
         return placed(moment, match.span())
     if clocks_only:
         return None
+    if named is not None and named[0] == 0 and named[2] and _BARE_DATE.fullmatch(folded[named[1][0]:named[1][1]]):
+        # "On the 31st to pay", said on the 31st after 9: the next month's.
+        morning = _on_day(now, 0, 9, 0)
+        return placed(morning if morning > now else _on_day(now, named[2], 9, 0), named[1])
     if named is not None and named[0] > 0 and not _REL_RE.search(folded):
         said = folded[named[1][0]:named[1][1]]
         # "Remind me on Friday to pay rent": that morning, like "tomorrow". A
@@ -1987,7 +2000,8 @@ def _locate_when(
             seconds += part
             span = (span[0], span[1] + (more.end() if more else 0) + extra.end())
         if seconds is not None and not earliest:
-            return placed(now + timedelta(seconds=seconds), span)
+            # Counted on the real clock: across a clock change the wall time is the new one.
+            return placed((now + timedelta(seconds=seconds)).astimezone(), span)
     if earliest:
         word = re.search(r"\btomorrow\b", folded)
         if word:
