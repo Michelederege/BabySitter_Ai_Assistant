@@ -268,6 +268,9 @@ class _BenchJob(QThread):
         self.finished_text.emit(format_benchmark(samples))
 
 
+from babysitter.writing import strip_copy_marks  # noqa: E402
+
+
 class _AskJob(QThread):
     first_token = Signal()
     lead_ready = Signal(str)
@@ -356,7 +359,7 @@ class _AskJob(QThread):
                     sent_token = True
                 if sent_lead:
                     continue
-                lead = closed_lead(strip_thinking("".join(parts)))
+                lead = closed_lead(strip_copy_marks(strip_thinking("".join(parts))))
                 if lead:
                     self.lead_ready.emit(lead)
                     sent_lead = True
@@ -1125,6 +1128,7 @@ class Shell:
         settings.quiet_hours.toggled.connect(lambda on: self._set_flag("quiet_hours", on))
         settings.alerts_when_off.toggled.connect(self._set_alerts_when_off)
         settings.save_conversations.toggled.connect(lambda on: self._set_flag("save_conversations", on))
+        settings.copy_suggestions.toggled.connect(lambda on: self._set_flag("copy_suggestions", on))
         settings.side_button.toggled.connect(lambda on: self._set_flag("side_button", on))
         settings.searx_enabled.toggled.connect(lambda on: self._set_flag("searx_enabled", on))
         settings.weather_save.clicked.connect(lambda: self._save_town(settings.weather_town.text()))
@@ -3280,6 +3284,10 @@ class Shell:
         self._finished_phrases = []
         self._logged_turn = False
         self._turn_id += 1
+        from babysitter.writing import COPY_FORMAT, wants_copy_text
+
+        # A rewrite, a fix, a thesis: the model marks the text to paste.
+        self._copy_wanted = wants_copy_text(text)
         if getattr(self, "_clock", None) is None:
             self._clock = TurnClock()
         self._clock.mark("transcript")
@@ -3303,7 +3311,7 @@ class Shell:
         job = _AskJob(
             self.controller.ollama,
             mode.model,
-            text,
+            text + (COPY_FORMAT if self._copy_wanted else ""),
             mode.num_ctx,
             history,
             images,
@@ -3572,17 +3580,27 @@ class Shell:
         if turn and not self._same_turn(turn):
             return
         early = getattr(self, "_early_lead", "")
+        from babysitter.writing import split_copy
+
+        had_marks = "<copy>" in (reply or "").lower()
+        copy_text, reply = split_copy(reply)
+        if not getattr(self, "_copy_wanted", False) and not had_marks:
+            copy_text = ""  # an ordinary answer: "copy that" copies all of it, as before
         if int(self.controller.settings.proactivity) < 3:
             # "Want another one?" at the end of every reply is the most robotic habit
             # a small model has. Proactivity 3 and up keeps the offers.
-            from babysitter.plugins.voice.speech import trim_closing_offer
+            from babysitter.plugins.voice.speech import trim_closing_offer, trim_closing_question
 
-            reply = trim_closing_offer(reply)
+            reply = trim_closing_question(trim_closing_offer(reply))
         spoken, rest = voice_and_rest(reply)
         spoken = spoken or early or "I don't have an answer for that."
         # A new reply: "copy that" now means this reply, not an older citation or screen text.
-        self._last_copy = ""
+        self._last_copy = copy_text
         self._last_copy_rich = False
+        if copy_text and self.controller.settings.copy_suggestions:
+            # Ready to paste: what was suggested, and only that, is on the clipboard.
+            QApplication.clipboard().setText(copy_text)
+            spoken = f"{spoken} It's copied."
         saved_request = self._maybe_save_request(getattr(self, "_pending_line", ""), reply)
         if saved_request:
             spoken = f"{spoken} {saved_request}"
@@ -3617,6 +3635,9 @@ class Shell:
         note = nudge(level, bool(rest), fact, weekly)
         self._nudge = note
         detail = unread_detail(spoken, reply)
+        if copy_text:
+            where = "On the clipboard, ready to paste with Ctrl+V:" if self.controller.settings.copy_suggestions else "Say copy that, or press Copy, to copy just this:"
+            detail = f"{where}\n\n{copy_text}"
         if note:
             detail = f"{detail}\n\n{note}".strip() if detail else note
         self.window.home.set_reply(heard, spoken, detail)
@@ -3722,6 +3743,12 @@ class Shell:
         self.window.home.set_reply(title, "Pinned.", "The card stays on this PC.")
 
     def _copy_reply(self) -> None:
+        suggestion = getattr(self, "_last_copy", "")
+        if suggestion and not getattr(self, "_last_copy_rich", False):
+            QApplication.clipboard().setText(suggestion)
+            self.controller._remember("Copied the suggestion.")
+            self.window.home.set_history(self.controller.history)
+            return
         spoken = self.window.home.spoken.text().strip()
         detail = self.window.home.reply_detail.text().strip()
         text = "\n\n".join(part for part in (spoken, detail) if part)

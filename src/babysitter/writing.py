@@ -8,6 +8,7 @@ text, is refused before the request is made.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -278,3 +279,81 @@ def read_open_draft(
     if start:
         speech += f" It opens with: {start}"
     return OpenDraft(choice.name, speech, note, start)
+
+
+
+# ---------- Paste-ready suggestions (0.35.5) ----------
+# "Rewrite this", "fix my grammar", "give me a thesis": the reply carries a piece
+# of text to paste. The model is asked to mark it, so copying takes only that
+# text and not "That sentence now agrees with itself. Does that work?".
+COPY_OPEN, COPY_CLOSE = "<copy>", "</copy>"
+COPY_FORMAT = (
+    " (Format for this answer: first the exact text to paste, between <copy> and </copy>, with nothing "
+    "else inside the markers. After it, at most one short sentence. Do not end with a question.)"
+)
+_WRITE_ASK = re.compile(
+    r"\b(?:write|rewrite|re-write|reword|rephrase|paraphrase|proofread|fix|correct|edit|improve|polish|tidy|"
+    r"shorten|lengthen|expand|translate|cite|citation|reference|thesis|topic sentence|conclusion|introduction|"
+    r"intro|opening line|hook|summari[sz]e|summary|outline|caption|draft|synonyms?|antonyms?|"
+    r"check (?:my|the|this) (?:grammar|spelling|sentence|paragraph|essay|draft|writing)|"
+    r"make (?:this|it|that|my) (?:\w+ )?(?:sound|more|less|shorter|longer|clearer|better|formal|academic|casual))\b",
+    re.IGNORECASE,
+)
+_ASKS_ABOUT_WRITING = re.compile(
+    r"^\W*(?:what(?:'s| is| are)? (?:a|an|the)\b|how (?:do|does|should|can|long)|why\b|who\b|when\b|where\b|"
+    r"is (?:it|this|my)\b|does\b|should i\b)",
+    re.IGNORECASE,
+)
+
+
+def wants_copy_text(prompt: str) -> bool:
+    """A request for text to use: write, rewrite, fix, cite, a thesis, a summary.
+
+    "What is a thesis statement?" asks about writing; it is not a request for one.
+    """
+    line = " ".join((prompt or "").split())
+    if not line or _ASKS_ABOUT_WRITING.match(line):
+        return False
+    return bool(_WRITE_ASK.search(line))
+
+
+def strip_copy_marks(text: str) -> str:
+    """The reply as it is said and shown: the markers out, their text kept."""
+    cleaned = re.sub(r"\s*</?copy>\s*", " ", text or "", flags=re.IGNORECASE)
+    return re.sub(r"[ \t]+", " ", cleaned).strip()
+
+
+_LEAD_IN = re.compile(
+    r"(?:here(?:'s| is) (?:the |a |an |your |my )?[^:\n]{0,40}|you'?d write|you could write|you could say|"
+    r"it would be|that would be|try(?: this)?|corrected|rewritten|revised)\s*:\s*",
+    re.IGNORECASE,
+)
+
+
+def split_copy(reply: str) -> tuple[str, str]:
+    """(the text to paste, the reply without the markers). The first is "" when none was found.
+
+    The marked text is used when the model marked it. A small model sometimes
+    doesn't, so a "Here's the corrected version: ..." lead-in or a quoted
+    sentence of six words or more is taken instead.
+    """
+    text = reply or ""
+    marked = re.search(r"<copy>\s*(.*?)\s*(?:</copy>|$)", text, flags=re.IGNORECASE | re.DOTALL)
+    if marked and marked.group(1).strip():
+        return marked.group(1).strip(), strip_copy_marks(text)
+    clean = strip_copy_marks(text)
+    lead = _LEAD_IN.search(clean)
+    if lead:
+        after = clean[lead.end():].strip()
+        inside = re.match(r"[\"“]([^\"”]+)[\"”]", after)
+        if inside and len(inside.group(1).split()) >= 3:
+            return inside.group(1).strip(), clean
+        # Commentary after the text ("That fixes the verbs.", "Does that work?") is not pasted.
+        after = re.split(r"(?<=[.!?])\s+(?=(?:This|That|It|These|Those|Does|Do|Would|Want|Let me|I )\b)", after)[0].strip()
+        if len(after.split()) >= 3:
+            return after.strip(' "“”'), clean
+    quoted = re.findall(r"[\"“]([^\"”]{20,})[\"”]", clean)
+    long_quotes = [q for q in quoted if len(q.split()) >= 6]
+    if long_quotes:
+        return max(long_quotes, key=len).strip(), clean
+    return "", clean

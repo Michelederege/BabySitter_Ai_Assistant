@@ -46,6 +46,7 @@ class Settings:
     # UI v3, Memory: when off, the conversation is kept only while the window
     # is open, for follow-ups, and nothing is written to History.
     save_conversations: bool = True
+    copy_suggestions: bool = True
     detect_games: bool = True
     game_processes: list[str] = field(default_factory=list)
     orb_x: int | None = None
@@ -104,6 +105,7 @@ class Settings:
             "game_mode_ask": self.game_mode_ask,
             "alerts_when_off": self.alerts_when_off,
             "save_conversations": self.save_conversations,
+            "copy_suggestions": self.copy_suggestions,
             "detect_games": self.detect_games,
             "game_processes": list(self.game_processes),
             "orb_x": self.orb_x,
@@ -458,6 +460,7 @@ def settings_from_dict(data: dict) -> Settings:
         game_mode_ask=bool(data.get("game_mode_ask", False)),
         alerts_when_off=bool(data.get("alerts_when_off", True)),
         save_conversations=bool(data.get("save_conversations", True)),
+        copy_suggestions=bool(data.get("copy_suggestions", True)),
         detect_games=bool(data.get("detect_games", True)),
         game_processes=_clean_games(data.get("game_processes")),
         orb_x=orb_x if isinstance(orb_x, int) else None,

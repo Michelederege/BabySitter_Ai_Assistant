@@ -260,6 +260,13 @@ class SettingsPage(QWidget):
             "so follow-up questions still work, and nothing is written to History."
         )
         self._sec('privacy').addWidget(self.save_conversations)
+        self.copy_suggestions = QCheckBox("Copy writing suggestions so I can paste them")
+        self.copy_suggestions.setAccessibleName("Copy writing suggestions automatically")
+        self.copy_suggestions.setToolTip(
+            "On: a rewrite, a fixed sentence, a thesis or a citation goes straight to the clipboard, ready "
+            "to paste with Ctrl+V. It replaces what was on the clipboard. Off: say copy that."
+        )
+        self._sec('privacy').addWidget(self.copy_suggestions)
 
         self._sec('voice').addWidget(self._label("Microphone"))
         mic_hint = QLabel(
@@ -466,6 +473,7 @@ class SettingsPage(QWidget):
         self.quiet_hours.setChecked(settings.quiet_hours)
         self.alerts_when_off.setChecked(settings.alerts_when_off)
         self.save_conversations.setChecked(settings.save_conversations)
+        self.copy_suggestions.setChecked(settings.copy_suggestions)
         self.quiet_start.setText(settings.quiet_start)
         self.quiet_end.setText(settings.quiet_end)
         self.side_button.setChecked(settings.side_button)
@@ -552,6 +560,7 @@ class SettingsPage(QWidget):
             self.quiet_hours,
             self.alerts_when_off,
             self.save_conversations,
+            self.copy_suggestions,
             self.side_button,
             self.searx_enabled,
             self.quit_off,

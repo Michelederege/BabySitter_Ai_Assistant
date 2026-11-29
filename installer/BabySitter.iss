@@ -4,7 +4,7 @@
 ; A silent install does not delete anything in %LOCALAPPDATA%\BabySitter.
 
 #define MyAppName "BabySitter"
-#define MyAppVersion "0.35.4"
+#define MyAppVersion "0.35.5"
 #define MyAppExeName "BabySitter.exe"
 
 [Setup]

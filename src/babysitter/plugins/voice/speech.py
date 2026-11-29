@@ -517,3 +517,31 @@ def trim_closing_offer(reply: str) -> str:
     if len(kept.split()) < 2 or kept[-1:] not in ".!?":
         return reply
     return kept
+
+
+
+_CURIOUS = re.compile(
+    r"^(?:are|do|did|does|is|have|has|was|were|would|will|could|can|which|what|how|or|anything)\b[^?]*\byou(?:r|'re|'ve)?\b[^?]*\?$",
+    re.IGNORECASE,
+)
+
+
+def trim_closing_question(reply: str) -> str:
+    """Drop a closing question about the user when the answer before it stands on its own.
+
+    "Are you planning a trip there?", "Do you need this for cooking?": the small
+    model asked one after nearly every answer (20 of 35 in the 0.35.5 test).
+    A short reply that is mostly a question ("Did you mean the film or the
+    book?") is kept: that one needs the answer.
+    """
+    text = (reply or "").rstrip()
+    if not text.endswith("?"):
+        return reply
+    parts = re.split(r"(?<=[.!?])\s+", text)
+    if len(parts) < 2:
+        return reply
+    last = parts[-1].strip()
+    kept = " ".join(parts[:-1]).strip()
+    if len(kept.split()) < 8 or not _CURIOUS.match(last):
+        return reply
+    return kept

@@ -611,6 +611,8 @@ VOICE_SYSTEM = (
     "A yes or a no is for one change to this PC, or for something that leaves it. "
     "Rules: use the conversation so far, including local tool, file, reminder, or scan turns. "
     "Do not invent a memory you were not given, or a fact you are unsure of; say you are not sure instead. "
+    "If a task mentions something you were not shown, like a reading, a source, or a rubric, say you haven't "
+    "seen it and help without it; never make one up. "
     "Do not paste shell commands, PowerShell, or Task Manager steps. "
     "A scan of this PC is performed before you are asked. Do not invent a scan result. "
     "Reminders, timers, the journal, and file search are saved on this PC before you are asked. "

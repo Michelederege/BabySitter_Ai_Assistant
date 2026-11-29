@@ -2,6 +2,29 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## 0.35.5 — Paste-ready suggestions, and fewer nosy questions
+
+Tested live with the real Low model (qwen3.5:9b): 35 questions plus 6 questions about assignment pages on a watched screen.
+
+**What the test found (before these changes):**
+- **Facts and maths: all 25 right.** One explanation was wrong: after giving the right circle formula, it said to multiply 3.14 by the radius and then square the result.
+- **Honest about what it can't know:** your sister's name, a 2030 World Cup, your breakfast. Follow-ups worked ("When was he born?" got Leonardo, 1452).
+- **Screen watching: 6 of 6 right.** Windows read 95 to 100% of the words, small text included. It answered a worksheet, a reading question, a lab table and a grammar fix. One flaw: asked to use "an example from the reading", it made one up.
+- **Speed:** first words in 0.4 to 1.5 s; finished in 1 to 3.5 s.
+- **It ended over 20 of 35 answers with a question about you**, like "Are you planning a trip there?" or "Do you need this for cooking?".
+- **Copying wasn't paste-ready.** "Copy that" after a rewrite copied the chatter too: "…That sentence now agrees with itself and makes sense. Does that version work for your report?"
+
+**Changed:**
+- **Paste-ready suggestions.** Ask for writing (rewrite, fix, check my grammar, a thesis, a topic sentence, a conclusion, a citation, a summary, synonyms, a draft) and:
+  - BabySitter asks the AI to mark the exact text to paste
+  - only that text goes on the clipboard, and it says "It's copied", so Ctrl+V pastes the suggestion
+  - the screen shows it under "On the clipboard, ready to paste"
+  - "copy that" and the Copy button copy only that text
+
+  If the AI forgets the markers, a "Here's the corrected version: …" lead-in or a quoted sentence is used instead. Settings, Privacy and data, **"Copy writing suggestions so I can paste them"** (on) controls the automatic copy. Off, say "copy that".
+- **The closing question about you is dropped** when the answer before it stands on its own. A short clarifying question ("Did you mean the film or the book?") stays.
+- **It no longer makes up a reading or source it wasn't shown**; it says it hasn't seen it.
+
 ## 0.35.4 — Voice commands, measured and made reliable
 
 Every command was simulated the way it really arrives by voice. That means plain, casual, vague and niche wordings, each written the way different hearing engines write it ("6 p.m.", "6 PM", "six p m", digits or words), with and without the wake word, and with fillers like "um", "can you" and "thanks". About 11,000 spoken lines in all.
