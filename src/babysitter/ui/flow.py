@@ -7,7 +7,7 @@ layout; wrap_wide_rows swaps any wide row of controls for one, in place.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLayout, QLineEdit, QSizePolicy, QWidget
 
 
@@ -57,8 +57,10 @@ class FlowLayout(QLayout):
         gap = self.spacing()
         for item in self._items:
             hint = item.sizeHint()
-            # A text box takes the whole line, so it stays usable.
-            wants_line = isinstance(item.widget(), QLineEdit)
+            # A text box takes the whole line, so it stays usable; one given
+            # a fixed small width (a time, say) sits in the row like a button.
+            box = item.widget()
+            wants_line = isinstance(box, QLineEdit) and box.maximumWidth() > 1000
             width = rect.width() if wants_line else min(hint.width(), rect.width())
             if x > rect.x() and (x + width > rect.right() + 1 or wants_line):
                 x, y, line = rect.x(), y + line + gap, 0
@@ -114,16 +116,71 @@ def wrap_wide_rows(root: QWidget, threshold: int = 300) -> int:
     return swapped
 
 
+class _RefitOnResize(QObject):
+    """Wrapped rows get taller as a list gets narrower, so measure again."""
+
+    def __init__(self, widget, max_rows: int) -> None:
+        super().__init__(widget)
+        self.max_rows = max_rows
+        self._width = -1
+
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.Resize and watched.width() != self._width:
+            self._width = watched.width()
+            fit_list(watched, self.max_rows)
+        return False
+
+
+def _wrap_rows(widget) -> None:
+    """Each row as tall as its words wrapped at the list's width.
+
+    Qt sizes a list row for one line even with word wrap on, so a line that
+    wrapped was drawn in a one-line row and its second line was cut off.
+    """
+    from PySide6.QtGui import QFontMetrics
+
+    widget.ensurePolished()
+    metrics = QFontMetrics(widget.font())
+    # The stylesheet's side padding, the frame, and a little room to spare.
+    room = max(widget.viewport().width() - 40, 60)
+    for index in range(widget.count()):
+        item = widget.item(index)
+        if item is None or widget.itemWidget(item) is not None:
+            continue
+        item.setSizeHint(QSize())
+        one_line = widget.sizeHintForRow(index)
+        text = item.text()
+        if not text or one_line <= 0:
+            continue
+        wrapped = metrics.boundingRect(QRect(0, 0, room, 100000), int(Qt.TextFlag.TextWordWrap), text).height()
+        extra = wrapped - metrics.height()
+        if extra > 0:
+            # A width of -1 makes Qt drop the whole hint, so give the real width.
+            item.setSizeHint(QSize(max(widget.viewport().width() - 2, 1), one_line + extra + 8))
+    widget.doItemsLayout()
+
+
 def fit_list(widget, max_rows: int = 10) -> None:
-    """A list as tall as its rows (up to max_rows), so a short list leaves no empty box."""
+    """A list as tall as its rows (up to max_rows), so a short list leaves no empty box.
+
+    The height follows the list's width: a line that wraps at a narrower
+    window was cut off when it was measured only once, at the first width.
+    """
     widget.setWordWrap(True)
     widget.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    refit = widget.findChild(_RefitOnResize)
+    if refit is None:
+        widget.setResizeMode(widget.ResizeMode.Adjust)
+        widget.installEventFilter(_RefitOnResize(widget, max_rows))
+    else:
+        refit.max_rows = max_rows
     rows = widget.count()
     if rows == 0:
         widget.setFixedHeight(0)
         widget.hide()
         return
     widget.show()
+    _wrap_rows(widget)
     shown = min(rows, max_rows)
     height = sum(max(widget.sizeHintForRow(i), 20) for i in range(shown))
     frame = widget.frameWidth() * 2

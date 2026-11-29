@@ -2,6 +2,24 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## 0.35.1 — Settings fits the window, and three command fixes
+
+**Settings looks like the rest of the window.** The Settings sections were older pages dropped in as they were, so:
+- In a narrow window Settings stayed about 640 px wide and its right side was cut off (sliders, their numbers, button rows). It now fits down to the smallest window.
+- Buttons no longer stretch across the whole section like banners; each keeps its own size, on the left.
+- The Speed, Pitch, Follow-up and Proactivity sliders line up, with their numbers on the right.
+- Long checkbox sentences wrap instead of holding the window wide; clicking the words still ticks the box.
+- The voice drop-down shrinks to fit.
+- Quiet hours now say **From** and **to** beside the two times, and the times sit on one row.
+- In a narrow window the row of section tabs scrolls to the one you picked.
+
+**Lists show all their words.** On Today, "No reminders yet…" and the inbox line were cut off when they needed two lines. A list row now grows with its text, and measures again when the window changes size.
+
+**Commands:**
+- "Remind me at midnight" never rang: it was saved with no time. It now rings at 12:00 AM.
+- "Set a timer for 1 hour 30 minutes" (or "an hour and 15 minutes", "2 minutes 30 seconds") became a reminder with no time. It is now a 90-minute timer.
+- "Remind me in 1 hour 30 minutes to stretch" rang after 1 hour, and saved the note as "30 minutes to stretch". It now rings after 90 minutes, with the note "stretch".
+
 ## 0.35.0 — Hard bugs: things that only go wrong now and then
 
 - **Reminders could stop ringing for good.** A reminder waits while BabySitter is speaking. If a reply ended oddly (replaced mid-stream, or a voice prompt dismissed), the "speaking" mark stayed on with nothing speaking, and no reminder rang again until a restart. Now a mark with no voice behind it is cleared, and a reply left open for five minutes is closed.

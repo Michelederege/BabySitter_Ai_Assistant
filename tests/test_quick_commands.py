@@ -210,3 +210,27 @@ def test_a_reminder_on_another_day_keeps_that_days_offset():
     elsewhere = datetime(2026, 3, 7, 20, 0, tzinfo=timezone(timedelta(hours=9)))
     if elsewhere.utcoffset() != elsewhere.astimezone().utcoffset():
         assert when_from("tomorrow at 9 am", elsewhere).utcoffset() == timedelta(hours=9)
+
+
+def test_midnight_and_lengths_in_two_parts():
+    """'At midnight' never rang, and '1 hour 30 minutes' lost its second part."""
+    from datetime import timedelta
+
+    now = datetime.now().astimezone()
+    midnight = match_quick_command("remind me at midnight to take my pills")
+    assert midnight.kind == "remind" and midnight.detail == "to take my pills"
+    due = datetime.fromisoformat(midnight.when)
+    assert (due.hour, due.minute) == (0, 0) and timedelta(0) < due - now <= timedelta(days=1)
+
+    assert match_quick_command("set a timer for 1 hour 30 minutes").seconds == 90 * 60
+    timer = match_quick_command("set a timer for an hour and 15 minutes to bake")
+    assert (timer.kind, timer.seconds, timer.detail) == ("timer", 75 * 60, "bake")
+    assert match_quick_command("set a timer for 2 minutes 30 seconds").seconds == 150
+
+    later = match_quick_command("remind me in 1 hour 30 minutes to stretch")
+    assert later.detail == "to stretch"
+    gap = datetime.fromisoformat(later.when) - now
+    assert timedelta(minutes=89) < gap <= timedelta(minutes=91)
+    # A number in the note is not a second length.
+    calls = match_quick_command("remind me in 2 hours to call 5 friends")
+    assert calls.detail == "to call 5 friends"

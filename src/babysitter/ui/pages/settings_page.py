@@ -176,7 +176,13 @@ class SettingsPage(QWidget):
         self.quiet_end.setPlaceholderText("07:00")
         self.quiet_end.setAccessibleName("Quiet hours end time")
         self.quiet_save = QPushButton("Save quiet hours")
+        # A time is five characters: the boxes don't need the whole row.
+        self.quiet_start.setFixedWidth(84)
+        self.quiet_end.setFixedWidth(84)
+        # Two bare boxes didn't say which one was the start.
+        quiet_row.addWidget(QLabel("From"))
         quiet_row.addWidget(self.quiet_start)
+        quiet_row.addWidget(QLabel("to"))
         quiet_row.addWidget(self.quiet_end)
         quiet_row.addWidget(self.quiet_save)
         self._sec('alerts').addLayout(quiet_row)

@@ -19,7 +19,10 @@ from PySide6.QtCore import QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QKeyEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QCheckBox,
+    QComboBox,
     QFrame,
+    QLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -27,6 +30,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QPushButton,
     QScrollArea,
+    QSlider,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -98,6 +102,111 @@ def _title(text: str, hint: str = "") -> list[QWidget]:
         line.setWordWrap(True)
         layout.addWidget(line)
     return [box]
+
+
+def _left_align_lone_buttons(layout: QLayout) -> None:
+    """A button alone on its line keeps its own width, on the left.
+
+    The older pages put buttons straight into a column, so inside Settings
+    each one stretched across the whole section like a banner.
+    """
+    for index in range(layout.count()):
+        item = layout.itemAt(index)
+        child = item.layout()
+        if child is not None:
+            _left_align_lone_buttons(child)
+            continue
+        widget = item.widget()
+        if isinstance(layout, QVBoxLayout) and isinstance(widget, QPushButton):
+            item.setAlignment(Qt.AlignmentFlag.AlignLeft)
+    layout.invalidate()
+
+
+class _CheckWords(QLabel):
+    """The words of a long checkbox, wrapped; clicking them ticks the box."""
+
+    def __init__(self, text: str, box: QCheckBox) -> None:
+        super().__init__(text)
+        self._box = box
+        self.setWordWrap(True)
+        self.setToolTip(box.toolTip())
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton and self._box.isEnabled():
+            self._box.click()
+        super().mouseReleaseEvent(event)
+
+
+def _layout_holding(layout: QLayout, widget: QWidget) -> QLayout | None:
+    for index in range(layout.count()):
+        item = layout.itemAt(index)
+        if item.widget() is widget:
+            return layout
+        child = item.layout()
+        if child is not None:
+            found = _layout_holding(child, widget)
+            if found is not None:
+                return found
+    return None
+
+
+def _wrap_long_checkbox(box: QCheckBox) -> None:
+    """A checkbox can't wrap its text, so a long one kept a narrow window wide."""
+    text = box.text()
+    parent = box.parentWidget()
+    holder = _layout_holding(parent.layout(), box) if parent is not None and parent.layout() else None
+    if len(text) < 30 or holder is None:
+        return
+    row = QWidget()
+    line = QHBoxLayout(row)
+    line.setContentsMargins(0, 0, 0, 0)
+    line.setSpacing(8)
+    holder.replaceWidget(box, row)
+    # The box keeps its words (code and screen readers read them); it is
+    # only cut down to its tick square, and the label beside it wraps.
+    indicator = box.style().pixelMetric(box.style().PixelMetric.PM_IndicatorWidth, None, box)
+    box.setFixedWidth(max(indicator, 18) + 6)
+    box.setAccessibleName(text)
+    line.addWidget(box, 0, Qt.AlignmentFlag.AlignTop)
+    line.addWidget(_CheckWords(text, box), 1)
+
+
+def _tidy_settings_part(part: QWidget) -> None:
+    """Make an older page sit in a Settings section like the v3 rows."""
+    from babysitter.ui.flow import wrap_wide_rows
+
+    # Rows of buttons wrap here too; they were measured before the
+    # stylesheet's bolder font and slipped under the window-wide pass.
+    wrap_wide_rows(part, threshold=240)
+    for box in part.findChildren(QCheckBox):
+        _wrap_long_checkbox(box)
+    for combo in part.findChildren(QComboBox):
+        # Sized to its longest voice name, a drop-down held the page wide.
+        combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(12)
+    for label in part.findChildren(QLabel):
+        if not label.wordWrap() and label.pixmap().isNull():
+            label.setWordWrap(True)
+    outer = part.layout()
+    if outer is not None and not isinstance(part, QFrame):
+        # The section already has its margin; the page's own would indent it twice.
+        outer.setContentsMargins(0, 0, 0, 0)
+    for layout in [outer, *(w.layout() for w in part.findChildren(QWidget))]:
+        if layout is not None:
+            _left_align_lone_buttons(layout)
+    # Slider rows: the names in one column, so the sliders line up.
+    for slider in part.findChildren(QSlider):
+        host = slider.parentWidget()
+        row = host.layout() if host is not None else None
+        if not isinstance(row, QHBoxLayout) or row.indexOf(slider) != 1 or row.count() != 3:
+            continue
+        name, value = row.itemAt(0).widget(), row.itemAt(2).widget()
+        if isinstance(name, QLabel) and isinstance(value, QLabel):
+            name.setMinimumWidth(150)
+            value.setMinimumWidth(40)
+            value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            row.setSpacing(14)
 
 
 def _card(title: str = "", hint: str = "") -> tuple[QFrame, QVBoxLayout]:
@@ -761,6 +870,10 @@ class MainWindow(FramelessWindow):
             self._section_keys.append(key)
             self.section_stack.addWidget(_scroll(self._settings_section(key, label)))
         self.section_list.currentRowChanged.connect(self.section_stack.setCurrentIndex)
+        # In a narrow window the sections are one row of tabs: keep the chosen one in view.
+        self.section_list.currentRowChanged.connect(
+            lambda row: self.section_list.scrollToItem(self.section_list.item(row)) if row >= 0 else None
+        )
         self.section_list.setCurrentRow(0)
         self.settings_split.addWidget(self.section_list)
         self.settings_split.addWidget(self.section_stack, 1)
@@ -835,6 +948,7 @@ class MainWindow(FramelessWindow):
                 button.setObjectName("")
                 button.style().unpolish(button)
                 button.style().polish(button)
+            _tidy_settings_part(part)
             layout.addWidget(part)
         layout.addStretch(1)
         return body
@@ -949,7 +1063,10 @@ class MainWindow(FramelessWindow):
         if narrow_settings:
             self.section_list.setFlow(QListView.Flow.LeftToRight)
             self.section_list.setWrapping(False)
-            self.section_list.setFixedWidth(16777215)
+            # setFixedWidth(max) would also make the minimum the maximum,
+            # and the page could never shrink to a narrow window.
+            self.section_list.setMinimumWidth(0)
+            self.section_list.setMaximumWidth(16777215)
             self.section_list.setFixedHeight(44)
             self.settings_split.setDirection(QHBoxLayout.Direction.TopToBottom)
         else:

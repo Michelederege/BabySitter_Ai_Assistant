@@ -1742,7 +1742,9 @@ def _from_at(match: re.Match[str], now: datetime, earliest: int, implied: str | 
     if minute is None:
         return None
     if word == "midnight":
-        return _next_clock(0, minute, "am", now, earliest)
+        # Hour 0 on the 24-hour clock: "am" with hour 0 is refused as a
+        # 12-hour reading, so "at midnight" never rang.
+        return _next_clock(0, minute, None, now, earliest, absolute=True)
     if word == "noon":
         return _next_clock(12, minute, "pm", now, earliest)
     hour = int(word) if word.isdigit() else _HOUR_WORDS.get(word)
@@ -1879,8 +1881,19 @@ def _locate_when(
     relative = _REL_RE.search(folded)
     if relative:
         seconds = _relative_seconds(relative.group(1))
+        span = relative.span()
+        # "In 1 hour 30 minutes": the second part counts too, and leaves the note.
+        while seconds is not None:
+            more = re.match(r"\s+(?:and\s+)?", folded[span[1]:])
+            after = folded[span[1] + (more.end() if more else 0):]
+            extra = _DURATION_RE.match(after)
+            part = _relative_seconds(extra.group(1) or extra.group(0)) if extra else None
+            if part is None or part >= seconds or seconds + part > 24 * 3600:
+                break
+            seconds += part
+            span = (span[0], span[1] + (more.end() if more else 0) + extra.end())
         if seconds is not None and not earliest:
-            return placed(now + timedelta(seconds=seconds), relative.span())
+            return placed(now + timedelta(seconds=seconds), span)
     if earliest:
         word = re.search(r"\btomorrow\b", folded)
         if word:
@@ -1921,6 +1934,18 @@ def _duration_in(tail: str) -> tuple[int, str] | None:
     seconds = _relative_seconds(match.group(1) or match.group(0))
     rest = text[match.end() :].strip()
     if seconds is None:
+        return None
+    # "1 hour 30 minutes", "an hour and 15 minutes": the parts add up.
+    for _ in range(2):
+        more = _DURATION_RE.match(re.sub(r"^and\s+", "", rest))
+        if not more:
+            break
+        part = _relative_seconds(more.group(1) or more.group(0))
+        if part is None or part >= seconds:
+            break
+        seconds += part
+        rest = re.sub(r"^and\s+", "", rest)[more.end() :].strip()
+    if seconds > 24 * 3600:
         return None
     purpose = ""
     led = re.match(r"(?:to|for)\s+(.+)$", rest)

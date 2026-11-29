@@ -4,7 +4,8 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QScrollArea
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QLabel, QScrollArea
 
 
 def _shell(tmp_path, monkeypatch):
@@ -399,3 +400,58 @@ def test_frog_strips_are_shared_and_decoded_on_first_use():
     picture = FrogSprite(asset_path("orb"))
     assert orb._strips is picture._strips is frog_strips(asset_path("orb"))  # one copy for both frogs
     assert fresh.get("no such state") is None
+
+
+def test_settings_fits_a_narrow_window_and_keeps_its_words(tmp_path, monkeypatch):
+    """Settings used to stay 600+ px wide in a 460 px window and cut its right side off."""
+    from PySide6.QtWidgets import QCheckBox
+
+    app, controller, shell = _shell(tmp_path, monkeypatch)
+    window = shell.window
+    window.show()
+    window.resize(460, 820)
+    window.show_place("settings")
+    app.processEvents()
+    app.processEvents()
+    # The tab row of sections no longer holds the page at Qt's maximum width.
+    assert window.section_list.minimumWidth() == 0
+    assert window.settings_host.width() <= window.stack.width()
+    for index in range(window.section_stack.count()):
+        area = window.section_stack.widget(index)
+        # A long checkbox wraps beside its box, and a drop-down shrinks to fit.
+        assert area.widget().minimumSizeHint().width() <= 440, window._section_keys[index]
+    # Checkboxes keep their words for the code and for screen readers.
+    assert "Start BabySitter when I sign in" in window.settings_page.autostart.text()
+    long_box = window.settings_page.quiet_hours
+    assert isinstance(long_box, QCheckBox) and long_box.accessibleName() == long_box.text()
+    was = long_box.isChecked()
+    words = next(
+        label for label in long_box.parentWidget().findChildren(QLabel) if label.text() == long_box.text()
+    )
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+
+    QTest.mouseClick(words, Qt.MouseButton.LeftButton, pos=QPoint(4, 4))
+    assert long_box.isChecked() is not was
+    long_box.setChecked(was)
+    _close(app, controller, shell)
+
+
+def test_a_fitted_list_grows_when_its_line_wraps():
+    """The empty agenda line was measured once, at one width, and cut off at another."""
+    from PySide6.QtWidgets import QListWidget
+
+    from babysitter.ui.flow import fit_list
+
+    app = QApplication.instance() or QApplication([])
+    view = QListWidget()
+    view.addItem("No reminders yet. Say \"remind me at 6 to stretch\", or add one here. " * 2)
+    view.resize(900, 100)
+    view.show()
+    fit_list(view)
+    app.processEvents()
+    wide = view.height()
+    view.resize(260, view.height())
+    app.processEvents()
+    assert view.height() > wide
+    view.close()
