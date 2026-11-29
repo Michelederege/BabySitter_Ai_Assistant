@@ -961,9 +961,9 @@ def _feature_files() -> list[Outcome]:
     def one_match():
         matches = match_files("tax pdf", [tax])
         speech, detail, best = search_reply("tax pdf", matches, [r"C:\Users\me\Documents"])
-        assert best == tax
-        assert speech.startswith("Opening 2024-tax.pdf")
-        assert detail == tax.path
+        assert best is None  # a search never opens by itself: "open it" does
+        assert speech.startswith("Found 2024-tax.pdf") and "Say open it" in speech
+        assert tax.path in detail
         return speech
 
     def several():

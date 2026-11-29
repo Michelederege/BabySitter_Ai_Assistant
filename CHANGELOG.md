@@ -2,6 +2,22 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## 0.35.6 — Nothing opens unless you say "open"
+
+**Why programs like Creality Print were opening.** Creality Print's own log shows each time it started:
+- **29 November: 3 starts, at 3:55:57, 3:56:32 and 3:57:18 PM.** These were my test runs. A script drove the real window through "find dragon stl" and then "open number 1", and that script didn't have the test suite's protection, so a test `.stl` file really opened.
+- **26 November: 65 starts.** The test suite opened `helmet.stl` over and over. They stopped at 11:07 PM, four minutes before that day's fix.
+- **27 and 28 November: none.**
+- **Other days: 1 or 2, which is your own use.**
+
+None came from using BabySitter normally. These are the only things in BabySitter that can open anything:
+- a file you found and then said "open" to (programs and scripts are never started)
+- the Ollama download page, the sign-in page, and the two folder buttons in Settings, each only after you press it
+
+**Changed so it can't happen again:**
+- **A search never opens a file by itself.** "Find my history essay" used to open the file at once when one name matched exactly. It now says "Found History Essay.docx. Say open it to open it." Only "open it" or "open number 1" opens anything.
+- **A no-open switch for tests.** With `BABYSITTER_NO_OPEN=1`, BabySitter opens no file, folder or web page. The test suite sets it for every test, and any script that drives the real window must set it too. The app itself never does.
+
 ## 0.35.5 — Paste-ready suggestions, and fewer nosy questions
 
 Tested live with the real Low model (qwen3.5:9b): 35 questions plus 6 questions about assignment pages on a watched screen.

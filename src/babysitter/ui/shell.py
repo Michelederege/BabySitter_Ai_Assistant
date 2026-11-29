@@ -2017,7 +2017,10 @@ class Shell:
         if section:
             self.window.show_settings_section(section)
         elif action == "open_ollama_page":
-            QDesktopServices.openUrl(QUrl(OLLAMA_PAGE))
+            from babysitter.platform import opening_blocked
+
+            if not opening_blocked():
+                QDesktopServices.openUrl(QUrl(OLLAMA_PAGE))
             self.window.home.set_phase(
                 controller.state,
                 "The Ollama download page is open in your browser. Install it, then press On again.",
@@ -6167,7 +6170,7 @@ class Shell:
         state = verifier[:16]
         job = _MicrosoftSignInJob(cleaned, verifier, state, authorization_url(cleaned, state, challenge))
         self._store_job("_ms_sign_in_job", job)
-        job.open_browser.connect(lambda link: QDesktopServices.openUrl(QUrl(link)))
+        job.open_browser.connect(_open_sign_in)
         job.finished_ok.connect(self._microsoft_signed_in)
         job.failed.connect(page.microsoft_status.setText)
         job.start()
@@ -6456,7 +6459,7 @@ class Shell:
             return
         job = _SignInJob(cleaned, verifier, state, url, client_secret=secret)
         self._store_job("_sign_in_job", job)
-        job.open_browser.connect(lambda link: QDesktopServices.openUrl(QUrl(link)))
+        job.open_browser.connect(_open_sign_in)
         job.finished_ok.connect(self._google_signed_in)
         job.failed.connect(page.show_google)
         job.start()
@@ -6939,5 +6942,17 @@ def load_icon() -> QIcon:
     return QIcon(pixmap)
 
 
+def _open_sign_in(link: str) -> None:
+    """The sign-in page, after you pressed Sign in. Never during a test run."""
+    from babysitter.platform import opening_blocked
+
+    if not opening_blocked():
+        QDesktopServices.openUrl(QUrl(link))
+
+
 def open_folder(path: str) -> None:
+    from babysitter.platform import opening_blocked
+
+    if opening_blocked():
+        return
     QDesktopServices.openUrl(QUrl.fromLocalFile(path))

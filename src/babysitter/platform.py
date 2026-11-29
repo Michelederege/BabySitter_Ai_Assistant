@@ -397,3 +397,15 @@ def source_launcher_path(root: Path | None = None) -> Path:
 
         root = project_root()
     return root / "Run BabySitter.vbs"
+
+
+def opening_blocked() -> bool:
+    """True when BabySitter must not open any file, folder, program or web page.
+
+    BABYSITTER_NO_OPEN=1 is set by tests/conftest.py and must be set by any script
+    that drives the real window (a test of "open number 1" opened a real .stl file
+    in Creality Print). The app never sets it.
+    """
+    import os
+
+    return os.environ.get("BABYSITTER_NO_OPEN", "").strip() not in {"", "0"}

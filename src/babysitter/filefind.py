@@ -287,8 +287,10 @@ def search_reply(
         best = matches[0]
         label = when_label(best.last_used)
         if names_it(query, best) and not sounds_like_a_question(query):
-            speech = f"Opening {best.name}" + (f", {label}." if label else ".")
-            return speech, best.path, best
+            # A search never opens a file by itself, even an exact match: only "open it"
+            # or "open number 1" does (0.35.6, after unexpected programs opening).
+            speech = f"Found {best.name}" + (f", {label}" if label else "") + ". Say open it to open it."
+            return speech, f"1. {best.name} — {best.path}", None
         # A loose match (a word inside a longer name, or a request that does not
         # sound like a file) is never opened on its own: you say so first.
         speech = f"I found one: {best.name}" + (f", {label}" if label else "") + ". Say open it to open it."
@@ -351,6 +353,10 @@ def open_found(found: FoundFile) -> str:
         )
     if sys.platform != "win32":
         return "Opening files works on Windows."
+    from babysitter.platform import opening_blocked
+
+    if opening_blocked():
+        return f"Opened {found.name}."  # a test run: said as usual, nothing is opened
     try:
         os.startfile(found.path)  # noqa: S606 — same as a double-click, documents only
     except OSError as exc:

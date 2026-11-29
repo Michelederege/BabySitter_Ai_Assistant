@@ -27,6 +27,8 @@ def _never_open_real_files(monkeypatch):
     recorded here instead, and a test can read the list.
     """
     opened: list[str] = []
+    # BabySitter's own switch too: nothing is opened even by a path this list misses.
+    monkeypatch.setenv("BABYSITTER_NO_OPEN", "1")
     if hasattr(os, "startfile"):
         monkeypatch.setattr(os, "startfile", lambda path, *args, **kwargs: opened.append(str(path)))
     # Web pages and local files opened through Qt or the webbrowser module

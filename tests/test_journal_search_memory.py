@@ -156,8 +156,8 @@ def test_current_means_the_one_opened_last():
     matches = match_files("current tax pdf", entries, opened)
     assert [found.name for found in matches] == ["tax-2025.pdf", "tax-2024.pdf"]
     speech, _detail, best = search_reply("current tax pdf", matches[:1], default_folders())
-    assert best is not None and best.name == "tax-2025.pdf"
-    assert "Opening tax-2025.pdf" in speech
+    assert best is None  # found and named, opened only after "open it"
+    assert "Found tax-2025.pdf" in speech and "Say open it" in speech
 
 
 def test_a_partial_name_lists_matches_instead_of_an_error():
