@@ -91,10 +91,21 @@ def _sound_key(word: str) -> str:
     return "".join(out)
 
 
+# Everyday words that start many commands. However close they sound to a
+# name like Kari, they are never taken for it: "clear the timer" kept "clear".
+_NEVER_A_NAME = {
+    "can", "could", "call", "come", "keep", "cut", "check", "clear", "close", "copy", "count",
+    "cancel", "create", "clean", "cart", "care", "car", "cars", "key", "keys", "carry", "curry",
+    "kill", "kick", "quit", "quiet", "quick", "cool", "cold", "color", "colour", "current",
+}
+
+
 def sounds_like(heard: str, name: str) -> bool:
     """True when a heard word is close enough in sound to the name."""
     from difflib import SequenceMatcher
 
+    if heard.lower().strip(".,!?") in _NEVER_A_NAME and heard.lower().strip(".,!?") != name.lower():
+        return False
     a, b = _sound_key(heard), _sound_key(name)
     if not a or not b or a[0] != b[0] or abs(len(a) - len(b)) > 2:
         return False
@@ -109,7 +120,16 @@ def _after_sound_alike(words: list[str], name: str) -> str | None:
     if len(words) > start and len(_sound_key(words[start])) >= len(_sound_key(name)) and sounds_like(words[start], name):
         return " ".join(words[start + 1 :]).strip()
     # "Hey Kari" heard as "he car": the opener and part of the name run together.
-    if start == 1 and sounds_like(words[0] + words[1], "hey" + name):
+    # The second word must start like the name and be shorter than it (a piece
+    # of it): "hey" alone made "hey scan", "hey my", "hey can" sound close enough.
+    piece = _sound_key(words[1]) if start == 1 else ""
+    if (
+        start == 1
+        and piece[:1] == _sound_key(name)[:1]
+        and len(piece) < len(_sound_key(name))
+        and words[1].lower().strip(".,!?") not in _NEVER_A_NAME - {"car", "cars", "care", "key", "keys"}
+        and sounds_like(words[0] + words[1], "hey" + name)
+    ):
         return " ".join(words[2:]).strip()
     return None
 

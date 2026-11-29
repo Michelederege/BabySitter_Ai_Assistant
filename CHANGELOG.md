@@ -2,6 +2,55 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## 0.35.4 — Voice commands, measured and made reliable
+
+Every command was simulated the way it really arrives by voice. That means plain, casual, vague and niche wordings, each written the way different hearing engines write it ("6 p.m.", "6 PM", "six p m", digits or words), with and without the wake word, and with fillers like "um", "can you" and "thanks". About 11,000 spoken lines in all.
+
+| | Before | After |
+|---|---|---|
+| Wordings the fixes were tuned on | 81.9% followed | 98.4% |
+| New wordings, set 1 | 58.5% | 93.2% |
+| New wordings, set 2 (never used for tuning) | 47.5% | 96.7% |
+| Commands that did the wrong thing | up to 2.8% | 0% |
+
+A missed command goes to the chat and does no harm. A wrong one does the wrong thing, and those are now 0% in all three sets.
+
+**The serious ones:**
+- **"Seven a m"**, as some hearing engines write it, set the alarm for **7 PM**. "7 a.m" without the last dot did the same. Every way of writing am and pm is now read.
+- **Holding the talk button, a word could vanish from the start of what you said.** With the name Kari, "**Clear** the timer" lost "clear", and "Hey, **scan** my PC" lost "scan". Your wake word is matched loosely by sound (the small wake model hears "Kari" as "Corey" or "Carly"), and that loose matching also ran when you hadn't said the name at all. Now:
+  - only a line that began with the wake word drops a sound-alike name
+  - a line from the talk button only drops the name itself
+  - common command words ("clear", "can", "call", "check", "cancel" and others) are never taken for the name
+- **"When does the timer go off"** would have **cancelled** the timer. Asking about it never cancels it now.
+- **Reminders that never rang:**
+  - no "at": "remind me 6 pm stretch"
+  - a hedge in the time: "in like 20 minutes"
+  - no unit: "in 20 to check the oven"
+  - "in the morning" (now 9 o'clock)
+  - British "half six" (6:30)
+- **"Be nicer"** renamed the assistant "Nicer".
+
+**Now understood:**
+- **The time or task said first:** "6 pm remind me to stretch", "tomorrow remind me call the bank", "stretch at 6 pm remind me", "20 minutes remind me oven"
+- **Other ways to ask for a reminder:** "tell me to… in 15 minutes", "don't let me forget to…", "make sure I… at 6", "reminder 6 pm stretch"
+- **Timers:** "set a timer 10" (minutes), "time me for 25 minutes", "an hour thirty", "start the clock for 10 minutes"
+- **Alarms:** "alarm 7 am", "7 am alarm", "I need an alarm for…", "I need to be up at…"
+- **Short everyday lines,** read by their key words when no exact sentence matches, for example:
+  - "stop my timer", "how long until the timer goes off"
+  - "have I got any emails", "what's on my agenda", "any homework due"
+  - "a bit quieter", "talk a little slower"
+  - "what's the date then", "thanks so much", "see ya", "game mode please"
+
+  Each keyword rule has its own exceptions, so "the timer on my oven is broken", "my calendar app crashed", "slow down the video" and "is game mode on the PS5 worth it" stay with the chat.
+
+**Left to the chat on purpose:**
+- "Cancel my reminders" (cancelling removes one at a time)
+- "I'm starting homework"
+- "Is it late?"
+- "Remember to breathe…", which isn't a fact about you
+
+The simulator and both new sets are now tests (`tests/test_voice_reliability.py`), so these numbers can't quietly drop.
+
 ## 0.35.3 — A deeper bug sweep
 
 Five kinds of testing beyond single sentences:

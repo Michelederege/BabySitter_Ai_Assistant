@@ -1250,7 +1250,7 @@ class Shell:
         self._recorder = Recorder()
         self._listener = KeywordListener()
         self._keyword_hub = _KeywordHub()
-        self._keyword_hub.phrase.connect(self._heard)
+        self._keyword_hub.phrase.connect(self._keyword_phrase)
         self._keyword_hub.status.connect(self._keyword_status)
         self._keyword_hub.failed.connect(self._keyword_failed)
         home.keyword_button.toggled.connect(self._toggle_keyword)
@@ -2894,7 +2894,13 @@ class Shell:
             return
         self._show_mode("thinking", "Turning speech into text on this PC.")
         self.window.home.set_phase("thinking", "The microphone is closed. Nothing has been sent yet.")
+        self._line_from_keyword = False  # held the button: no name was needed
         self._start_hear(wav, self._heard)
+
+    def _keyword_phrase(self, text: str, audio: object = None) -> None:
+        """A line that began with the wake word: its name may be a sound-alike."""
+        self._line_from_keyword = True
+        self._heard(text, audio)
 
     def _heard(self, text: str, audio: object = None) -> None:
         wav = bytes(audio) if isinstance(audio, (bytes, bytearray)) and audio else b""
@@ -2926,9 +2932,26 @@ class Shell:
             self._show_mode(self.controller.state, "Say the keyword")
             self._sync_keyword()
             return
-        from babysitter.plugins.voice.keyword import strip_wake
+        # After the wake word, the name in front is heard loosely ("Corey" for
+        # Kari), so a sound-alike is dropped. A held-button line never needed
+        # the name: only the name itself is dropped, or "clear the timer" lost
+        # "clear" and "hey, scan my PC" lost "scan".
+        if getattr(self, "_line_from_keyword", False):
+            from babysitter.plugins.voice.keyword import strip_wake
 
-        text = strip_wake(text, self.controller.settings.keyword) or text
+            text = strip_wake(text, self.controller.settings.keyword) or text
+        else:
+            from babysitter.commands import strip_typed_name
+
+            text = strip_typed_name(text, self.controller.settings.keyword)
+            try:
+                from babysitter.personality import persona_name
+
+                nickname = persona_name()
+            except Exception:  # noqa: BLE001
+                nickname = ""
+            if nickname:
+                text = strip_typed_name(text, nickname)
         clock = getattr(self, "_clock", None)
         if clock is None or "first_sound" in clock.marks or "interrupt" in clock.marks:
             self._clock = TurnClock()

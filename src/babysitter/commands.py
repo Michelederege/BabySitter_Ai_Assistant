@@ -116,14 +116,212 @@ def strip_typed_name(text: str, name: str) -> str:
     return text
 
 
+_NUMBER_WORD = (
+    r"(?:\d{1,2}(?::\d{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    r"[a-z]+teen|twenty|thirty|forty|fifty|o'?clock)"
+)
+_TIME_HINT = re.compile(
+    r"\b(?:\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|"
+    r"noon|midnight|tomorrow|tonight|morning|afternoon|evening|minutes?|mins?|hours?|am|pm|"
+    r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|o'?clock|later)\b"
+)
+
+
+def spoken_forms(text: str) -> str:
+    """How hearing engines write a time, put the way the readers expect it.
+
+    "seven a m" became 7 PM (the "a m" was not read), "in like 20 minutes"
+    and "remind me in 20 to..." saved a reminder that never rang.
+    """
+    line = text or ""
+    # "seven a m", "6 p m", "8 P. M.": am or pm said letter by letter.
+    line = re.sub(
+        rf"\b({_NUMBER_WORD})(\s*)([ap])(?:\s*\.\s*|\s+)m\b\.?",
+        lambda m: f"{m.group(1)} {m.group(3).lower()}m",
+        line,
+        flags=re.IGNORECASE,
+    )
+    # British "half four" is half past four.
+    line = re.sub(
+        r"\bhalf (one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})\b(?! (?:hours?|minutes?|mins?)\b)",
+        r"half past \1",
+        line,
+        flags=re.IGNORECASE,
+    )
+    # "in like 20 minutes", "in about an hour": the hedge is not part of the time.
+    line = re.sub(
+        r"\bin (?:like |about |around |roughly |approximately |maybe |say |just )+(?=\S)", "in ", line, flags=re.IGNORECASE
+    )
+    if re.search(r"\b(?:remind|ping|nudge|buzz|tell me|let me know)\b", line, flags=re.IGNORECASE):
+        # "Remind me in 20 to check the oven": a bare number after "in" is minutes.
+        line = re.sub(
+            r"\bin (\d{1,3}|five|ten|fifteen|twenty|thirty|forty|forty five|fifty|sixty|ninety)"
+            r"(?= (?:to|about|and)\b|[\s,.!?]*$)",
+            r"in \1 minutes",
+            line,
+            flags=re.IGNORECASE,
+        )
+    return line
+
+
 def match_quick_command(text: str) -> QuickCommand | None:
+    text = spoken_forms(text)
     found = _match_quick_command(text)
     if found is not None:
         return found
     alt = loosen_heard(text)
-    if not alt:
-        return None
-    return _match_quick_command(alt)
+    if alt:
+        found = _match_quick_command(alt)
+        if found is not None:
+            return found
+    return _loose_command(text)
+
+
+# Said around a command in conversation: "what's the time then", "sorry, what time is it".
+_TRAIL_FILLER = re.compile(
+    r"(?:\s+(?:then|again|mate|now|right now|at the moment|please|for me|kari|real quick|quickly|thanks|thank you|a bit))+$"
+)
+_LEAD_FILLER = re.compile(
+    r"^(?:(?:yo|sorry|alright|right|so|well|um|uh|okay|ok|hey|please|can you|could you|would you|will you|no)\s+)+"
+)
+_CANCEL_WORDS = {"cancel", "stop", "kill", "scrap", "delete", "end", "clear", "remove", "off", "rid", "don't", "dont", "anymore"}
+_LOOSE_BLOCK = ("how do ", "how does ", "why ", "who ", "what is a ", "what's a ", "whats a ", "tell me about ", "is the ")
+
+
+def _loose_command(text: str) -> QuickCommand | None:
+    """A short line that missed every exact wording, read by its key words.
+
+    The tables know exact sentences, so "stop my timer" or "have I got any
+    emails" went to the chat. Here a short line (nine words or fewer) is
+    trimmed of conversational filler and matched by plain key-word rules,
+    each with the words that keep it a chat question ("the timer on my oven
+    is broken", "my calendar app crashed").
+    """
+    words = re.findall(r"[a-z0-9']+", strip_lead(text).lower())
+    if not words or len(words) > 9 or words[0] in {"and", "also", "plus", "then"}:
+        return None  # "and also check my email" continues a goal list; the goals talk reads it
+    phrase = " ".join(words)
+    trimmed = _LEAD_FILLER.sub("", _TRAIL_FILLER.sub("", phrase)).strip()
+    if trimmed and trimmed != phrase:
+        found = _match_quick_command(trimmed)
+        if found is not None:
+            return found
+    for candidate in dict.fromkeys(filter(None, (trimmed, phrase))):
+        canonical = _canonical_command(candidate)
+        if canonical:
+            found = _match_quick_command(canonical)
+            if found is not None:
+                return found
+    return None
+
+
+def _canonical_command(phrase: str) -> str:
+    """The table's own wording for a short line, or "" when it is not a command."""
+    w = set(phrase.split())
+    full = lambda pattern: re.fullmatch(pattern, phrase) is not None  # noqa: E731
+    thanks_words = {"thanks", "thank", "you", "so", "much", "very", "cheers", "mate", "ta", "appreciated", "brilliant",
+                    "great", "nice", "one", "lovely", "kari", "a", "lot", "awesome", "perfect", "cool", "ok", "okay"}
+    if w <= thanks_words and w & {"thanks", "thank", "cheers", "ta", "appreciated"}:
+        return "thanks"
+    bye_words = {"bye", "goodbye", "good", "night", "see", "you", "ya", "later", "talk", "catch", "for", "now", "kari", "then", "nite"}
+    if (w <= bye_words and w & {"bye", "goodbye", "night", "later", "ya", "nite"}) or full(r"that'?s all(?: for now)?"):
+        return "goodbye"
+    if phrase.startswith(_LOOSE_BLOCK):
+        return ""
+    timer = bool(w & {"timer", "countdown"})
+    # "When does the timer go off" asks; it must never cancel it.
+    asking = phrase.startswith(("when", "what", "how", "is ", "does", "will", "has")) or "go off" in phrase or "goes off" in phrase
+    if timer and not asking and w & _CANCEL_WORDS and not w & {"broken", "oven", "phone", "app", "microwave"}:
+        return "cancel the timer"
+    # One reminder at a time: "cancel my reminders" would quietly keep the rest, so it stays with the chat.
+    if w & {"reminder", "alarm"} and "reminders" not in w and not asking and w & _CANCEL_WORDS and not w & {"clocks", "annoying", "didn't", "didnt", "go", "went"}:
+        return "cancel the reminder"
+    if timer and w & {"left", "long", "longer", "remaining", "until", "when", "done", "finished", "still", "running", "going", "almost", "status"} \
+            and not w & {"broken", "oven", "phone", "app", "microwave"}:
+        return "how long is left"
+    if full(r"how long'?s left|how longs left|how long is left|how much longer"):
+        return "how long is left"
+    if w & {"reminder", "reminders"} and w & {"next", "any", "what", "when", "whens", "when's", "have", "got", "set", "list", "show", "my"} \
+            and not w & {"reminded", "sister", "app"} and not w & _CANCEL_WORDS:
+        return "what's my next reminder"
+    if "date" in w and len(w) <= 7 and not w & {"of", "born", "birthday", "easter", "christmas", "format", "due", "night", "dinner", "a", "with", "my", "first", "go"}:
+        return "what is the date"
+    if full(r"(?:which|what) day (?:is (?:it|today)|today is)|today is what (?:date|day)"):
+        return "what is the date"
+    if full(r"what(?:'s| is)? (?:the )?time(?: is it)?|what time(?:'ve we got| have we got| is it)|(?:the )?time|clock(?: please)?|"
+            r"what o'?clock is it|how'?s the time looking|time please"):
+        return "what time is it"
+    if w & {"email", "emails", "mail", "inbox"} and w & {"any", "new", "check", "read", "got", "have", "my", "me"} \
+            and not w & {"app", "address", "best", "answer", "write", "send", "late", "many", "sent", "reply", "spam"}:
+        return "check my email"
+    if w & {"calendar", "agenda", "schedule"} and not w & {"app", "crashed", "mess", "is", "a", "busy", "full", "school", "think", "opinion", "feel", "about"}:
+        return "check my calendar"
+    if full(r"what (?:do|have) i (?:have|got) on today|what'?s happening today|what'?s on today|anything on today|what am i doing today"):
+        return "check my calendar"
+    if (("due" in w or w & {"homework", "assignments", "assignment", "coursework"})
+            and phrase.startswith(("what", "any", "do i", "is there", "have i", "anything"))
+            and not w & {"hard", "said", "teacher", "easy", "help"}):
+        return "check blackboard"
+    if full(r"give me (?:a |the )?(?:quick )?(?:briefing|rundown)|what'?s the plan for today|what'?s going on today|"
+            r"catch me up on today|morning briefing|brief me"):
+        return "brief me"
+    # About the voice only: "slow down the video" is not about BabySitter's speech.
+    if (w & {"talk", "speak", "speaking", "talking", "you", "you're", "youre"}
+            or full(r"(?:slow (?:it )?down|speed (?:it )?up)(?: a bit| a little)?")) \
+            and w & {"slower", "faster", "quicker", "slowly", "quickly", "slow", "fast", "speed"} \
+            and not w & {"sings", "song", "car", "internet", "video", "music", "game", "computer", "pc"}:
+        slower = bool(w & {"slower", "slowly", "slow"}) or "too fast" in phrase
+        return "talk slower" if slower else "talk faster"
+    if not phrase.startswith(("how ", "what ")) and (
+        w & {"louder", "quieter"} or "volume" in w
+        or full(r"turn (?:it|yourself|your volume|the volume) (?:up|down)(?: a bit)?")
+        or "can't hear you" in phrase or "cant hear you" in phrase
+        or ("loud" in w and w & {"too", "bit", "you're", "youre", "so"})
+    ):
+        louder = bool(w & {"louder", "up"}) or "hear you" in phrase or ("be" in w and "loud" in w)
+        return "louder" if louder and not w & {"down", "quieter", "too"} else "turn it down"
+    if full(r"(?:okay |alright |ok )?(?:stop(?: it| now| talking| speaking)?(?: now)?|shh+|quiet(?: please| now)?|be quiet(?: now)?|"
+            r"that'?s enough|you can stop(?: now)?)"):
+        return "stop talking"
+    if full(r"(?:sorry )?(?:what did you (?:just )?say|what was that|say (?:it|that) again|repeat(?: that| it)?|"
+            r"could you say that again|sorry what|can you repeat(?: that)?)"):
+        return "say that again"
+    if full(r"(?:no )?undo(?: that| it| the last thing)?|take that back"):
+        return "undo"
+    if full(r"copy (?:that|it|this|your answer|that answer|the answer)"):
+        return "copy that"
+    if full(r"what (?:can|could) you do(?: for me)?|what things can you do|what are you able to do|what (?:are|r) your commands|"
+            r"how can you help(?: me)?|what can you help (?:me )?with"):
+        return "what can you do"
+    # Only a sentence that is the command itself: "is game mode on the ps5 worth it" is a question.
+    if full(r"(?:turn off|switch off|stop|leave|exit|end|quit) game mode|game mode off"):
+        return "leave game mode"
+    if full(r"(?:(?:switch|turn|put)(?: on)? |go into |enter |start )?game mode(?: on| please)?|(?:switch|turn|put) game mode on"):
+        return "game mode"
+    if "goals" in w and w & {"my", "what", "show", "list", "read", "tell", "got"} and not w & {"life", "football", "scored"}:
+        return "what are my goals"
+    if full(r"(?:list )?what (?:do |have )?you (?:know|remember|remembered|have|got)(?: on| about| saved about)? me"):
+        return "what do you remember about me"
+    if full(r"what (?:have i been doing|did i get done|did i do) today"):
+        return "what did i do today"
+    if full(r"(?:have a |take a )?look at (?:my|the|what'?s on my) screen|check my screen"):
+        return "look at my screen"
+    timing = re.fullmatch(r"(?:can you )?(?:time|start timing|time me for|time me) (.+)", phrase)
+    if timing and _TIME_HINT.search(timing.group(1)):
+        return "set a timer for " + timing.group(1)
+    needed = re.fullmatch(r"i need an? (.+?) timer(.*)", phrase)
+    if needed:
+        return f"set a {needed.group(1)} timer{needed.group(2)}"
+    up = re.fullmatch(r"(?:i need to be up|get me up|wake up) (?:at |by )?(.+)", phrase)
+    if up and _TIME_HINT.search(up.group(1)):
+        return "set an alarm for " + up.group(1)
+    given = re.fullmatch(r"give me a reminder (.+)", phrase)
+    if given and _TIME_HINT.search(given.group(1)):
+        return "remind me " + given.group(1)
+    shaped = re.fullmatch(r"set an? (.+?) reminder (to .+|about .+)", phrase)
+    if shaped and _TIME_HINT.search(shaped.group(1)):
+        return f"remind me {shaped.group(2)} at {shaped.group(1)}"
+    return ""
 
 
 def loosen_heard(text: str) -> str:
@@ -407,6 +605,45 @@ _MORE_SAME_AS = {
     "what are you capable of": "what can you do", "show me what you can do": "what can you do",
     "what commands are there": "what can you do", "give me some examples": "what can you do",
     "commands": "what can you do", "help me out": "what can you do",
+    # Found missing by the 0.35.4 voice simulation
+    "a bit quieter": "turn it down", "bit quieter": "turn it down", "quieter": "turn it down",
+    "lower your voice": "turn it down", "not so loud": "turn it down", "too loud": "turn it down",
+    "a bit louder": "louder", "bit louder": "louder", "i can't hear you": "louder", "i cant hear you": "louder",
+    "can you talk a bit slower": "talk slower", "talk a bit slower": "talk slower",
+    "you're talking too fast": "talk slower", "youre talking too fast": "talk slower", "too fast": "talk slower",
+    "you're talking too slow": "talk faster", "youre talking too slow": "talk faster",
+    "why": "why did you say that", "how do you know that": "why did you say that", "how do you know": "why did you say that",
+    "where did you get that": "why did you say that", "what's your source": "why did you say that",
+    "save that to the board": "pin that", "put that on the board": "pin that", "add that to the board": "pin that",
+    "any updates": "check for updates", "is there a new version": "check for updates", "update yourself": "check for updates",
+    "what's my essay about": "what am i writing", "whats my essay about": "what am i writing",
+    "what's my paper about": "what am i writing", "whats my paper about": "what am i writing",
+    "what am i working on": "what am i writing",
+    "what time we at": "what time is it", "time check": "what time is it", "check the clock": "what time is it",
+    "how late is it now": "what time is it", "what's the current time": "what time is it",
+    "whats the current time": "what time is it", "gimme the time": "what time is it",
+    "date": "what is the date", "today's date": "what is the date", "the date": "what is the date",
+    "what day": "what day is it", "what day of the week is it": "what day is it",
+    "is the timer done": "what's my next reminder", "timer status": "what's my next reminder",
+    "how much time do i have": "what's my next reminder", "how long": "what's my next reminder",
+    "no more timer": "cancel the timer", "forget the timer": "cancel the timer",
+    "reminders": "what's my next reminder", "what's next": "what's my next reminder", "whats next": "what's my next reminder",
+    "anything coming up": "what's my next reminder", "what's coming up": "what's my next reminder",
+    "whats coming up": "what's my next reminder", "any reminders": "what's my next reminder",
+    "tell me what you know about me": "what do you remember about me",
+    "what facts do you have": "what do you remember about me", "what have you saved about me": "what do you remember about me",
+    "email": "check my email", "emails": "check my email", "inbox": "check my email", "mail": "check my email",
+    "new mail": "check my email", "new emails": "check my email",
+    "calendar": "check my calendar", "schedule": "check my calendar", "my schedule": "check my calendar",
+    "meetings": "check my calendar", "my calendar": "check my calendar", "anything on today": "check my calendar",
+    "anything due": "check blackboard", "whats due": "check blackboard", "what's due": "check blackboard",
+    "any school emails": "check my school email", "any school email": "check my school email",
+    "what files are on my drive": "what's on my drive", "what's in my drive": "what's on my drive",
+    "whats in my drive": "what's on my drive",
+    "how did i spend today": "what did i do today", "how did i spend my day": "what did i do today",
+    "do my weekly review": "weekly review", "give me my weekly review": "weekly review",
+    "that was too long": "rate that shorter", "too long": "rate that shorter",
+    "that was too short": "rate that longer", "too short": "rate that longer",
     # Found missing by the 0.35.2 phrase sweep
     "how much time is left on my timer": "what's my next reminder",
     "how long is left on my timer": "what's my next reminder",
@@ -496,9 +733,49 @@ def _same_as(phrase: str) -> str:
         return "set a timer for " + counted.group(1)
     # "In 15 minutes remind me to stand up", "tomorrow at 9 remind me to call":
     # the time came first, so the reminder words were never reached.
-    leading = re.fullmatch(r"((?:in|at|on|tomorrow|tonight|this|next)\b.+?) (?:can you |please )?remind me (to .+|about .+)", phrase)
-    if leading:
-        return f"remind me {leading.group(2)} {leading.group(1)}"
+    leading = re.fullmatch(r"(.+?) (?:can you |please )?remind me (.+)", phrase)
+    if leading and _TIME_HINT.search(leading.group(1)) and not leading.group(1).startswith(("i ", "what", "how", "why")):
+        task = leading.group(2)
+        task = task if task.startswith(("to ", "about ")) else f"to {task}"
+        when = leading.group(1)
+        # "20 minutes remind me...": a length said first means "in".
+        if not when.startswith("in ") and re.fullmatch(r"(?:\d+|[a-z]+(?: [a-z]+)?) (?:minutes?|mins?|hours?)", when):
+            when = "in " + when
+        return f"remind me {task} {when}"
+    # "Stretch at 6 pm remind me", "call the bank tomorrow remind me": the task first.
+    trailing = re.fullmatch(r"(?:can you |please )?(.+?) remind me(?: please)?", phrase)
+    if trailing and _TIME_HINT.search(trailing.group(1)) and not trailing.group(1).startswith(("what", "how", "why", "did", "do ")):
+        task = trailing.group(1)
+        return "remind me " + (task if task.startswith(("to ", "about ")) else f"to {task}")
+    # "Reminder 6 pm stretch", "tell me to stretch at 6", "don't let me forget to...", "make sure i stretch at 6".
+    for pattern, lead in (
+        (r"reminder (?!for |to |at |in |on )(.+)", "remind me "),
+        (r"(?:tell me|let me know|buzz me|alert me) (to .+)", "remind me "),
+        (r"(?:tell me|let me know|buzz me|alert me) ((?:in|at|on|tomorrow|tonight) .+)", "remind me "),
+        (r"(?:don't|dont|do not) let me forget (?:to )?(.+)", "remind me to "),
+        (r"make sure (?:that )?i (.+)", "remind me to "),
+    ):
+        found = re.fullmatch(pattern, phrase)
+        if found and _TIME_HINT.search(found.group(1)):
+            return lead + found.group(1)
+    # Alarms said loosely: "alarm 7 am", "7 am alarm", "i need an alarm for 7", "wake me 7 am".
+    alarm = (
+        re.fullmatch(r"(?:i need |i want |give me )?(?:an |my )?alarm (?:for |at )?(.+)", phrase)
+        or re.fullmatch(r"(.+?) alarm(?: please)?", phrase)
+    )
+    if alarm and _TIME_HINT.search(alarm.group(1)) and not phrase.startswith(("set ", "what", "how", "cancel", "stop", "alarm for ", "alarm at ")):
+        return "set an alarm for " + alarm.group(1)
+    woken = re.fullmatch(
+        r"wake me(?: up)? ((?:\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b.*)", phrase
+    )
+    if woken:
+        return "wake me up at " + woken.group(1)
+    timed = re.fullmatch(r"time me (?:for )?(.+)", phrase)
+    if timed and _TIME_HINT.search(timed.group(1)):
+        return "set a timer for " + timed.group(1)
+    started = re.fullmatch(r"start the clock (?:for )?(.+)", phrase)
+    if started:
+        return "set a timer for " + started.group(1)
     return phrase
 
 
@@ -687,7 +964,7 @@ def _match_quick_command(text: str) -> QuickCommand | None:
         return goal
     if phrase.startswith("remember ") and (
         re.match(
-            r"^\W*(?:hey\W+|ok(?:ay)?\W+)?(?:can|could|do|would|will) you (?:please )?remember\s+"
+            r"^\W*(?:(?:hey|ok(?:ay)?|please|so|um+|uh+)\W+)*(?:can|could|do|would|will) you (?:please )?remember\s+"
             r"(?:the\s+(?:name|title|word|song|movie|film|book|show|game|place|address|number)\s+of\b|what|who|where|when|"
             r"how|which|why|if|whether|anything|my\s+name\b|"
             # "Can you remember things?" asks what it can do; it is not a fact called "things".
@@ -705,6 +982,8 @@ def _match_quick_command(text: str) -> QuickCommand | None:
         first = detail.split()[0].lower().strip(",.") if detail.split() else ""
         if first in _ASKING or detail.lower().startswith(("the time", "that time")):
             return None  # "remember when we talked about dogs" is a question
+        if first == "to":
+            return None  # "remember to breathe" tells someone to do something; it is not a fact about you
         detail = re.sub(r"^(?:that|this|:)\s+", "", detail, flags=re.IGNORECASE).strip()
         if detail:
             return QuickCommand("remember", detail=detail)
@@ -982,6 +1261,10 @@ _NOT_A_NAME = {
     "slow", "slower", "louder", "softer", "better", "good", "creative", "detailed", "friendly",
     "later", "tomorrow", "soon", "again", "sometime", "tonight", "when", "if", "what", "something",
     "anything", "fine", "okay", "ok", "sure", "nothing", "whatever", "me", "you", "us", "him", "her",
+    # "Be nicer", "be funnier": how to speak, not a name.
+    "nicer", "kinder", "meaner", "funnier", "smarter", "happier", "friendlier", "calmer", "gentler",
+    "sweeter", "cheerier", "quieter", "briefer", "formal", "informal", "casual", "professional",
+    "rude", "mean", "sarcastic", "cheerful", "positive", "serious", "polite",
 }
 
 
@@ -1032,6 +1315,7 @@ _MEMORY_QUESTIONS = {
     "what do you remember about me", "what do you know about me", "what have you remembered",
     "what have you remembered about me", "what do you remember", "what have i told you",
     "what facts do you have", "what are my saved facts", "list my memories", "read my memories",
+    "tell me what you know about me", "what do you know", "what's saved about me", "whats saved about me",
 }
 
 _NAME_QUESTIONS = {
@@ -1373,6 +1657,10 @@ _SHIFT_RE = re.compile(
 )
 _AT_RE = re.compile(
     rf"\bat\s+({_HOUR_TOKEN})(?:\s+({_MINUTE_TOKEN}))?(?:\s+(am|pm))?\b"
+)
+# "Remind me 6 pm stretch": a clock with am or pm needs no "at" in front.
+_AMPM_RE = re.compile(
+    rf"\b({_HOUR_TOKEN})(?:\s+({_MINUTE_TOKEN}))?\s+(am|pm)\b"
 )
 _REL_RE = re.compile(
     r"\bin\s+(an?\s+hour\s+and\s+a\s+half|hour\s+and\s+a\s+half|a\s+minute\s+and\s+a\s+half"
@@ -1942,7 +2230,7 @@ def _locate_when(
         )
         if moment is not None:
             return placed(moment, colon.span())
-    for pattern, reader in ((_SHIFT_RE, _from_shift), (_AT_RE, _from_at)):
+    for pattern, reader in ((_SHIFT_RE, _from_shift), (_AT_RE, _from_at), (_AMPM_RE, _from_at)):
         match = pattern.search(folded)
         if not match:
             continue
@@ -2006,6 +2294,13 @@ def _locate_when(
         word = re.search(r"\btomorrow\b", folded)
         if word:
             return placed(_on_day(now, 1, 9, 0), word.span())
+    morning = re.search(r"\b(?:first thing )?in the morning\b|\bfirst thing\b", folded)
+    # Only when no clock is said: "six thirty in the morning" is read as 6:30 by the caller's retry.
+    said_a_number = re.search(r"\b(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b", folded)
+    if morning and not clocks_only and not said_a_number:
+        # "Remind me to call the bank in the morning": the next 9 o'clock.
+        today = _on_day(now, 0, 9, 0)
+        return placed(today if today > now else _on_day(now, 1, 9, 0), morning.span())
     return None
 
 
@@ -2043,6 +2338,13 @@ def _duration_in(tail: str) -> tuple[int, str] | None:
     rest = text[match.end() :].strip()
     if seconds is None:
         return None
+    # "An hour thirty": after hours, a bare number is minutes.
+    if seconds % 3600 == 0:
+        bare_minutes = re.match(r"(?:and\s+)?(\d{1,2}|[a-z]+(?: [a-z]+)?)(?=\s*$|\s+(?:to|for)\b)", rest)
+        count = _count_words(bare_minutes.group(1)) if bare_minutes else None
+        if count is not None and 0 < count < 60:
+            seconds += count * 60
+            rest = rest[bare_minutes.end():].strip()
     # "1 hour 30 minutes", "an hour and 15 minutes": the parts add up.
     for _ in range(2):
         more = _DURATION_RE.match(re.sub(r"^and\s+", "", rest))
@@ -2070,7 +2372,12 @@ def _timer_command(phrase: str, original: str) -> QuickCommand | None:
         return None
     parsed = _duration_in(match.group(1))
     if parsed is None:
-        return None
+        # "Set a timer 10", "timer for ten": a number with no unit is minutes.
+        bare = re.fullmatch(r"(\d{1,3}|[a-z]+(?: [a-z]+)?)(?:\s+(?:for|to)\s+(.+))?", match.group(1).strip())
+        count = _count_words(bare.group(1)) if bare else None
+        if count is None or not 0 < count <= 180:
+            return None
+        parsed = (count * 60, (bare.group(2) or "").strip(" ."))
     seconds, purpose = parsed
     if purpose:
         raw = re.search(rf"\b(?:to|for)\s+{re.escape(purpose)}\s*$", original, flags=re.IGNORECASE)

@@ -177,8 +177,10 @@ _WEATHER = re.compile(
 )
 _RAIN = re.compile(r"(?:is it going to|will it|is it gonna|does it look like it'll) (?:rain|snow)(?: (?:in|at) (?P<place>[a-z .'-]{2,60}?))?(?: (?P<when>today|tomorrow|tonight))?")
 _OUTSIDE = re.compile(
-    r"(?:do i need an umbrella|do i need a coat|do i need a jacket|how (?:cold|hot|warm) is it(?: outside)?|"
-    r"is it (?:cold|hot|warm|raining|snowing)(?: outside)?)(?: (?P<when>today|tomorrow))?(?P<place>)"
+    r"(?:(?:do i need|should i (?:take|bring|wear)) (?:an umbrella|a coat|a jacket)|what'?s it like outside|"
+    r"is it nice(?: out| outside)?|what'?s the weather doing|will it rain later|is it going to be (?:cold|hot|warm|nice|sunny)|how (?:cold|hot|warm) is it(?: outside)?|"
+    r"is it (?:cold|hot|warm|raining|snowing|sunny|cloudy|windy|foggy|icy)(?: outside)?|"
+    r"(?:rain|snow)(?= today| tomorrow)|will it be (?:sunny|cold|hot|warm|windy))(?: (?P<when>today|tomorrow))?(?P<place>)"
 )
 _TOWN = re.compile(r"(?:my town is|i live in|my city is|set my town to|set the weather to|set my weather town to) (?P<place>[a-z .'-]{2,60})")
 
