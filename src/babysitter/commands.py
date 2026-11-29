@@ -94,6 +94,28 @@ def _tail(original: str, label: str) -> str:
     return match.group(1).strip(" .,")
 
 
+def strip_typed_name(text: str, name: str) -> str:
+    """A typed line without the assistant's name at its start or end.
+
+    Spoken lines lose the name in keyword.strip_wake, which also matches
+    sound-alikes. Typed text is exact, so only the name itself is dropped:
+    "Carly said hi" stays whole when the name is Kari.
+    """
+    name = " ".join(str(name or "").split())
+    text = (text or "").strip()
+    if not name:
+        return text
+    named = re.match(
+        rf"^(?:(?:hey|hi|hello|ok|okay)[\s,]+)?{re.escape(name)}\b[\s,.!:;-]*(?=\S)", text, flags=re.IGNORECASE
+    )
+    if named:
+        text = text[named.end():]
+    ending = re.search(rf"(?<=\S)[\s,]+{re.escape(name)}\W*$", text, flags=re.IGNORECASE)
+    if ending:
+        text = text[: ending.start()]
+    return text
+
+
 def match_quick_command(text: str) -> QuickCommand | None:
     found = _match_quick_command(text)
     if found is not None:
@@ -385,6 +407,30 @@ _MORE_SAME_AS = {
     "what are you capable of": "what can you do", "show me what you can do": "what can you do",
     "what commands are there": "what can you do", "give me some examples": "what can you do",
     "commands": "what can you do", "help me out": "what can you do",
+    # Found missing by the 0.35.2 phrase sweep
+    "how much time is left on my timer": "what's my next reminder",
+    "how long is left on my timer": "what's my next reminder",
+    "how much longer on the timer": "what's my next reminder",
+    "time left on the timer": "what's my next reminder",
+    "do i have any meetings today": "check my calendar", "any meetings today": "check my calendar",
+    "what meetings do i have": "check my calendar", "what meetings do i have today": "check my calendar",
+    "do i have anything on today": "check my calendar", "what's on today's calendar": "check my calendar",
+    "whats due on blackboard": "check blackboard", "what's due on blackboard": "check blackboard",
+    "what's due this week": "check blackboard", "whats due this week": "check blackboard",
+    "what assignments are due": "check blackboard", "anything due on blackboard": "check blackboard",
+    "what homework is due": "check blackboard", "any assignments due": "check blackboard",
+    "start game mode": "game mode", "turn on game mode": "game mode", "switch to game mode": "game mode",
+    "go into game mode": "game mode", "enter game mode": "game mode",
+    "copy that to my clipboard": "copy that", "copy that to the clipboard": "copy that",
+    "copy it to my clipboard": "copy that", "copy your answer": "copy that", "copy the answer": "copy that",
+    "make your answers shorter": "rate that shorter", "shorter answers please": "rate that shorter",
+    "keep your answers short": "rate that shorter", "shorter answers": "rate that shorter",
+    "make your answers longer": "rate that longer", "longer answers please": "rate that longer",
+    "longer answers": "rate that longer",
+    "what's slowing down my pc": "scan my pc", "whats slowing down my pc": "scan my pc",
+    "what's slowing my pc down": "scan my pc", "whats slowing my pc down": "scan my pc",
+    "what's slowing down my computer": "scan my pc", "whats slowing down my computer": "scan my pc",
+    "what's using all my ram": "scan my pc", "whats using all my ram": "scan my pc",
 }
 for _key, _value in _MORE_SAME_AS.items():
     _SAME_AS.setdefault(_key, _value)
@@ -445,6 +491,14 @@ def _same_as(phrase: str) -> str:
     timer_on = _TIMER_ON.fullmatch(phrase)
     if timer_on:
         return "set a timer for " + timer_on.group(1)
+    counted = re.fullmatch(r"count ?down(?: from)?(?: for)? (.+)", phrase)
+    if counted:
+        return "set a timer for " + counted.group(1)
+    # "In 15 minutes remind me to stand up", "tomorrow at 9 remind me to call":
+    # the time came first, so the reminder words were never reached.
+    leading = re.fullmatch(r"((?:in|at|on|tomorrow|tonight|this|next)\b.+?) (?:can you |please )?remind me (to .+|about .+)", phrase)
+    if leading:
+        return f"remind me {leading.group(2)} {leading.group(1)}"
     return phrase
 
 
@@ -542,13 +596,16 @@ def _match_quick_command(text: str) -> QuickCommand | None:
         "tell me the date",
     }:
         return QuickCommand("time")
+    # "Video memory", "graphics memory", "GPU memory" are vram said in full;
+    # "how much video memory is free" ran a whole PC scan instead.
+    as_vram = re.sub(r"\b(?:video|graphics(?: card)?|gpu|gpu's|card's) memory\b", "vram", phrase)
     if phrase in {
         "whats my vram",
         "what's my vram",
         "what is my vram",
         "video memory",
         "how much video memory",
-    } or ("vram" in words and _asks_for_my_vram(phrase, words)):
+    } or ("vram" in as_vram.split() and _asks_for_my_vram(as_vram, as_vram.split())):
         return QuickCommand("vram")
     if phrase in {
         "hows my pc",
@@ -632,7 +689,9 @@ def _match_quick_command(text: str) -> QuickCommand | None:
         re.match(
             r"^\W*(?:hey\W+|ok(?:ay)?\W+)?(?:can|could|do|would|will) you (?:please )?remember\s+"
             r"(?:the\s+(?:name|title|word|song|movie|film|book|show|game|place|address|number)\s+of\b|what|who|where|when|"
-            r"how|which|why|if|whether|anything|my\s+name\b)",
+            r"how|which|why|if|whether|anything|my\s+name\b|"
+            # "Can you remember things?" asks what it can do; it is not a fact called "things".
+            r"(?:things|stuff|everything|a\s+lot|more|that|this|it|me|us|our\s+chats?|conversations?)\W*$)",
             (text or "").lower(),
         )
         or (text or "").strip().endswith("?")
@@ -936,6 +995,7 @@ _BRIEFING = {
     "brief me", "daily briefing", "my briefing", "give me my briefing", "morning briefing",
     "good morning", "morning", "what's my day look like", "whats my day look like",
     "what does my day look like", "catch me up", "fill me in", "what's up today", "whats up today",
+    "what did i miss", "what have i missed", "anything i missed",
 }
 
 # Said on its own, thanks gets a short reply here. Loading the model to say
@@ -1295,7 +1355,7 @@ _TEENS = {
     "eighteen": 18,
     "nineteen": 19,
 }
-_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50}
+_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
 _COUNT = {**_ONES, **_TEENS, **_TENS, "zero": 0}
 _HOUR_TOKEN = (
     r"midnight|noon|twelve|eleven|ten|nine|eight|seven|six|five|four|three|two|one|\d{1,2}"
@@ -1507,6 +1567,9 @@ def _fold_clock(text: str) -> tuple[str, list[int]]:
     origin: list[int] = []
     index = 0
     while index < len(lower):
+        if lower.startswith(("a.m", "p.m"), index) and index > 0 and lower[index - 1].isdigit():
+            folded.append(" ")  # "9a.m." is "9 am"
+            origin.append(index)
         if lower.startswith(("a.m.", "p.m."), index):
             word = "am" if lower[index] == "a" else "pm"
             folded.extend(word)
@@ -1519,6 +1582,16 @@ def _fold_clock(text: str) -> tuple[str, list[int]]:
             origin.extend((index, index))
             index += 3
             continue
+        if (
+            lower.startswith(("am", "pm"), index)
+            and index > 0
+            and lower[index - 1].isdigit()
+            and (index + 2 >= len(lower) or not lower[index + 2].isalpha())
+        ):
+            # "6pm" reads as "6 pm": glued, the time was never found, so a
+            # reminder typed "at 6pm" was saved with no time and never rang.
+            folded.append(" ")
+            origin.append(index)
         folded.append(" " if lower[index] == "-" else lower[index])
         origin.append(index)
         index += 1
@@ -1575,6 +1648,12 @@ for _word, _n in list(_ORDINALS.items()):
 _DAY_NUMBER = r"(\d{1,2})(?:st|nd|rd|th)?|(" + "|".join(sorted(_ORDINALS, key=len, reverse=True)) + r")"
 _MONTH_NAMES = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _MONTH_FIRST = re.compile(rf"\b(?:on\s+)?(?:the\s+)?({_MONTH_NAMES})\.?\s+(?:the\s+)?(?:{_DAY_NUMBER})\b")
+# "On the 1st", "on the fifteenth": a day of this month, or next month once it has gone.
+_BARE_DATE = re.compile(
+    r"\bon\s+the\s+(?:(\d{1,2})(?:st|nd|rd|th)|(" + "|".join(sorted(_ORDINALS, key=len, reverse=True)) + r"))\b"
+    # Only as a date when a time, the end, or the note follows: "on the 2nd floor" is a place.
+    r"(?=\s*$|\s*[,.]|\s+(?:at|to|about|for|by|in the|morning|afternoon|evening|night|remind)\b)"
+)
 _DAY_FIRST = re.compile(rf"\b(?:on\s+)?the\s+(?:{_DAY_NUMBER})\s+of\s+({_MONTH_NAMES})\b")
 _WEEKDAY_RE = re.compile(r"\b(?:on\s+)?(?:(next|this|coming|this coming)\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b")
 _DAY_AFTER = re.compile(r"\b(?:the\s+)?day after tomorrow\b")
@@ -1640,6 +1719,21 @@ def _named_day(folded: str, now: datetime) -> tuple[int, tuple[int, int], bool] 
             if day is not None and day >= today:
                 return (day - today).days, match.span(), False
         return None
+    match = _BARE_DATE.search(folded)
+    if match:
+        number = _day_number(match.group(1), match.group(2))
+        if number is not None and 1 <= number <= 31:
+            today = now.date()
+            year, month = today.year, today.month
+            # Today counts (the time may still be ahead); the 31st skips short months.
+            for _ in range(13):
+                try:
+                    day = date(year, month, number)
+                except ValueError:
+                    day = None
+                if day is not None and day >= today:
+                    return (day - today).days, match.span(), False
+                year, month = (year + 1, 1) if month == 12 else (year, month + 1)
     match = _WEEKDAY_RE.search(folded)
     if match:
         ahead = (_WEEKDAYS[match.group(2)] - now.weekday()) % 7

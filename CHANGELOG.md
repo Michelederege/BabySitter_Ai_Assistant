@@ -2,6 +2,39 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## 0.35.2 — 393 everyday wordings checked
+
+Nearly 400 everyday ways of asking were run through the command reader, each with the answer it should give. 25 came out wrong. All are fixed or deliberately left to the chat, and the whole list is now a test, so they stay fixed.
+
+**Reminders that never rang, or rang at the wrong time:**
+- **"Remind me at 6pm"** (no space before pm) was saved with no time and never rang. "At 2pm tomorrow" rang at 9 in the morning. "9a.m." had the same problem. Times written either way now work.
+- **"On the 1st at 9am"**, "on the fifteenth": a day of the month without the month name wasn't understood. It's now the next time that day comes round, and the 31st skips months that don't have one. "On the 2nd floor" is still a place.
+- **"In 15 minutes remind me to stand up"** and "tomorrow at 9 remind me to…" (the time said first) went to the chat.
+
+**Wrong command:**
+- "How much video memory is free" ran a whole PC scan. "Video", "graphics" and "GPU memory" now read the card like "vram" does.
+- "Can you remember things?" saved a fact called "things".
+
+**Now understood:**
+- "Set a timer for ninety seconds", "seventy five minutes" (number words up to ninety)
+- "Countdown 5 minutes"
+- "How much time is left on my timer"
+- "Do I have any meetings today"
+- "What's due on Blackboard", "what assignments are due"
+- "What did I miss" (the briefing)
+- "Turn on game mode", "switch to game mode"
+- "Copy that to my clipboard"
+- "Make your answers shorter" or "longer"
+- "What's slowing down my PC"
+- "Google best pizza near me", "search the internet for…" (still asks before searching)
+
+**Typing the name:** "Hey Kari, what time is it" typed into the box went to the chat. The name is now dropped at the start or end of a typed line, as it already was when spoken. Only the exact name is dropped, so "Carly said hi" stays whole.
+
+**Left to the chat on purpose:**
+- "Cancel my reminders": cancelling removes only the next reminder.
+- "Finished" and "I'm going to play a game": too easily said in passing.
+- "Search for…": it could mean files or the web.
+
 ## 0.35.1 — Settings fits the window, and three command fixes
 
 **Settings looks like the rest of the window.** The Settings sections were older pages dropped in as they were, so:

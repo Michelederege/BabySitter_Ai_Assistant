@@ -61,6 +61,10 @@ def match_tool(text: str) -> ToolIntent | None:
         return _web(query)
     if lowered.startswith("web search for "):
         return _web(raw[len("web search for ") :].strip())
+    # "Google how to fix a tap", "search online for flights": still asks first.
+    for prefix in ("google ", "search online for ", "search the internet for ", "search google for "):
+        if lowered.startswith(prefix) and len(lowered) > len(prefix) + 2:
+            return _web(raw[len(prefix) :].strip())
     from babysitter.writing import CITATION_SUMMARY
 
     for prefix in ("look up ", "find a source for ", "find sources for ", "find a citation for "):

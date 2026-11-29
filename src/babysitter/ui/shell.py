@@ -3175,6 +3175,10 @@ class Shell:
         if not text:
             self.window.home.set_reply("nothing", "Type something first.", "Nothing was sent.")
             return
+        # "Hey Kari, what time is it" typed: the name is dropped, as it is when spoken.
+        from babysitter.commands import strip_typed_name
+
+        text = strip_typed_name(text, self.controller.settings.keyword)
         typed_quick = match_quick_command(text)
         if typed_quick is not None and typed_quick.kind == "undo":
             self.window.home.typed.clear()
