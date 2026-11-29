@@ -25,7 +25,7 @@ Tested live with the real Low model (qwen3.5:9b): 35 questions plus 6 questions 
 - **The closing question about you is dropped** when the answer before it stands on its own. A short clarifying question ("Did you mean the film or the book?") stays.
 - **It no longer makes up a reading or source it wasn't shown**; it says it hasn't seen it.
 
-Re-tested live: 41 of 41 answers right, only 1 reply ending in a question (was over 20), and 8 of 11 writing requests copied exactly the suggestion. The other three (a grammar check, a summary and a book citation) got worse with the marking, so the instruction now asks for the finished, corrected text in full sentences. That last change still needs its own live check.
+Re-tested live: 41 of 41 answers right, only 1 reply ending in a question (was over 20), and 8 of 11 writing requests copied exactly the suggestion. The other three (a grammar check, a summary and a book citation) got worse with the marking, so the instruction now asks for the finished, corrected text in full sentences. Checked live afterwards: all 11 writing requests copied just the suggestion. The citation and the summary were right again. A grammar check still missed one of its four errors ("Their going"), which is the small model's own mistake.
 
 ## 0.35.4 — Voice commands, measured and made reliable
 
