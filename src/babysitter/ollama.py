@@ -811,6 +811,11 @@ def chat_messages(
     saved = [str(fact).strip() for fact in facts or [] if str(fact).strip()]
     if saved:
         line += " Saved facts from this PC: " + " | ".join(saved[:2])
+    from babysitter.knowledge import reference_note
+
+    checked = reference_note(prompt)
+    if checked:
+        line += f"\n\n({checked})"
     desk = (context_note or "").strip()
     if desk:
         line += f" (For reference only, not part of the question; say it only if asked about it: {desk})"

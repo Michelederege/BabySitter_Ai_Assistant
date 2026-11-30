@@ -2,6 +2,19 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## 0.35.8 — Real answers about 764 and sextortion, and "WW2" said as "World War 2"
+
+**764 and sextortion get checked facts.** Asked "what is 764", the AI talked about an anime and never said that 764 is a real network that blackmails teenagers. The local model answers from memory, and its memory is thin on recent, dark topics. Now a question about 764 or sextortion comes with a short set of facts, checked against FBI and news reporting on 29 November. The facts cover what it is, how it works, how to stay safe, and where to report it: tips.fbi.gov, NCMEC's CyberTipline, Take It Down, and 988. The AI explains first and doesn't assume the person asking is a victim. Sums like "764 times 3" are left alone.
+
+**Tried and dropped:** a general rule to "lead with the real-world meaning". On the 9B model it made meanings up, such as a "real Japanese terrorist group" called Akatsuki and a video game about Hitler. Checked facts were the only thing that stayed accurate in live tests.
+
+**Said the way people say it.** The screen keeps what was written. Only the voice changes:
+- WW2, WWII and World War II become "World War 2"
+- Henry VIII becomes "Henry the Eighth", and Pope John Paul II "John Paul the Second"
+- Part II, Chapter IV and Type II become "Part 2", "Chapter 4" and "Type 2"
+- aka becomes "also known as", Mt. "Mount", c. 1500 "around 1500", and Jan. 5 "January 5"
+- the 764 network is said "seven six four"
+
 ## 0.35.7 — Very low: an AI that stays on beside demanding games
 
 **A new level, Very low,** for playing games that need most of the graphics card. It uses `qwen3.5:2b`, from the same family as Low, at an estimated 2.4 GB of video memory. It hasn't been measured on this PC yet. It's good for quick questions. Commands like timers, reminders, the time, mail and file search don't need the AI at all, so they work on any level.

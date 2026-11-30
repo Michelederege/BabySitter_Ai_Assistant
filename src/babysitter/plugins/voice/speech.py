@@ -336,11 +336,70 @@ _SAY_AS = (
 _EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿️]")
 
 
+_ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10,
+          "XI": 11, "XII": 12, "XIII": 13, "XIV": 14, "XV": 15, "XVI": 16, "XVII": 17, "XVIII": 18, "XIX": 19,
+          "XX": 20, "XXI": 21, "XXII": 22, "XXIII": 23}
+_ORDINAL = ("", "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth",
+            "Eleventh", "Twelfth", "Thirteenth", "Fourteenth", "Fifteenth", "Sixteenth", "Seventeenth",
+            "Eighteenth", "Nineteenth", "Twentieth", "Twenty-first", "Twenty-second", "Twenty-third")
+_ROMAN_RE = r"(XXIII|XXII|XXI|XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)"
+# Rulers and popes: "Henry VIII" is said "Henry the Eighth".
+_REGNAL = re.compile(
+    r"\b(Henry|Elizabeth|George|Louis|Edward|Charles|William|James|Richard|Mary|Peter|Catherine|Napoleon|"
+    r"John Paul|Benedict|Leo|Pius|Gregory|Innocent|Clement|Philip|Frederick|Alexander|Nicholas|Ivan|Ramesses|"
+    r"Ramses|Amenhotep|Thutmose|Ptolemy|Constantine|Justinian|Otto|Wilhelm|Ferdinand|Isabella|Victor Emmanuel|"
+    r"Gustav|Gustavus|Christian|Haakon|Olaf|Harald|Carl|Juan Carlos|Felipe|Malcolm|David|Robert|Stephen|John|"
+    r"Pope [A-Z][a-z]+)\s+" + _ROMAN_RE + r"\b(?!\.\d)"
+)
+# Parts, chapters and the like: "Part II" is said "Part 2".
+_NUMBERED = re.compile(
+    r"\b(Part|Chapter|Phase|Type|Act|Volume|Book|Episode|Article|Title|Stage|Level|Section|Class|Category|"
+    r"Schedule|Appendix|Unit|Round|Grade|Tier|Rocky|Star Wars Episode)\s+" + _ROMAN_RE + r"\b"
+)
+_WORLD_WAR = re.compile(r"\b(?:WW\s?|World War\s+)(III|II|I|[1-3])\b(?!\.\d)")
+_MONTHS = {"Jan": "January", "Feb": "February", "Mar": "March", "Apr": "April", "Jun": "June", "Jul": "July",
+           "Aug": "August", "Sep": "September", "Sept": "September", "Oct": "October", "Nov": "November",
+           "Dec": "December"}
+# Written shortcuts with a fixed spoken form. The screen keeps what was written.
+_SAY_WORDS = (
+    (r"\ba\.k\.a\.?(?=\s)|\baka\b|\bAKA\b", "also known as"),
+    (r"\b[Bb]tw\b|\bBTW\b", "by the way"),
+    (r"\b[Ii]mo\b|\bIMO\b", "in my opinion"),
+    (r"\b[Tt]bh\b|\bTBH\b", "to be honest"),
+    (r"\bgovt\.?(?=\s)", "government"),
+    (r"\bMt\.(?=\s[A-Z])", "Mount"),
+    (r"\bFt\.(?=\s[A-Z])", "Fort"),
+    (r"\bc\.\s?(?=\d{3,4}\b)", "around "),
+    (r"\bca\.\s?(?=\d{3,4}\b)", "around "),
+    (r"(?<=\d)\s?BCE\b", " B C E"),
+    (r"\bU\.S\.A\.", "U S A"),
+    (r"\bU\.S\.(?=\s|$)", "U S"),
+    (r"\bU\.K\.(?=\s|$)", "U K"),
+)
+
+
+def _say_names(spoken: str) -> str:
+    """Names and numbers written one way and said another: WW2 is "World War 2"."""
+    spoken = _WORLD_WAR.sub(lambda m: "World War " + str(_ROMAN.get(m.group(1), m.group(1))), spoken)
+    spoken = _REGNAL.sub(lambda m: f"{m.group(1)} the {_ORDINAL[_ROMAN[m.group(2)]]}", spoken)
+    spoken = _NUMBERED.sub(lambda m: f"{m.group(1)} {_ROMAN[m.group(2)]}", spoken)
+    spoken = re.sub(
+        r"\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\.(?=\s\d)", lambda m: _MONTHS[m.group(1)], spoken
+    )
+    for pattern, said in _SAY_WORDS:
+        spoken = re.sub(pattern, said, spoken)
+    # The 764 network is said "seven six four", not "seven hundred sixty-four".
+    if re.search(r"\b(network|group|FBI|sextortion|extremis|members|Discord)", spoken, re.IGNORECASE):
+        spoken = re.sub(r"(?<![\d.,$])\b764\b(?![\d.,]\d)", "seven six four", spoken)
+    return spoken
+
+
 def speakable(text: str) -> str:
     """The words as a person would say them. Only the voice hears this; the
     screen keeps the original. "3.7 GB" read as "three point seven G B" is
     much of what sounds like a machine."""
     spoken = _EMOJI.sub("", text or "")
+    spoken = _say_names(spoken)
     for pattern, said in _SAY_AS:
         spoken = re.sub(pattern, said, spoken)
     return re.sub(r"[ \t]+", " ", spoken).strip()
