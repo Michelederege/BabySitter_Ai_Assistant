@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from babysitter.intelligence import MODES
 
 # Highest first. A level is never raised above the one you picked.
-ORDER = ("high", "medium", "low")
+ORDER = ("high", "medium", "low", "very_low")
 
 # Readings in a row before a change. The status check runs every 2 s.
 SETTLE_READINGS = 3
@@ -57,11 +57,23 @@ def room_mib(total_mib: int, used_mib: int, ours_mib: int) -> int:
 
 def fitting_level(chosen: str, room: int) -> str | None:
     """The highest level at or below the one you picked that fits the room."""
+    from babysitter.intelligence import model_ready
+
     start = ORDER.index(chosen) if chosen in ORDER else ORDER.index("medium")
     for level in ORDER[start:]:
+        if level == "very_low" and level != chosen and not model_ready(MODES[level].model):
+            continue  # never step down to a model that isn't downloaded
         if MODES[level].vram_mib <= room:
             return level
     return None
+
+
+def small_fits(room: int | None) -> bool:
+    """Very low can stay loaded beside a game that keeps the card busy."""
+    from babysitter.intelligence import model_ready
+
+    mode = MODES["very_low"]
+    return model_ready(mode.model) and (room is None or mode.vram_mib <= room)
 
 
 @dataclass(frozen=True)
@@ -148,6 +160,24 @@ class GameBudget:
         if state != "on":
             return NOTHING
         if game_busy is not None and game_busy >= HEAVY_BUSY:
+            room_now = room_mib(*gpu) if gpu is not None else None
+            if loaded == "very_low" and (room_now is None or MODES["very_low"].vram_mib <= room_now):
+                # Already small: an idle model uses no graphics time, only a little memory.
+                self._pending = None
+                self._pending_count = 0
+                return NOTHING
+            if small_fits(room_now):
+                # 0.35.7: a demanding game keeps Very low instead of losing the AI.
+                if not self._settled(("lower", "very_low")):
+                    return NOTHING
+                self._pending = None
+                self.restore_to = self.restore_to or chosen
+                return Action(
+                    "lower",
+                    "very_low",
+                    f"{game} is keeping the graphics card {round(game_busy)}% busy, so I'm switching to Very low: "
+                    "it stays out of the way until you ask something.",
+                )
             if not may_unload or not self._settled(("busy", "")):
                 return NOTHING
             self._pending = None

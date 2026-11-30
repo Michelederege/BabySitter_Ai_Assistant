@@ -65,6 +65,13 @@ class PowerThread(QThread):
             except Exception as exc:  # noqa: BLE001 — show the text, never hide a crash
                 log.error("Power job failed:\n%s", traceback.format_exc())
                 result = PowerResult(ERROR, f"Something broke inside the power switch: {exc}", False)
+            if job[0] in {"on", "reload"} and getattr(result, "ok", False):
+                try:
+                    from babysitter.intelligence import mark_installed
+
+                    mark_installed(self.service.ollama.installed_models())
+                except Exception:  # noqa: BLE001 — Very low just stays unused
+                    pass
             self.finished_job.emit(result)
 
     def _dispatch(self, job: tuple) -> PowerResult:
@@ -314,6 +321,17 @@ class Controller(QObject):
             return chosen, None
         may_unload = self.games.auto_switch_target(game) is not None
         busy = self._game_busy(snap, game)
+        if busy is not None and busy >= HEAVY_BUSY and snap.gpu is not None:
+            from babysitter.gamebudget import small_fits
+
+            room_now = room_mib(snap.gpu.total_mib, snap.gpu.used_mib, snap.gpu.ollama_mib)
+            if small_fits(room_now):
+                # 0.35.7: a busy game gets Very low beside it, not game mode.
+                if chosen != "very_low":
+                    self.budget.entered_game(chosen)
+                    self.budget.restore_to = chosen
+                self._remember(f"{game} is keeping the graphics card {round(busy)}% busy, so the AI starts on Very low.")
+                return "very_low", None
         if may_unload and busy is not None and busy >= HEAVY_BUSY:
             # The game already keeps the card busy: start beside it in game mode.
             self.budget.entered_game(chosen)
@@ -439,7 +457,7 @@ class Controller(QObject):
         self.turn_off(emergency=False, tray_choice="close")
 
     def set_intelligence(self, mode_id: str) -> None:
-        if mode_id not in {"low", "medium", "high"}:
+        if mode_id not in {"very_low", "low", "medium", "high"}:
             return
         self.settings.intelligence = mode_id
         # A level picked by its button uses that level's own amount of memory.

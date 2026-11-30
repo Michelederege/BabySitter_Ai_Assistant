@@ -1821,6 +1821,18 @@ class Shell:
         )
 
     def _set_intel(self, mode_id: str) -> None:
+        from babysitter.intelligence import MODES, model_ready
+
+        if mode_id == "very_low" and self.controller.state == "on" and not model_ready(MODES["very_low"].model):
+            # Not downloaded yet: offer it, and change nothing until it is here.
+            model = MODES["very_low"].model
+            self.window.show_notice(
+                f"Very low needs {model} (about 2 GB). Download it? It comes from Ollama's library.",
+                "Download",
+                lambda name=model: self._run_fix(f"pull_model:{name}"),
+            )
+            self.window.home.set_intelligence(self.controller.settings.intelligence)
+            return
         self.controller.set_intelligence(mode_id)
         self.window.home.set_intelligence(mode_id)
         self.window.settings_page.set_context(0, mode_id)
@@ -2049,9 +2061,9 @@ class Shell:
 
     def _pull_model(self, model: str) -> None:
         """Ollama downloads one of this app's own models, after a yes."""
-        from babysitter.intelligence import MAIN_MODEL, VISION_MODEL, WRITING_MODEL
+        from babysitter.intelligence import MAIN_MODEL, VERY_LOW_MODEL, VISION_MODEL, WRITING_MODEL
 
-        if model not in {MAIN_MODEL, WRITING_MODEL, VISION_MODEL}:
+        if model not in {MAIN_MODEL, WRITING_MODEL, VISION_MODEL, VERY_LOW_MODEL}:
             self.window.home.set_phase(self.controller.state, f"BabySitter doesn't download {model}. Nothing was changed.")
             return
         running = getattr(self, "_pull_job", None)
@@ -2088,6 +2100,15 @@ class Shell:
     def _model_pulled(self, model, problem: str) -> None:
         if problem:
             self.window.home.set_phase(self.controller.state, problem)
+            return
+        from babysitter.intelligence import MODES, add_installed
+
+        add_installed(str(model))
+        if str(model) == MODES["very_low"].model and self.controller.state == "on":
+            # You pressed Very low: switch now that its model is here.
+            self.window.home.set_phase(self.controller.state, f"{model} is downloaded. Switching to Very low.")
+            self._set_intel("very_low")
+            self.controller.reload_model("very_low")
             return
         self.window.home.set_phase(self.controller.state, f"{model} is downloaded. Turning the AI on.")
         self.controller.turn_on()

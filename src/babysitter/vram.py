@@ -66,10 +66,19 @@ def low_estimate_mib() -> int:
     return Q4_WEIGHT_MIB + kv_mib(LOW_CONTEXT, LOW_CACHE) + RUNTIME_OVERHEAD_MIB
 
 
+# Very low (0.35.7): qwen3.5:2b. An ESTIMATE until it is measured on this PC:
+# about 1.5 to 1.9 GB of Q4 weights, a small cache at 4,096 tokens, and the
+# CUDA runtime. Michele asked for a level that fits in 2 to 2.5 GB beside a
+# demanding game.
+VERY_LOW_MIB = 2400
+
+
 def need_mib(model: str, num_ctx: int) -> int:
     """How many free megabytes the card should have before a load."""
     name = (model or "").lower()
     ctx = int(num_ctx)
+    if name.endswith((":2b", ":1.7b", ":1b", ":0.8b")):
+        return VERY_LOW_MIB
     if "gemma" in name:
         # Measured near 10 GB at 8,192 on this 12 GB card. A longer context asks for more.
         return 11000 if ctx > 8192 else 9500

@@ -248,7 +248,7 @@ class HomePage(QWidget):
         row = QHBoxLayout()
         row.setSpacing(4)
         self.intel_buttons: dict[str, QPushButton] = {}
-        for mode_id in ("low", "medium", "high"):
+        for mode_id in ("very_low", "low", "medium", "high"):
             button = QPushButton(MODES[mode_id].label)
             button.setObjectName("choice")
             button.setCheckable(True)

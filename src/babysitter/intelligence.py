@@ -16,6 +16,9 @@ from babysitter.vram import LOW_BATCH, LOW_CONTEXT, need_mib
 
 
 MAIN_MODEL = "qwen3.5:9b"
+# Very low: small enough to stay loaded beside a demanding game. Same family as
+# Low, so it follows the same instructions. Downloaded only after a yes.
+VERY_LOW_MODEL = "qwen3.5:2b"
 WRITING_MODEL = "gemma4:12b"
 VISION_MODEL = "qwen3-vl:8b"
 
@@ -39,6 +42,20 @@ class IntelligenceMode:
 
 
 MODES: dict[str, IntelligenceMode] = {
+    "very_low": IntelligenceMode(
+        id="very_low",
+        label="Very low",
+        summary=(
+            "For playing demanding games: qwen3.5:2b, about 2.4 GB of video memory, so it can stay loaded beside "
+            "the game. Good for quick questions; commands like timers and reminders don't need the AI at all. "
+            "Weaker at long or tricky answers. Game mode drops to it by itself when a game needs the card."
+        ),
+        model=VERY_LOW_MODEL,
+        num_ctx=LOW_CONTEXT,
+        num_batch=LOW_BATCH,
+        vram_mib=need_mib(VERY_LOW_MODEL, LOW_CONTEXT),
+        image_edge=672,
+    ),
     "low": IntelligenceMode(
         id="low",
         label="Low",
@@ -92,6 +109,28 @@ BENCHMARK_ONLY = ("bonsai-2:27b",)
 # fit. 0 means "the level's own amount".
 CONTEXT_STOPS = (4096, 6144, 8192, 12288, 16384)
 _context = {"tokens": 0}
+
+
+# Models Ollama has on this PC, read when the AI turns on. Game mode only
+# steps down to Very low once its model is really here; it never tries to
+# load a model that isn't downloaded.
+_installed: dict[str, frozenset] = {"names": frozenset()}
+
+
+def mark_installed(names) -> None:
+    _installed["names"] = frozenset(str(name).lower() for name in names or [])
+
+
+def add_installed(model: str) -> None:
+    """A download just finished: the model is here now."""
+    _installed["names"] = _installed["names"] | {(model or "").lower()}
+
+
+def model_ready(model: str) -> bool:
+    """True when Ollama listed this model (a bare name means its :latest)."""
+    wanted = (model or "").lower()
+    names = _installed["names"]
+    return wanted in names or (":" not in wanted and f"{wanted}:latest" in names)
 
 
 def level_for_context(tokens: int) -> str:

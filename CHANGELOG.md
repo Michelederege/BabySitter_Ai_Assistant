@@ -2,6 +2,14 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## 0.35.7 — Very low: an AI that stays on beside demanding games
+
+**A new level, Very low,** for playing games that need most of the graphics card. It uses `qwen3.5:2b`, from the same family as Low, at an estimated 2.4 GB of video memory. It hasn't been measured on this PC yet. It's good for quick questions. Commands like timers, reminders, the time, mail and file search don't need the AI at all, so they work on any level.
+
+- **Game mode uses it by itself.** It steps down from your level to Low, then Very low, and only unloads the AI when even Very low doesn't fit. A game that keeps the graphics card 85% busy or more used to unload the AI; now it switches to Very low. An idle model takes no graphics time, only its memory, and works briefly when you ask something. Your own level comes back when the game closes.
+- **Never a missing model.** Game mode only uses Very low once `qwen3.5:2b` is downloaded. Until then it behaves as before.
+- **Downloading it.** Press **Very low** with the AI on. If the model isn't there yet, BabySitter offers to download it (about 2 GB, from Ollama's library). It asks first, then switches to Very low when the download finishes.
+
 ## 0.35.6 — Nothing opens unless you say "open"
 
 **Why programs like Creality Print were opening.** Creality Print's own log shows each time it started:
