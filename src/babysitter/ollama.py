@@ -855,6 +855,11 @@ def chat_messages(
     verdict = fact_check_note(prompt)
     if verdict:
         line += f"\n\n({verdict})"
+    from babysitter.knowledge import recent_note
+
+    recent = recent_note(prompt, moment.strftime("%B %d, %Y"), moment.year)
+    if recent:
+        line += f"\n\n({recent})"
     desk = (context_note or "").strip()
     if desk:
         line += f" (For reference only, not part of the question; say it only if asked about it: {desk})"

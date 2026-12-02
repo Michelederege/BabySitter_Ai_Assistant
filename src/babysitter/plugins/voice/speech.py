@@ -758,6 +758,11 @@ def detail_speech(text: str) -> str:
             stripped = f"Step {numbered.group(1)}: {numbered.group(2)}"
         elif bullet:
             stripped = bullet.group(1)
+        # An inline command ("run `sudo apt update`") is not read out character by
+        # character (heard live, 2 Dec 2026); the screen has it. A stop code such as
+        # MEMORY_MANAGEMENT is said as words, not run together.
+        stripped = re.sub(r"`([^`]+)`", _spoken_code, stripped)
+        stripped = re.sub(r"(?<=[A-Za-z0-9])_(?=[A-Za-z0-9])", " ", stripped)
         cleaned = re.sub(r"[*_#`>|]+", "", stripped)
         cleaned = re.sub(r"\[(.*?)\]\([^)]*\)", r"\1", cleaned).strip()
         if not cleaned:
@@ -769,12 +774,20 @@ def detail_speech(text: str) -> str:
     return re.sub(r"\s+", " ", " ".join(kept)).strip()
 
 
+def _spoken_code(match) -> str:
+    """How an inline code span sounds: a command is pointed to, a plain name is said."""
+    code = match.group(1).strip()
+    if re.search(r"[\s/\|&;=<>$~]|\.(?:msc|exe|sh|ps1|bat|cpl)$|^(?:sudo|apt|dnf|pacman|flatpak|snap|sfc|dism|chkdsk|cd|ls|cat)\b", code, re.IGNORECASE):
+        return "the command on the screen"
+    return code
+
+
 def _detailed_voice_and_rest(text: str) -> tuple[str, str]:
     parts = sentences(detail_speech(text))
     if not parts:
         return "", ""
     spoken = " ".join(parts[:DETAIL_SENTENCES])
     rest = " ".join(parts[DETAIL_SENTENCES:]).strip()
-    if "```" in (text or "") and "screen" not in spoken.lower():
+    if "`" in (text or "") and "screen" not in spoken.lower():
         spoken = f"{spoken} {COMMANDS_ON_SCREEN}"
     return spell_codes(spoken), rest

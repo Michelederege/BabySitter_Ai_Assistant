@@ -36,7 +36,14 @@ A follow-up such as "yes", "and then?" or "it still won't boot" keeps the same f
 - "Yes" to a real question ("is it still plugged in?") is taken as your answer, not as "give me more".
 - A question that waited while the AI was turned off or a game started says it wasn't sent, instead of vanishing.
 
-**Not checked live yet:** these were built and tested without the model running. How well qwen3.5:9b follows the repair facts, and whether it ever reads a note aloud, needs a listen.
+**Checked live with qwen3.5:9b (2 December).** 16 questions to the real model on Low. The wet laptop is now answered correctly (don't power it on, unplug, battery out, 99% isopropyl, no rice), and so are no display, finding a short, a burning smell and a MEMORY_MANAGEMENT blue screen. Fact checks lead with the verdict, "yes" brought new detail without repeating, and ordinary questions stayed short. The live run also found five things, now fixed:
+- **Wrong install commands.** It said `sudo apt install discord`, which fails: Discord isn't in Ubuntu's own repositories. The Linux facts now name the apps that aren't (Discord, Chrome, Spotify, VS Code) and where they come from, and the AI is told never to guess a package name.
+- **Pointless commands.** Allowed commands, it added `date` "to track drying time". It's now told to give a command only when it's a real step.
+- **Commands read aloud.** "sudo apt update and and…" was spoken. A command written inline is now said as "the command on the screen", and a stop code like MEMORY_MANAGEMENT is said as two words.
+- **Recent events.** "Who won the 2026 World Cup?" got "it hasn't happened yet", and "is the iPhone 17 out yet?" got a confident "no". A question about something recent now carries today's date and a plain note that the AI's memory stops earlier, so it says it doesn't know and suggests "look up".
+- **Wi-Fi blamed on the charger.** "My Wi-Fi keeps disconnecting on my laptop" got the laptop charging facts, and the AI blamed the DC jack. Wi-Fi, internet and Bluetooth drops now have their own checked facts: router or PC, the power-saving setting, the driver, network reset.
+
+Still worth a listen in the app itself, with the voice: these were heard as text, not spoken.
 
 ## 0.35.8 — Real answers about 764 and sextortion, and "WW2" said as "World War 2"
 

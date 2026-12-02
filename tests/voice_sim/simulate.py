@@ -257,7 +257,7 @@ def classify(line):
     return None, None
 
 
-def check(q, checks):
+def check(q, checks, line=""):
     if not checks:
         return True
     now = datetime.now().astimezone()
@@ -272,8 +272,17 @@ def check(q, checks):
             return False
         if "m" in checks and due.minute != checks["m"]:
             return False
-        if "day" in checks and (due.date() - now.date()).days != checks["day"]:
-            return False
+        if "day" in checks:
+            days = (due.date() - now.date()).days
+            # "In the morning" said between midnight and dawn is the morning about to
+            # come, today's date. Only a line without "tomorrow" may land on today.
+            # (Failed at 00:16 on 2 Dec 2026: the reader was right, the check was not.)
+            coming_morning = (
+                checks["day"] == 1 and days == 0 and now.hour < 5 and due > now
+                and "tomorrow" not in line.lower() and "morning" in line.lower()
+            )
+            if days != checks["day"] and not coming_morning:
+                return False
         if "mins" in checks and abs((due - now).total_seconds() / 60 - checks["mins"]) > 2:
             return False
     if "note" in checks and checks["note"] not in (getattr(q, "detail", "") or "").lower():
@@ -290,7 +299,7 @@ for intent, tier, phrase, kinds, checks in CASES:
         got, q = classify(line)
         if tier == "chat":
             outcome = "followed" if got is None else "wrong"
-        elif got in kinds and check(q, checks):
+        elif got in kinds and check(q, checks, line):
             outcome = "followed"
         elif got is None:
             outcome = "missed"

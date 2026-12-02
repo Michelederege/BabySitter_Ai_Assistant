@@ -100,6 +100,40 @@ FACT_CHECK_NOTE = (
 )
 
 
+# "Who won the 2026 World Cup?", asked in December 2026, got "the 2026 World
+# Cup hasn't happened" (live, 2 Dec 2026). The model's memory stops at its
+# training date, it was not told today's date, and it filled the gap with a
+# confident wrong answer. A question about something recent gets the date and
+# a plain warning about where its memory ends.
+_RECENT_WORDS = re.compile(
+    r"\b(?:who won|winners? of|latest|newest|most recent|recently|current(?:ly)?|this (?:year|season|month|week)|"
+    r"last (?:year|season|month|week|night)|still alive|price of|how much (?:is|are|does|do) "
+    r"(?:a |an |the )?(?:\w+ ){0,3}cost|election|elected|released|came out|come out|out yet|announced|launch\w*|new (?:version|model))\b",
+    re.IGNORECASE,
+)
+
+
+def is_recent_question(question: str, year: int) -> bool:
+    """True when the answer may have changed after the model's memory ends."""
+    text = own_words(question)
+    if _RECENT_WORDS.search(text):
+        return True
+    return any(int(found) >= year - 1 for found in re.findall(r"\b(20\d\d)\b", text))
+
+
+def recent_note(question: str, today: str, year: int) -> str:
+    """The note for a question about recent things. Empty for anything else."""
+    if not is_recent_question(question, year):
+        return ""
+    return (
+        f"Recent-events note. Today is {today}. Your memory stops at your training date, well before today, so "
+        "anything after that you do not know. If the answer may have changed or happened since, say what you knew "
+        "as of your training and that it may be out of date, and that he can say look up, then the question, to "
+        "check. Never say something has not happened yet just because you do not remember it. Do not read this "
+        "note out."
+    )
+
+
 def own_words(question: str) -> str:
     """Only what the person said, without the text the window wraps around it.
 

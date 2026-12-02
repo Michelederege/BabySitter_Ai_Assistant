@@ -138,7 +138,7 @@ def test_the_figures_that_must_not_drift():
 
 def test_every_topic_has_facts_and_none_is_too_long_for_the_context():
     assert set(techref.TOPICS) == {"liquid", "board", "no_post", "psu", "storage_ram", "overheat", "windows",
-                                   "laptop_console", "linux", "general", "smoke"}
+                                   "laptop_console", "linux", "general", "smoke", "network"}
     for name, facts in techref.TOPICS.items():
         assert 60 <= len(facts.split()) <= 520, name
 
@@ -780,7 +780,7 @@ def test_the_model_thread_holds_back_a_bare_list_number():
     ("pc smells like burning", "smoke"),
     ("my gpu power cable melted", "smoke"),
     ("my charger is sparking", "smoke"),
-    ("my wifi keeps disconnecting", "general"),
+    ("my wifi keeps disconnecting", "network"),
     ("usb ports not working", "general"),
     ("computer makes a buzzing noise", "general"),
     ("how do i update my bios", "general"),
@@ -881,3 +881,63 @@ def test_yes_to_a_real_question_carries_on_from_the_answer():
     prompt = go_on_prompt("yes", "Is the laptop still plugged in?")
     assert "take yes as his answer and carry on" in prompt
     assert "do not ask the same question again" in prompt
+
+
+# Live check, 2 Dec 2026 (qwen3.5:9b): what the real model got wrong, and the fixes.
+def test_wifi_on_a_laptop_is_a_network_question_not_charging():
+    assert techref.topics("my wifi keeps disconnecting on my laptop") == ["network"]
+    assert techref.topics("bluetooth headphones keep cutting out") == ["network"]
+    assert techref.topics("my laptop won't charge") == ["laptop_console"]
+    assert "Allow the computer to turn off this device to save power" in techref.NETWORK
+    assert "`netsh winsock reset`" in techref.NETWORK
+
+
+def test_apps_not_in_ubuntus_repositories_are_named():
+    assert "Discord (the .deb from discord.com" in techref.LINUX
+    assert "`apt policy NAME`" in techref.LINUX
+
+
+def test_no_filler_commands_and_no_guessed_package_names():
+    assert "never add one just to have a command" in techref.PREAMBLE
+    assert "Never guess a package name" in techref.PREAMBLE
+
+
+@pytest.mark.parametrize("reply,heard,unheard", [
+    ("Run `sudo apt update` first.", "Run the command on the screen first.", "sudo"),
+    ("Open `eventvwr.msc` to check.", "Open the command on the screen to check.", "eventvwr"),
+    ("That MEMORY_MANAGEMENT code means RAM.", "That MEMORY MANAGEMENT code means RAM.", "MEMORYMANAGEMENT"),
+    ("Install `discord` from Flathub.", "Install discord from Flathub.", "`"),
+])
+def test_detailed_speech_does_not_read_commands_out(reply, heard, unheard):
+    from babysitter.plugins.voice.speech import voice_and_rest
+
+    spoken = voice_and_rest(reply, detailed=True)[0]
+    assert spoken.startswith(heard) and unheard not in spoken
+
+
+@pytest.mark.parametrize("line,recent", [
+    ("who won the 2026 world cup?", True),
+    ("is the iphone 17 out yet?", True),
+    ("what's the latest iphone", True),
+    ("how much does an rtx 5090 cost", True),
+    ("what is the capital of australia", False),
+    ("what year did ww2 end", False),
+    ("tell me about 2019", False),
+])
+def test_recent_questions_get_the_date_and_the_memory_warning(line, recent):
+    from babysitter.knowledge import is_recent_question, recent_note
+
+    assert is_recent_question(line, 2026) is recent
+    note = recent_note(line, "December 02, 2026", 2026)
+    assert ("Today is December 02, 2026" in note) is recent
+    if recent:
+        assert "Never say something has not happened yet" in note
+
+
+def test_the_recent_note_rides_on_the_question_line():
+    from datetime import datetime, timezone
+
+    from babysitter.ollama import chat_messages
+
+    line = chat_messages("who won the 2026 world cup?", now=datetime(2026, 12, 2, tzinfo=timezone.utc))[-1]["content"]
+    assert "Recent-events note. Today is December 02, 2026" in line

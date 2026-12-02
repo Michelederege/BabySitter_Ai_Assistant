@@ -365,7 +365,10 @@ LINUX = (
     "Linux software installation. Find the distribution first, because the package manager depends on it: "
     "`cat /etc/os-release`. Debian, Ubuntu, Mint and Pop!_OS use apt: `sudo apt update` then "
     "`sudo apt install NAME`; remove with `sudo apt remove NAME`; update everything with "
-    "`sudo apt update && sudo apt upgrade`; search with `apt search WORD`. Fedora and the RHEL family use dnf: "
+    "`sudo apt update && sudo apt upgrade`; search with `apt search WORD`. Many popular apps are not in "
+    "Ubuntu's own repositories, so apt with their name fails: Discord (the .deb from discord.com, Flathub, or "
+    "`sudo snap install discord`), Chrome (Google's .deb), Spotify and VS Code (Snap, Flathub or the maker's "
+    "repository). Check first with `apt policy NAME`. Fedora and the RHEL family use dnf: "
     "`sudo dnf install NAME` and `sudo dnf upgrade`. Arch, Manjaro and EndeavourOS use pacman: "
     "`sudo pacman -S NAME`, and `sudo pacman -Syu` for a full upgrade; never run `pacman -Sy NAME` without the u, "
     "because partial upgrades break Arch. openSUSE uses zypper: `sudo zypper install NAME`, and Tumbleweed upgrades "
@@ -390,6 +393,22 @@ LINUX = (
     "not trust: download the script, read it, then run it. Common failures: `sudo apt --fix-broken install` "
     "repairs broken dependencies; 'could not get lock' means another package tool is running, so wait for it and "
     "do not delete the lock file; 'command not found' after an install usually clears in a new terminal."
+)
+
+NETWORK = (
+    "Wi-Fi and network drops. First find out whether it is this PC or the network: if phones and other devices "
+    "drop at the same time, it is the router or the internet connection, so restart the modem and router (unplug "
+    "for 30 seconds) and, if it keeps happening, call the internet provider. If only this PC drops: forget the "
+    "network and join it again; move closer or try the other band (2.4 GHz reaches further, 5 GHz is faster but "
+    "shorter range); update the Wi-Fi adapter driver from the laptop maker or the chip maker (Intel, Realtek, "
+    "MediaTek), or roll it back if the drops began after an update. In Device Manager, open the Wi-Fi adapter, "
+    "Power Management tab, and untick 'Allow the computer to turn off this device to save power'. Windows can "
+    "reset its network settings: Settings, Network and internet, Advanced network settings, Network reset; or in "
+    "an administrator terminal `netsh winsock reset` and `ipconfig /flushdns`, then restart. A desktop's Wi-Fi card "
+    "needs its antennas screwed on. Event Viewer, under Applications and Services Logs, Microsoft, Windows, "
+    "WLAN-AutoConfig, records each disconnect. If a cable to the router is stable while Wi-Fi drops, the fault is "
+    "the wireless side: the adapter, its driver, or interference. Bluetooth devices on 2.4 GHz and a USB 3 port "
+    "or hub right next to the adapter can interfere."
 )
 
 SMOKE = (
@@ -424,18 +443,20 @@ TOPICS = {
     "linux": LINUX,
     "general": GENERAL,
     "smoke": SMOKE,
+    "network": NETWORK,
 }
 
 # The most urgent topic first. A wet laptop that won't turn on is a liquid
 # question before it is a no-power question.
-_ORDER = ("smoke", "liquid", "board", "no_post", "psu", "storage_ram", "overheat", "windows", "laptop_console", "linux")
+_ORDER = ("smoke", "liquid", "board", "no_post", "psu", "storage_ram", "overheat", "windows", "network", "laptop_console", "linux")
 
 PREAMBLE = (
     "Technician note for this question. It is a computer repair question, so the short-answer rule is lifted for "
     "this reply: give a detailed answer. Say the single most important thing first in one plain sentence, then the "
     "steps in order, the likeliest cause and the cheapest check first, and say what each result means. Commands are "
     "allowed in this reply: put each one in a code block, which the screen shows and the voice skips, and say in "
-    "words what it does. You have not run, measured or checked anything on this PC, so never say you did. Give any "
+    "words what it does. Give a command only when it is a real step of this fix; never add one just to have a "
+    "command, and a hardware fault may need none. Never guess a package name: say where the app comes from. You have not run, measured or checked anything on this PC, so never say you did. Give any "
     "safety warning before the step it belongs to. Use the checked facts below and do not contradict them. If the "
     "question needs a detail that is not in them and you are not sure of it, say you are not sure. Do not read this "
     "note out. Checked facts: "
@@ -491,6 +512,12 @@ def topics(question: str) -> list[str]:
         found.add("laptop_console")
     if _LINUX_STRONG.search(text) or (_LINUX_NAME.search(text) and _LINUX_TASK.search(text)):
         found.add("linux")
+    if _NETWORK.search(text) and (fault or pc or laptop or console or _NETWORK_FAULT.search(text)):
+        found.add("network")
+        if not _CONSOLE_STRONG.search(text):
+            # "My laptop's Wi-Fi keeps dropping" is a network question. The laptop
+            # charging facts sent the model to the DC jack (live, 2 Dec 2026).
+            found.discard("laptop_console")
     ordered = [name for name in _ORDER if name in found]
     if "liquid" in ordered:
         # A spill explains the no-power and the fault words; the spill facts come first and alone.
@@ -507,6 +534,9 @@ _GADGET_REPAIR = re.compile(
     r"bluetooth|speakers?|headset|headphones|microphone|mic)\b",
     _I,
 )
+_NETWORK = re.compile(r"\b(?:wi-?fi|wireless|internet|ethernet|router|modem|network|bluetooth|lan|ping|packet loss)\b", _I)
+_NETWORK_FAULT = re.compile(r"\b(?:disconnect\w*|drop\w*|keeps? (?:going|cutting) out|cuts? out|no internet|"
+                            r"won'?t connect|can'?t connect|not connecting|limited connectivity|slow)\b", _I)
 # A short to find: "find a short", "a short on my gpu". Not a short story or film.
 _SHORT = re.compile(
     r"\b(?:a|the|any|dead) shorts?\b(?!\s+(?:story|stories|film|films|movie|video|clip|list|answer|version|time|"
