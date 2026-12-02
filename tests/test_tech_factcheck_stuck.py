@@ -138,7 +138,7 @@ def test_the_figures_that_must_not_drift():
 
 def test_every_topic_has_facts_and_none_is_too_long_for_the_context():
     assert set(techref.TOPICS) == {"liquid", "board", "no_post", "psu", "storage_ram", "overheat", "windows",
-                                   "laptop_console", "linux", "general"}
+                                   "laptop_console", "linux", "general", "smoke"}
     for name, facts in techref.TOPICS.items():
         assert 60 <= len(facts.split()) <= 520, name
 
@@ -333,7 +333,7 @@ def test_words_are_not_sounds(line):
 @pytest.mark.parametrize("line", ["yes", "Yes.", "yeah", "yes please", "sure", "okay", "yep go ahead", "please"])
 def test_a_yes_to_an_offer_is_spelled_out(line):
     sent = speech.go_on_prompt(line, "It's a power fault. Want the steps to test it?")
-    assert sent.startswith(speech.GO_ON_START) and "saying yes to what you just asked or offered" in sent
+    assert sent.startswith(speech.GO_ON_START) and "saying yes to the question you just asked" in sent
     assert "Do not repeat" in sent
 
 
@@ -646,7 +646,7 @@ def test_a_bare_yes_reaches_the_model_spelled_out(window):
     _FakeJob.made[0].answer(shell, "Probably a draft. Want the ways to find it?")
     _ask(shell, "yes")
     sent = _FakeJob.made[1].prompt
-    assert sent.startswith("Yes, go on.") and "saying yes to what you just asked or offered" in sent
+    assert sent.startswith("Yes, go on.") and "saying yes to the question you just asked" in sent
     _FakeJob.made[1].answer(shell, "Hold a candle near the window frame.")
     assert _pairs(shell)[-2:] == [("user", "yes"), ("assistant", "Hold a candle near the window frame.")]
 
@@ -768,3 +768,116 @@ def test_the_model_thread_holds_back_a_bare_list_number():
     QApplication.instance() or QApplication([])
     leads, replies = _run_job(["1. ", "Unplug it. ", "2. Open it."], [])
     assert leads == [] and replies == ["1. Unplug it. 2. Open it."]
+
+
+# Audit, 1 Dec 2026: phrasings the first version missed, and look-alikes it must leave alone.
+@pytest.mark.parametrize("line,topic", [
+    ("how do i find a short on a motherboard", "board"),
+    ("there's a short on my gpu", "board"),
+    ("how do I check for a short", "board"),
+    ("computer fans spin but nothing on screen", "no_post"),
+    ("my laptop screen is black", "no_post"),
+    ("pc smells like burning", "smoke"),
+    ("my gpu power cable melted", "smoke"),
+    ("my charger is sparking", "smoke"),
+    ("my wifi keeps disconnecting", "general"),
+    ("usb ports not working", "general"),
+    ("computer makes a buzzing noise", "general"),
+    ("how do i update my bios", "general"),
+    ("how do i make a bootable usb", "general"),
+    ("how to clean my pc", "general"),
+    ("how do i get rid of a virus on my computer", "windows"),
+])
+def test_audit_phrasings_are_repair_questions(line, topic):
+    assert topic in techref.topics(line)
+
+
+@pytest.mark.parametrize("line", [
+    "i watched a short film on my laptop",
+    "write a short story about a computer",
+    "i need a short break from my computer",
+    "the smoke alarm keeps beeping",
+    "we had a bonfire and i smell like smoke",
+    "my ice cream melted",
+    "where can i buy a usb cable",
+    "how do i get rid of a virus",
+])
+def test_audit_look_alikes_are_not_repair_questions(line):
+    assert techref.topics(line) == []
+
+
+def test_smoke_comes_first_and_says_unplug():
+    assert techref.topics("my pc smells like burning and won't turn on")[0] == "smoke"
+    assert "unplug it now" in techref.SMOKE and "do not turn it back on" in techref.SMOKE
+
+
+@pytest.mark.parametrize("line,expected", [
+    ("was the moon landing fake", True),
+    ("is it true love", False),
+    ("is that right turn safe", False),
+    ("am i right to be upset", False),
+    ("am i right that bats are blind", True),
+])
+def test_audit_fact_check_phrasings(line, expected):
+    from babysitter.knowledge import wants_fact_check
+
+    assert wants_fact_check(line) is expected
+
+
+def test_a_waiting_question_says_so_when_the_ai_went_off(window):
+    shell = window
+    _ask(shell, "what is the capital of France")
+    _ask(shell, "and of Spain")
+    shell.controller.power.state = "off"
+    _FakeJob.made[0].answer(shell, "Paris.")
+    assert len(_FakeJob.made) == 1 and shell._queued_question == ""
+    assert shell.window.home.spoken.text() == "Paris."     # the answer stays on the screen
+    assert len(shell.said) == 1                             # and nothing else was sent or said
+
+
+class _OneReplyModel:
+    """Stands in for Ollama: streams one fixed reply."""
+
+    def __init__(self, reply: str) -> None:
+        self.reply = reply
+        self.last_turn_stats = {}
+
+    def iter_reply(self, *args, **kwargs):
+        yield from self.reply.split(" ")[:1]
+        yield " " + " ".join(self.reply.split(" ")[1:])
+
+
+_GI = "The GI Bill gave veterans money for college, home loans, and starting businesses after the war ended."
+
+
+def _run_one_reply(reply: str, prompt: str, history) -> list:
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.instance() or QApplication([])
+    import babysitter.ui.shell as shell_module
+
+    job = shell_module._AskJob(_OneReplyModel(reply), "m", prompt, 4096, history)
+    out: list = []
+    job.succeeded.connect(out.append)
+    job.run()
+    return out
+
+
+def test_the_same_question_twice_gets_the_answer_again():
+    history = [{"role": "user", "content": "what was the GI Bill?"}, {"role": "assistant", "content": _GI}]
+    assert _run_one_reply(_GI, "What was the GI bill", history) == [_GI]
+
+
+def test_a_stray_line_that_brings_the_same_answer_back_is_caught():
+    history = [{"role": "user", "content": "what was the GI Bill?"}, {"role": "assistant", "content": _GI}]
+    from babysitter.plugins.voice.speech import REPEAT_LINE
+
+    assert _run_one_reply(_GI, "okay so", history) == [REPEAT_LINE]
+
+
+def test_yes_to_a_real_question_carries_on_from_the_answer():
+    from babysitter.plugins.voice.speech import go_on_prompt
+
+    prompt = go_on_prompt("yes", "Is the laptop still plugged in?")
+    assert "take yes as his answer and carry on" in prompt
+    assert "do not ask the same question again" in prompt

@@ -314,8 +314,10 @@ class _AskJob(QThread):
         self._note_more = note_more
         self.cancel = threading.Event()
         self.turn = 0
-        # The reply before this one, to notice the model saying it again.
+        # The reply before this one, to notice the model saying it again, and
+        # the question it answered: the same question asked twice is answered again.
         self._previous = last_reply(self._history)
+        self._previous_question = last_reply(self._history, role="user")
 
     def run(self) -> None:
         prompt = self._prompt
@@ -383,7 +385,7 @@ class _AskJob(QThread):
                 return
             if not sent_lead:
                 # The same answer word for word is what "stuck" sounds like.
-                reply = unrepeated(reply, self._previous, asked)
+                reply = unrepeated(reply, self._previous, asked, self._previous_question)
             self.succeeded.emit(reply)
         except OllamaError as exc:
             self.failed.emit(str(exc))
@@ -787,10 +789,10 @@ HISTORY_MAX = 20
 HISTORY_KEEP = 12
 
 
-def last_reply(history) -> str:
-    """The newest thing the assistant said in this conversation. Empty when there is none."""
+def last_reply(history, role: str = "assistant") -> str:
+    """The newest thing the assistant (or, with role="user", he) said in this conversation. Empty when there is none."""
     for item in reversed(list(history or [])):
-        if isinstance(item, dict) and item.get("role") == "assistant":
+        if isinstance(item, dict) and item.get("role") == role:
             return str(item.get("content") or "")
     return ""
 
@@ -3764,6 +3766,9 @@ class Shell:
             return False
         self._queued_question = ""
         if self.controller.state != "on":
+            # The AI went off or into a game while it waited. Say so rather than drop it.
+            # The status line, so the answer just given stays on the screen.
+            self.window.home.set_phase(self.controller.state, f"Not sent, because the AI isn't on now: {queued[:80]}")
             return False
         self._clear_more()
         self._close_followup()

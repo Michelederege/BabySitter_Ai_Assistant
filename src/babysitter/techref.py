@@ -44,7 +44,8 @@ _FAULT = re.compile(
     r"issues?|problems?|errors?|crash\w*|freez\w*|froze|frozen|overheat\w*|flicker\w*|drift\w*|stuck|troubleshoot\w*|"
     r"diagnos\w*|no (?:picture|signal|power|sound|video|display|image|lights?)|shut(?:s|ting)? (?:off|down)|"
     r"turn(?:s|ing|ed)? (?:itself )?off|restart(?:s|ing)|rebooting|slow|laggy|lagging|stutter\w*|beep\w*|"
-    r"blue light|black screen|swollen|bulging|loose|wobbl\w*|keeps? \w+ing|bricked)\b",
+    r"blue light|black screen|swollen|bulging|loose|wobbl\w*|keeps? \w+ing|bricked|disconnect\w*|"
+    r"drop(?:s|ping)? (?:out|connection)|noise|noisy|buzz\w*|whin\w*|clicking|grinding|rattl\w*)\b",
     _I,
 )
 _PC = re.compile(
@@ -81,7 +82,9 @@ _NO_POST_STRONG = re.compile(
 )
 _NO_POST_WEAK = re.compile(
     rf"\b(?:{_NEG} (?:turn(?:ing)? on|power(?:ing)? (?:on|up)|start(?:ing)?(?: up)?|com(?:e|ing) on)|no display|no signal|"
-    r"black screen|blank screen|no power|no picture|no lights?|beeps?|beeping|dead)\b",
+    r"black screen|blank screen|no power|no picture|no lights?|beeps?|beeping|dead|"
+    r"nothing on (?:the )?(?:screen|monitor|display)|screen (?:is|stays|goes|went|turns|turned) (?:black|blank)|"
+    r"fans? (?:spin|spins|spinning|come on|comes on|turn on|turns on) but)\b",
     _I,
 )
 
@@ -389,6 +392,17 @@ LINUX = (
     "do not delete the lock file; 'command not found' after an install usually clears in a new terminal."
 )
 
+SMOKE = (
+    "Smoke, sparks or a burning smell. Safety first: switch it off at the wall and unplug it now, and do not turn "
+    "it back on to test it. For a laptop, phone or console, unplug the charger too. A lithium battery that is "
+    "swelling, hissing, very hot or smoking can catch fire: do not charge it or press on it, move it away from "
+    "anything that burns if that is safe, and if it flames, get people away and call the emergency number. Once it "
+    "is cold and unplugged, look for the source: a melted or browned connector (a graphics card's 12VHPWR or "
+    "12V-2x6 plug is a known one), scorched or bulging parts on the board, a charger or cable that is discoloured. "
+    "A power supply that smelled burnt is replaced, never opened. Parts that burned are replaced, and the board "
+    "around them is checked for a short before power goes back on."
+)
+
 GENERAL = (
     "General method for a computer fault. Ask what changed just before it started: an update, a new part, a "
     "spill, a move, a power cut. Back up important data before trying fixes. Find out whether it is hardware or "
@@ -409,11 +423,12 @@ TOPICS = {
     "laptop_console": LAPTOP_CONSOLE,
     "linux": LINUX,
     "general": GENERAL,
+    "smoke": SMOKE,
 }
 
 # The most urgent topic first. A wet laptop that won't turn on is a liquid
 # question before it is a no-power question.
-_ORDER = ("liquid", "board", "no_post", "psu", "storage_ram", "overheat", "windows", "laptop_console", "linux")
+_ORDER = ("smoke", "liquid", "board", "no_post", "psu", "storage_ram", "overheat", "windows", "laptop_console", "linux")
 
 PREAMBLE = (
     "Technician note for this question. It is a computer repair question, so the short-answer rule is lifted for "
@@ -458,6 +473,10 @@ def topics(question: str) -> list[str]:
         found.add("liquid")
     if _BOARD_STRONG.search(text) or (_BOARD_WEAK.search(text) and _BOARD_CONTEXT.search(text)):
         found.add("board")
+    if _SHORT_HUNT.search(text) or (_SHORT.search(text) and (pc or laptop or console or _BOARD_CONTEXT.search(text))):
+        found.add("board")
+    if _SMOKE.search(text) and (pc or laptop or console or _SMOKE_SOURCE.search(text) or _GADGET.search(text)):
+        found.add("smoke")
     if _NO_POST_STRONG.search(text) or (_NO_POST_WEAK.search(text) and (pc or laptop)):
         found.add("no_post")
     if _PSU.search(text):
@@ -478,10 +497,40 @@ def topics(question: str) -> list[str]:
         ordered = [name for name in ordered if name not in {"no_post", "laptop_console", "windows"}]
     if not ordered and fault and (pc or _GADGET_REPAIR.search(text)):
         ordered = ["general"]
+    if not ordered and _PC_HOWTO.search(text):
+        ordered = ["general"]
     return ordered
 
 
-_GADGET_REPAIR = re.compile(r"\b(?:monitor|router|printer|keyboard|mouse|webcam|usb (?:port|drive|stick))\b", _I)
+_GADGET_REPAIR = re.compile(
+    r"\b(?:monitor|router|printer|keyboard|mouse|webcam|usb (?:ports?|drives?|sticks?)|usb|wi-?fi|internet|ethernet|"
+    r"bluetooth|speakers?|headset|headphones|microphone|mic)\b",
+    _I,
+)
+# A short to find: "find a short", "a short on my gpu". Not a short story or film.
+_SHORT = re.compile(
+    r"\b(?:a|the|any|dead) shorts?\b(?!\s+(?:story|stories|film|films|movie|video|clip|list|answer|version|time|"
+    r"while|break|walk|term|cut|notice|drive|trip|distance|hair|sleeve|track))",
+    _I,
+)
+_SHORT_HUNT = re.compile(r"\b(?:find|finding|check|checking|locate|locating|trace|tracing|test|testing|measure|look) "
+                         r"(?:for )?(?:a|the|any) short\b", _I)
+# Smoke, sparks or a burning smell from a machine: safety comes before anything else.
+_SMOKE = re.compile(
+    r"\b(?:smells? (?:like )?(?:burning|burnt|smoke|electrical|plastic)|burning smell|burnt smell|smoke|smoking|"
+    r"sparks?|sparking|melted|melting)\b",
+    _I,
+)
+_SMOKE_SOURCE = re.compile(r"\b(?:charger|cable|plug|outlet|socket|power strip|battery|gpu|graphics card|board|"
+                           r"power supply|psu|adapter)\b", _I)
+# How-to jobs on a computer that are not faults but still want steps and commands.
+_PC_HOWTO = re.compile(
+    r"\b(?:bootable usb|boot from (?:a )?usb|(?:update|updating|flash|flashing|upgrade|upgrading) (?:the |my )?bios|"
+    r"bios update|clean(?:ing)? (?:out )?(?:my |the |a )?(?:pc|computer|laptop|keyboard|fans?|dust)|"
+    r"build(?:ing)? (?:a |my )?(?:gaming )?(?:pc|computer)|(?:install|reinstall)(?:ing)? windows|"
+    r"upgrad(?:e|ing) (?:my |the )?(?:ram|ssd|gpu|cpu|graphics card|storage)|overclock\w*|undervolt\w*)\b",
+    _I,
+)
 
 
 def _windows_strong(text: str) -> bool:

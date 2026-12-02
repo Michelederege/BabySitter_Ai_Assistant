@@ -658,9 +658,12 @@ def go_on_prompt(line: str, previous_reply: str) -> str:
     if not (more or yes):
         return ""
     if offered and not more:
+        # The question before may have been an offer ("want the steps?") or a
+        # real question ("is it still plugged in?"). The note covers both.
         return (
-            f"{GO_ON_START}. (He is saying yes to what you just asked or offered. Do it now: give the fuller answer, "
-            "with new information. Do not repeat what you already said, and do not ask again.)"
+            f"{GO_ON_START}. (He is saying yes to the question you just asked. If you offered more, give it now, "
+            "with new information. If you asked him something, take yes as his answer and carry on from there. "
+            "Do not repeat what you already said, and do not ask the same question again.)"
         )
     return (
         f"{GO_ON_START}. (He wants more about what you just said. Add new detail you have not given yet. "
@@ -702,9 +705,21 @@ def near_repeat(reply: str, previous_reply: str, ratio: float = 0.9) -> bool:
     return SequenceMatcher(None, new[:shared], old[:shared], autojunk=False).ratio() >= ratio
 
 
-def unrepeated(reply: str, previous_reply: str, prompt: str = "") -> str:
-    """The reply, or a short question when it only says the last answer again."""
-    if _ASKED_AGAIN.search(prompt or ""):
+def _same_question(prompt: str, previous_question: str) -> bool:
+    """True when he asked the same thing as last time, so the same answer is the right one."""
+    from babysitter.knowledge import own_words
+
+    now = re.findall(r"[a-z0-9']+", own_words(prompt or "").lower())
+    before = re.findall(r"[a-z0-9']+", own_words(previous_question or "").lower())
+    return bool(now) and now == before
+
+
+def unrepeated(reply: str, previous_reply: str, prompt: str = "", previous_question: str = "") -> str:
+    """The reply, or a short question when it only says the last answer again.
+
+    Asking the same question twice (he didn't catch it) gets the answer again.
+    """
+    if _ASKED_AGAIN.search(prompt or "") or _same_question(prompt, previous_question):
         return reply
     if near_repeat(reply, previous_reply):
         return REPEAT_LINE

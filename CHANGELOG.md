@@ -27,6 +27,15 @@ A follow-up such as "yes", "and then?" or "it still won't boot" keeps the same f
 - **"Yes" means go on.** A bare "yes" or "tell me more" is spelled out for the AI as "carry on, with new information, don't repeat yourself". Sent as the single word "yes", it tended to repeat itself.
 - **The same answer twice.** If a reply is the last reply over again, you get "I'd only be saying the same thing again. Which part do you want more on?" instead. "Say that again" still repeats it.
 
+**Audit fixes, the same day.** A bug audit tested the repair detection against everyday phrasings and found gaps, now closed:
+- "How do I find a short on a motherboard", "there's a short on my GPU", "fans spin but nothing on screen" and "my laptop screen is black" are recognised as repair questions. A short story or a short film is not.
+- **Smoke, sparks or a burning smell** get their own safety note, first: unplug at the wall, don't turn it back on to test it, and what to do about a hot or swelling lithium battery. Then where to look: a melted 12VHPWR plug, scorched parts, a browned charger.
+- Wi-Fi dropping, USB ports not working, a buzzing PC, updating the BIOS, making a bootable USB, cleaning or building a PC now get the repair-style answer.
+- "Was the moon landing fake" is a fact check; "is it true love", "is that right turn safe" and "am I right to be upset" are not.
+- Asking the same question twice (you didn't catch it) gets the answer again, not "I'd only be saying the same thing again".
+- "Yes" to a real question ("is it still plugged in?") is taken as your answer, not as "give me more".
+- A question that waited while the AI was turned off or a game started says it wasn't sent, instead of vanishing.
+
 **Not checked live yet:** these were built and tested without the model running. How well qwen3.5:9b follows the repair facts, and whether it ever reads a note aloud, needs a listen.
 
 ## 0.35.8 — Real answers about 764 and sextortion, and "WW2" said as "World War 2"

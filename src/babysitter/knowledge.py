@@ -77,11 +77,13 @@ def reference_note(question: str) -> str:
 # "Look up ..." is the search in intents.py, which asks before it searches.
 _FACT_CHECK = re.compile(
     r"\bfact[- ]?check\w*|\btrue or false\b|\b(?:real|true) or (?:fake|a myth|myth|made up)\b|"
-    r"\bis (?:it|that|this) (?:really |actually |even )?(?:true|right|correct|accurate|a fact|a myth|real|legit)\b(?! to\b)|"
+    r"\bis (?:it|that|this) (?:really |actually |even )?(?:true|right|correct|accurate|a fact|a myth|real|legit)\b"
+    r"(?!\s+(?:to|love|north|story|crime|colou?rs?|turn|side|hand|lane|now|there|here|way|one)\b)|"
+    r"\b(?:was|were|is|are)\b[^?.!]{1,60}\b(?:fake|faked|staged|a hoax|made up)\b|"
     r"\bis (?:it|that|this) (?:really |actually )?(?:the case|so)\b|"
     r"\b(?:is|was) (?:it|that) (?:a )?(?:myth|hoax|lie|rumou?r|fake news)\b|"
     r"\bverify (?:that|this|whether|if|it|the claim|a claim)\b|\bcan you (?:verify|confirm) (?:that|this|if|whether|it)\b|"
-    r"\bdouble[- ]check (?:that|this|whether|if|it)\b|\bam i (?:right|wrong|correct)\b|"
+    r"\bdouble[- ]check (?:that|this|whether|if|it)\b|\bam i (?:right|wrong|correct)\b(?!\s+(?:to|for|in)\b)|"
     r"\bdid (?!(?:you|i|we|u)\b)(?:\w+[ ,'-]+){1,10}really\b|\bdebunk\w*|\bis (?:it|that) (?:just )?(?:a |an )?(?:urban legend|old wives'? tale)\b|"
     r"\bi (?:heard|read|saw) (?:that|somewhere|online)\b.*\?|\bhow (?:true|accurate) is\b|\bis there any truth\b",
     re.IGNORECASE,
