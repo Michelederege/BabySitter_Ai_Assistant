@@ -144,6 +144,26 @@ _NO_PHRASES = {
 # word counts on its own only in a short answer.
 _SHORT_ANSWER = 4
 
+# "Okay, thank you." was sent to the AI as a follow-up question (26 Nov 2026):
+# the "okay" in front read as a yes. A line made only of thanks and agreement
+# words closes the conversation. "Yes, thanks" still means yes.
+_THANKS_WORDS = {
+    "okay", "ok", "alright", "thanks", "thank", "you", "cool", "great", "perfect", "awesome", "nice", "got", "it",
+    "cheers", "much", "so", "very", "sounds", "good", "that", "that's", "thats", "helps", "helped", "appreciate",
+    "appreciated", "brilliant", "lovely", "amazing", "wonderful", "makes", "sense", "understood", "gotcha", "kk",
+}
+_THANKS_MARKS = {"thanks", "thank", "cool", "perfect", "awesome", "got", "cheers", "appreciate", "appreciated",
+                 "brilliant", "lovely", "amazing", "wonderful", "sense", "understood", "gotcha", "helps", "helped"}
+_EXPLICIT_YES = {"yes", "yeah", "yep", "yup", "yea", "ya", "sure", "please", "absolutely", "definitely", "certainly"}
+
+
+def is_thanks(text: str) -> bool:
+    """True for a closing line such as "okay, thank you", "cool, got it" or "perfect, thanks"."""
+    words = re.findall(r"[a-z']+", (text or "").lower())
+    if not words or len(words) > 6 or any(word in _EXPLICIT_YES for word in words):
+        return False
+    return all(word in _THANKS_WORDS for word in words) and any(word in _THANKS_MARKS for word in words)
+
 
 def remainder_after(spoken_lead: str, reply: str) -> str:
     """The words still unread after the part that was already spoken."""
@@ -180,7 +200,7 @@ def more_answer(text: str) -> str | None:
         return None
     phrase = " ".join(words)
     short = len(words) <= _SHORT_ANSWER
-    if phrase in _NO_PHRASES or (words[0] in _NO and short):
+    if phrase in _NO_PHRASES or (words[0] in _NO and short) or is_thanks(text):
         return "no"
     if phrase in _YES_PHRASES or (words[0] in _YES and short):
         return "yes"
@@ -284,7 +304,7 @@ def followup_phrase(text: str) -> str | None:
         "that's it", "thats it", "nothing else", "no that's all", "no thats all", "i'm good", "im good",
         "all good", "we're done", "were done", "i'm done", "im done", "that'll be all", "thatll be all",
         "i'm all set", "im all set", "all set",
-    }:
+    } or is_thanks(text):
         return ""
     if phrase in {"tell me more", "read the rest"} or is_resume(text) or more_answer(text) == "yes":
         return phrase

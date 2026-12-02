@@ -1280,6 +1280,8 @@ class Shell:
             self.window.home.set_hero(str(asset_path("hero.jpg")))
         self._recorder = Recorder()
         self._listener = KeywordListener()
+        # The listener ignores keyword-free lines heard while BabySitter itself is talking.
+        self._listener.speaking = lambda: bool(getattr(self, "_speaking", False))
         self._keyword_hub = _KeywordHub()
         self._keyword_hub.phrase.connect(self._keyword_phrase)
         self._keyword_hub.status.connect(self._keyword_status)
@@ -2955,6 +2957,13 @@ class Shell:
     def _keyword_phrase(self, text: str, audio: object = None) -> None:
         """A line that began with the wake word: its name may be a sound-alike."""
         self._line_from_keyword = True
+        # A follow-up or a yes-or-no comes without the wake word. Noise can do that too.
+        try:
+            from babysitter.plugins.voice.keyword import command_after_keyword
+
+            self._keyword_free = command_after_keyword(text, self.controller.settings.keyword) is None
+        except Exception:  # noqa: BLE001
+            self._keyword_free = False
         self._heard(text, audio)
 
     def _heard(self, text: str, audio: object = None) -> None:
@@ -3075,8 +3084,16 @@ class Shell:
                 return
             self._clear_more()
         self._pending_line = text
+        keyword_free, self._keyword_free = getattr(self, "_keyword_free", False), False
         if getattr(self, "_line_unsure", False) and match_quick_command(text) is None and match_tool(text) is None:
             self._line_unsure = False
+            if keyword_free:
+                # An unclear line without the wake word is most often the room, a TV or
+                # someone else talking. Asking aloud reopened the window for more of it.
+                self.window.home.set_phase(self.controller.state, f"Didn't catch that clearly ({text[:60]}). Nothing was sent.")
+                self._show_mode(self.controller.state, "Say the keyword")
+                self._sync_keyword()
+                return
             self.window.home.set_reply(
                 text,
                 "I didn't catch that clearly. Say it once more.",

@@ -1173,7 +1173,7 @@ def _feature_followup() -> list[Outcome]:
         ("that's all", ""),
         ("tell me more", "tell me more"),
         ("read the rest", "read the rest"),
-        ("thanks", None),
+        ("thanks", ""),  # 0.36.1: thanks closes the follow-up, as "that's all" does
         ("what time is it", "what time is it"),
     )
 

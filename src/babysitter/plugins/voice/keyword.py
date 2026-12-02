@@ -441,6 +441,71 @@ def _safe_extract(archive: Path, destination: Path) -> None:
         bundle.extractall(destination)
 
 
+# After BabySitter stops talking, the room still carries its voice for a moment.
+ECHO_TAIL_SECONDS = 0.4
+# A sentence started inside the follow-up window still counts if it ends after
+# the window closed, as long as it ends within this long of starting.
+LATE_FOLLOWUP_SECONDS = 10.0
+
+
+class ListenWindow:
+    """Decides which keyword-free lines are his, for the follow-up and yes-or-no.
+
+    Two glitches came from the microphone hearing BabySitter itself (echo
+    cancellation is off by default). The recognizer only finishes a sentence
+    after a pause, and that pause came as the voice ended, the same moment the
+    follow-up window opened, so the tail of its own sentence (or a scrap such
+    as "Mm.") arrived as his follow-up. So: when the voice stops, whatever was
+    half-heard is thrown away and a short echo gap is skipped; a line heard
+    while it was speaking never counts without the keyword.
+
+    And a sentence begun at second 9 of a 10-second window used to end after the
+    window closed and be dropped. A sentence that started inside the window counts.
+    """
+
+    def __init__(self, now=None) -> None:
+        import time as _time
+
+        self._now = now or _time.monotonic
+        self.was_speaking = False
+        self.echo_until = 0.0
+        self.heard_voice = False
+        self.started_in_window_at: float | None = None
+        self.barged_at = -1e9
+
+    def chunk(self, speaking: bool, followup_open: bool, is_speech: bool) -> str:
+        """For one chunk: "reset" (drop what was half-heard), "skip" (echo gap), or "feed"."""
+        now = self._now()
+        if self.was_speaking and not speaking:
+            self.was_speaking = False
+            if now - self.barged_at > 2.0:
+                # It finished by itself: what the recognizer holds is its own voice.
+                self.echo_until = now + ECHO_TAIL_SECONDS
+                self.heard_voice = False
+                self.started_in_window_at = None
+                return "reset"
+        if speaking:
+            self.was_speaking = True
+            self.heard_voice = True
+        if now < self.echo_until:
+            return "skip"
+        if followup_open and is_speech and self.started_in_window_at is None:
+            self.started_in_window_at = now
+        return "feed"
+
+    def barged(self) -> None:
+        self.barged_at = self._now()
+
+    def finish(self, followup_open: bool) -> tuple[bool, bool]:
+        """At the end of a sentence: (follow-up counts, yes-or-no counts). Starts the next sentence fresh."""
+        now = self._now()
+        late = self.started_in_window_at is not None and now - self.started_in_window_at <= LATE_FOLLOWUP_SECONDS
+        clean = not self.heard_voice
+        self.heard_voice = self.was_speaking
+        self.started_in_window_at = None
+        return clean and (followup_open or late), clean
+
+
 class KeywordListener:
     """Opens the microphone for the keyword, then closes it when stopped."""
 
@@ -458,6 +523,8 @@ class KeywordListener:
         self._stop_requested = False
         # A sounddevice index, or None for Windows' default microphone.
         self.device: int | None = None
+        # The window sets this: True while BabySitter's own voice is playing.
+        self.speaking = lambda: False
 
     @property
     def running(self) -> bool:
@@ -536,6 +603,7 @@ class KeywordListener:
                 utterance = bytearray()
                 quiet_gaps = 0
                 silence = SilenceWatch()
+                window = ListenWindow()
                 on_status("armed")
                 while not stop.is_set():
                     try:
@@ -555,12 +623,25 @@ class KeywordListener:
                     if len(utterance) > 16000 * 2 * 20:
                         del utterance[: len(utterance) - (16000 * 2 * 20)]
                     chunk, echoed = self._hear(chunk)
+                    try:
+                        speaking = bool(self.speaking())
+                    except Exception:
+                        speaking = False
+                    step = window.chunk(speaking, self._followup, self._followup and self._speech(chunk))
+                    if step == "reset":
+                        recognizer = _recognizer(model)
+                        utterance.clear()
+                        continue
+                    if step == "skip":
+                        utterance.clear()
+                        continue
                     if echoed and self._barge(chunk):
                         # Once per interruption; the words that interrupted
                         # still go to the recognizer. Before 0.28.1 every loud
                         # chunk after the third was dropped, so the sentence
                         # spoken over the voice was never heard.
                         self._hot = 0
+                        window.barged()
                         on_status("talk_over")
                     if not recognizer.AcceptWaveform(chunk):
                         continue
@@ -568,14 +649,15 @@ class KeywordListener:
                     utterance.clear()
                     heard = json.loads(recognizer.Result()).get("text", "")
                     command = command_after_keyword(heard, keyword)
+                    followup_ok, yes_no_ok = window.finish(self._followup)
                     if command is None:
-                        if self._followup and _followup_heard(heard):
+                        if followup_ok and _followup_heard(heard):
                             on_phrase(heard, _wav_bytes(clip))
                             recognizer = _recognizer(model)
                             if not stop.is_set():
                                 on_status("armed")
                             continue
-                        if self._yes_no and _yes_or_no(heard):
+                        if self._yes_no and yes_no_ok and _yes_or_no(heard):
                             on_phrase(heard, _wav_bytes(clip))
                             recognizer = _recognizer(model)
                             if not stop.is_set():

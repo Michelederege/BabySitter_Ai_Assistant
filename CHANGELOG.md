@@ -2,6 +2,16 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## 0.36.1 — Follow-up listening that behaves
+
+After an answer, BabySitter listens for about 10 seconds for a follow-up without the wake word. It was glitchy, for four reasons, now fixed:
+- **It heard itself.** With echo cancelling off (the default), the microphone hears BabySitter's own voice. The recognizer finishes a sentence only after a pause, and that pause came as the voice ended, the same moment the follow-up window opened. So the tail of its own sentence, or a scrap like "Mm.", could arrive as your follow-up, and it answered itself. Now, when the voice stops, whatever was half-heard is thrown away and a short echo gap (0.4 s) is skipped. A line heard while it's talking never counts without the wake word, which also protects "say yes or no".
+- **"Okay, thank you" made it keep going.** The "okay" in front was read as a yes. Thanks-type lines ("thanks", "cool, got it", "perfect, thank you", "makes sense") now end the conversation quietly. "Yes, thanks" still means yes.
+- **A sentence started late was dropped.** Start talking at second 9 and the sentence finished after the window closed, so it was lost. A sentence you start inside the window now counts.
+- **It asked "say it once more" at the room.** An unclear line without the wake word (a TV, someone else talking) made it say "I didn't catch that clearly. Say it once more." aloud, which opened the window again for more noise. Now it's skipped quietly with a note on screen. A line that starts with the wake word still gets asked again.
+
+Talking over it to interrupt still works: after a talk-over, your words are kept.
+
 ## 0.36.0 — A repair technician, a fact checker, and no more getting stuck
 
 **Computer repair answers that are right, and detailed.** Asked "what's the best way to clean a wet laptop?", the AI said to wipe the keys with a damp cloth. That's wrong: a spill means power off, battery disconnected, and the board cleaned with isopropyl alcohol. The local model's memory for repair work is thin. Now a repair question comes with checked facts and a method for its topic, the same way 764 does:
