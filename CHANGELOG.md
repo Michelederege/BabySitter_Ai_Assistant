@@ -2,6 +2,33 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## 0.36.0 — A repair technician, a fact checker, and no more getting stuck
+
+**Computer repair answers that are right, and detailed.** Asked "what's the best way to clean a wet laptop?", the AI said to wipe the keys with a damp cloth. That's wrong: a spill means power off, battery disconnected, and the board cleaned with isopropyl alcohol. The local model's memory for repair work is thin. Now a repair question comes with checked facts and a method for its topic, the same way 764 does:
+- liquid damage on a laptop, console or phone
+- a PC that won't turn on, won't POST, or shows no picture: beep codes, Q-codes, debug lights, the minimum-parts test, clearing CMOS
+- board-level repair: diode mode, finding a short, injecting voltage, MOSFETs, capacitors, fuses, soldering and hot-air temperatures, BGA cautions, ESD, multimeter use
+- laptops and consoles: charging, USB-C, batteries, screens, keyboards, hinges, and the common PS5, PS4, Xbox and Switch faults
+- Windows faults: blue-screen stop codes, Event Viewer, `DISM` and `sfc /scannow`, `chkdsk`, safe mode, driver rollback, malware, a slow PC
+- drives and memory: SMART, failure signs, MemTest86, XMP and EXPO
+- overheating, and power supplies
+- installing software on Linux: apt, dnf, pacman, zypper, Flatpak, Snap, AppImage, .deb and .rpm files, PPAs, building from source, NVIDIA drivers, checksums
+
+For these questions the answer is long on purpose. The voice says the opening and the steps, about 8 sentences, and "say yes" reads the rest. Commands are allowed for these questions only: they're shown on the screen under **Show details** and the voice skips them. The AI still never runs a command, and it's told never to say it ran or measured anything. Safety warnings are written plainly: never open a power supply, discharge mains capacitors through a resistor, never charge a swollen battery.
+
+A follow-up such as "yes", "and then?" or "it still won't boot" keeps the same facts. Ordinary questions are untouched: "what's the best PS5 game" and "which laptop should I buy" get the usual short answer.
+
+**Fact checks give a verdict.** "Fact check that", "is it true that…", "true or false", "did Napoleon really…", "am I right that…": the AI now says true, false, partly true, or not sure first, then why and how sure it is. For recent events, prices and exact figures it's told not to guess, to say it isn't sure, and to remind you that "look up …" searches for sources (that search asks first). No model can be made to know what it doesn't; this makes it honest about it.
+
+**It no longer gets stuck.**
+- **Back-to-back questions.** A second question asked while the first was still being answered was thrown away with "Still thinking." Now it waits and is answered next. If you ask a third, the newest one waits. Stopping the reply clears it.
+- **Answers recorded against the right question.** An answer could be saved against the question after it, so the next reply was built on a muddled conversation. Each answer now stays with its own question, including when a timer is set in between.
+- **A stray sound is not a question.** "Mm", "hmm", "uh" and "um" are ignored. One was sent to the AI as a question, and it said its whole last answer again.
+- **"Yes" means go on.** A bare "yes" or "tell me more" is spelled out for the AI as "carry on, with new information, don't repeat yourself". Sent as the single word "yes", it tended to repeat itself.
+- **The same answer twice.** If a reply is the last reply over again, you get "I'd only be saying the same thing again. Which part do you want more on?" instead. "Say that again" still repeats it.
+
+**Not checked live yet:** these were built and tested without the model running. How well qwen3.5:9b follows the repair facts, and whether it ever reads a note aloud, needs a listen.
+
 ## 0.35.8 — Real answers about 764 and sextortion, and "WW2" said as "World War 2"
 
 **764 and sextortion get checked facts.** Asked "what is 764", the AI talked about an anime and never said that 764 is a real network that blackmails teenagers. The local model answers from memory, and its memory is thin on recent, dark topics. Now a question about 764 or sextortion comes with a short set of facts, checked against FBI and news reporting on 29 November. The facts cover what it is, how it works, how to stay safe, and where to report it: tips.fbi.gov, NCMEC's CyberTipline, Take It Down, and 988. The AI explains first and doesn't assume the person asking is a victim. Sums like "764 times 3" are left alone.

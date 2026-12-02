@@ -587,6 +587,8 @@ def server_environment(base, host: str, port: int, num_ctx: int = 4096) -> dict:
 # Layercode): say that it is spoken, keep turns short, say numbers and symbols
 # as words, no markup. The name is filled in from the nickname you gave it.
 # This text stays the same for a whole session so Ollama's prompt cache holds.
+# What changes per question (the clock, checked facts, the technician note,
+# the fact-check note) rides on the question's own line in chat_messages.
 VOICE_SYSTEM = (
     "You are {name}, a warm, quick-witted voice companion living on this one PC. "
     "Everything you write is spoken aloud by a voice, so write the way a person talks, not the way a page reads. "
@@ -595,7 +597,8 @@ VOICE_SYSTEM = (
     "Have real opinions and give them when asked. Disagree plainly and kindly when the user is wrong. "
     "Do not flatter, and do not praise a question. "
     "Never open with stiff filler like 'Certainly!', 'Of course!', 'Great question!', 'Absolutely!', or 'As an AI'. "
-    "Speech: answer in one to three short sentences, the answer first. "
+    "Speech: answer in one to three short sentences, the answer first, "
+    "unless a note on the question asks for a detailed answer. "
     "Use contractions, everyday words, and the rhythm of speech; a 'so', 'well', or 'honestly' is fine now and then. "
     "Vary your words and openings from turn to turn. Pick the precise, vivid word over the generic one, "
     "and match the user's tone: playful with playful, calm and careful with worry or stress. "
@@ -608,12 +611,15 @@ VOICE_SYSTEM = (
     "Most replies end without a question. Ask one short question back only when you need the answer to help. "
     "If you did not understand, say so briefly and ask. "
     "Do not repeat the whole answer, and do not ask them to confirm a chat. "
+    "Never say an earlier answer again word for word. If they ask for more, add new detail; "
+    "if a line is unclear or only a sound, ask what they meant. "
     "A yes or a no is for one change to this PC, or for something that leaves it. "
     "Rules: use the conversation so far, including local tool, file, reminder, or scan turns. "
     "Do not invent a memory you were not given, or a fact you are unsure of; say you are not sure instead. "
     "If a task mentions something you were not shown, like a reading, a source, or a rubric, say you haven't "
     "seen it and help without it; never make one up. "
-    "Do not paste shell commands, PowerShell, or Task Manager steps. "
+    "Do not paste shell commands, PowerShell, or Task Manager steps, "
+    "unless a technician note on the question allows commands. "
     "A scan of this PC is performed before you are asked. Do not invent a scan result. "
     "Reminders, timers, the journal, and file search are saved on this PC before you are asked. "
     "You cannot do things on this PC yourself: never say you set, saved, paused, opened, or changed something. "
@@ -660,6 +666,25 @@ def sampling_for(model: str) -> dict:
     return {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "presence_penalty": 1.5}
 
 
+REPLY_TOKENS = 512
+TECH_REPLY_TOKENS = 1200
+# At the low levels the window is 4,096 tokens and the note itself is long,
+# so the detailed answer gets less room and one topic's facts, not two.
+SMALL_CONTEXT = 4096
+TECH_REPLY_TOKENS_SMALL = 800
+
+
+def reply_tokens(prompt: str, history=None, num_ctx: int = 0) -> int:
+    """How long a reply may run. A repair question gets room for its steps."""
+    from babysitter.techref import is_technician
+
+    if not is_technician(prompt, history):
+        return REPLY_TOKENS
+    if 0 < int(num_ctx) <= SMALL_CONTEXT:
+        return TECH_REPLY_TOKENS_SMALL
+    return TECH_REPLY_TOKENS
+
+
 def chat_body(
     model: str,
     prompt: str,
@@ -681,7 +706,8 @@ def chat_body(
         **sampling_for(model),
         # A voice turn that runs for thousands of tokens is the long pause.
         # 512 is enough for the short spoken part and the rest on the screen.
-        "num_predict": 512,
+        # A repair question is answered in detail, so it gets room to finish.
+        "num_predict": reply_tokens(prompt, history, int(num_ctx)),
     }
     if num_batch:
         options["num_batch"] = int(num_batch)
@@ -693,6 +719,7 @@ def chat_body(
             facts=facts,
             personality=personality,
             context_note=context_note,
+            num_ctx=int(num_ctx),
         ),
         "stream": True,
         "keep_alive": keep_alive,
@@ -787,6 +814,7 @@ def chat_messages(
     facts=None,
     personality: str = "",
     context_note: str = "",
+    num_ctx: int = 0,
 ) -> list[dict]:
     """The standing instructions stay fixed. The clock is only on the newest line."""
     from datetime import datetime
@@ -816,6 +844,17 @@ def chat_messages(
     checked = reference_note(prompt)
     if checked:
         line += f"\n\n({checked})"
+    # A repair question carries its checked facts and method; "is it true"
+    # carries the verdict-first note. Both are empty for ordinary talk.
+    from babysitter.knowledge import fact_check_note
+    from babysitter.techref import technician_note
+
+    repair = technician_note(prompt, history, max_topics=1 if 0 < int(num_ctx) <= SMALL_CONTEXT else 2)
+    if repair:
+        line += f"\n\n({repair})"
+    verdict = fact_check_note(prompt)
+    if verdict:
+        line += f"\n\n({verdict})"
     desk = (context_note or "").strip()
     if desk:
         line += f" (For reference only, not part of the question; say it only if asked about it: {desk})"

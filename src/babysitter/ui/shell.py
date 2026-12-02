@@ -90,9 +90,13 @@ from babysitter.plugins.voice.speech import (
     alert_voice,
     closed_lead,
     followup_phrase,
+    go_on_prompt,
     interrupt_note,
+    is_filler_sound,
     is_resume,
+    lead_allowed,
     more_answer,
+    unrepeated,
     unread_detail,
     remainder_after,
     remembered_reply,
@@ -310,9 +314,12 @@ class _AskJob(QThread):
         self._note_more = note_more
         self.cancel = threading.Event()
         self.turn = 0
+        # The reply before this one, to notice the model saying it again.
+        self._previous = last_reply(self._history)
 
     def run(self) -> None:
         prompt = self._prompt
+        asked = prompt
         self._prompt = ""
         parts: list[str] = []
         sent_lead = False
@@ -360,7 +367,9 @@ class _AskJob(QThread):
                 if sent_lead:
                     continue
                 lead = closed_lead(strip_copy_marks(strip_thinking("".join(parts))))
-                if lead:
+                # An opening that starts like the last answer waits for the
+                # whole reply: it may be the same answer coming round again.
+                if lead and lead_allowed(lead, self._previous):
                     self.lead_ready.emit(lead)
                     sent_lead = True
             if self.cancel.is_set():
@@ -372,6 +381,9 @@ class _AskJob(QThread):
             if not reply:
                 self.failed.emit("The model returned an empty reply.")
                 return
+            if not sent_lead:
+                # The same answer word for word is what "stuck" sounds like.
+                reply = unrepeated(reply, self._previous, asked)
             self.succeeded.emit(reply)
         except OllamaError as exc:
             self.failed.emit(str(exc))
@@ -775,6 +787,14 @@ HISTORY_MAX = 20
 HISTORY_KEEP = 12
 
 
+def last_reply(history) -> str:
+    """The newest thing the assistant said in this conversation. Empty when there is none."""
+    for item in reversed(list(history or [])):
+        if isinstance(item, dict) and item.get("role") == "assistant":
+            return str(item.get("content") or "")
+    return ""
+
+
 def trim_history(history: list) -> None:
     if len(history) > HISTORY_MAX:
         del history[:-HISTORY_KEEP]
@@ -1034,6 +1054,11 @@ class Shell:
         self._update_speak_result = False
         self._power_ready = False
         self._turn_id = 0
+        # Back-to-back questions: the line being answered, the one waiting
+        # behind it, and whether this turn is a repair question.
+        self._running_line = ""
+        self._queued_question = ""
+        self._tech_turn = False
         self._responsiveness = ResponsivenessLog()
         self._phrases = PhraseBook()
         self.turns = TurnGate()
@@ -2960,6 +2985,14 @@ class Shell:
             self._show_mode(self.controller.state, "Say the keyword")
             self._sync_keyword()
             return
+        if is_filler_sound(text):
+            # "Mm." is a sound, not a question. Sent on, it made the model say
+            # its last answer again. Whatever was waiting for a yes still waits.
+            self._line_unsure = False
+            self.window.home.set_phase(self.controller.state, f"Heard only a sound ({text}). Nothing was sent.")
+            self._show_mode(self.controller.state, "Say the keyword")
+            self._sync_keyword()
+            return
         # After the wake word, the name in front is heard loosely ("Corey" for
         # Kari), so a sound-alike is dropped. A held-button line never needed
         # the name: only the name itself is dropped, or "clear the timer" lost
@@ -3300,7 +3333,12 @@ class Shell:
             return
         running = getattr(self, "_ask_job", None)
         if running is not None and running.isRunning() and not running.cancel.is_set():
-            self.window.home.set_reply(text, "Still thinking.", "Wait for this reply to finish.")
+            # A second question while the first is still being answered used to
+            # be dropped. It waits its turn now; a newer one replaces it. The
+            # line being answered stays the one the coming reply belongs to.
+            self._queued_question = text
+            self._pending_line = getattr(self, "_running_line", "") or text
+            self.window.home.set_phase("thinking", f"Still on the last one. Next: {text[:90]}")
             return
         mode = self.controller.reply_mode()
         self._early_lead = ""
@@ -3318,6 +3356,18 @@ class Shell:
         self._filler_stop.clear()
         self._filler.start(1500)
         self._begin_model_turn()
+        # The reply that comes back belongs to this line, whatever is typed or
+        # said while it is being written.
+        self._running_line = text
+        self._spoken_for_history = ""
+        from babysitter.techref import is_technician
+
+        # A bare "yes" or "tell me more" is spelled out, or the model repeats itself.
+        go_on = go_on_prompt(text, last_reply(self._history))
+        if go_on:
+            text = go_on
+        # A repair question is answered at length, with its commands on the screen.
+        self._tech_turn = is_technician(text, self._history)
         note = getattr(self, "_interrupt_note", "")
         if note:
             text = f"{note}\n{text}"
@@ -3562,7 +3612,11 @@ class Shell:
         full = getattr(self, "_spoken_for_history", "") or getattr(self, "_full_reply", "") or getattr(self, "_early_lead", "")
         self._unheard = remainder_after(heard, full) if heard else full
         self._interrupt_note = interrupt_note(heard)
-        self._remember_exchange(getattr(self, "_pending_line", ""), heard)
+        # He stopped it to say something new: that line is next, not an older one that waited.
+        self._queued_question = ""
+        self._remember_exchange(getattr(self, "_running_line", "") or getattr(self, "_pending_line", ""), heard)
+        self._running_line = ""
+        self._tech_turn = False
         self.controller._remember(heard or "Interrupted before a full phrase.")
         clock = getattr(self, "_clock", None)
         if clock is not None:
@@ -3584,7 +3638,11 @@ class Shell:
         self.window.home.set_reply(heard, "The model did not answer.", message)
         self._offer_fix(message)
         self._speaking = False
+        self._running_line = ""
+        self._tech_turn = False
         self._sync_keyword()
+        if self._send_queued():
+            return
         self._release_waiting_scan()
 
     def _lead_ready(self, lead: str, turn: int = 0) -> None:
@@ -3596,7 +3654,7 @@ class Shell:
         if getattr(self, "_early_lead", ""):
             return
         self._early_lead = lead
-        heard = getattr(self, "_pending_line", "")
+        heard = getattr(self, "_running_line", "") or getattr(self, "_pending_line", "")
         self.window.home.set_reply(heard, lead, "Still writing the rest on this PC.")
         self._speak(lead, hold_open=True)
 
@@ -3616,8 +3674,17 @@ class Shell:
             from babysitter.plugins.voice.speech import trim_closing_offer, trim_closing_question
 
             reply = trim_closing_question(trim_closing_offer(reply))
-        spoken, rest = voice_and_rest(reply)
+        tech = bool(getattr(self, "_tech_turn", False))
+        self._tech_turn = False
+        spoken, rest = voice_and_rest(reply, detailed=tech)
         spoken = spoken or early or "I don't have an answer for that."
+        # The line this reply answers. Something said or typed meanwhile (a
+        # timer, a queued question) has its own place in the conversation.
+        asked = getattr(self, "_running_line", "")
+        self._running_line = ""
+        heard = asked or getattr(self, "_pending_line", "")
+        if asked and asked != getattr(self, "_pending_line", ""):
+            self._logged_turn = False
         # A new reply: "copy that" now means this reply, not an older citation or screen text.
         self._last_copy = copy_text
         self._last_copy_rich = False
@@ -3625,13 +3692,12 @@ class Shell:
             # Ready to paste: what was suggested, and only that, is on the clipboard.
             QApplication.clipboard().setText(copy_text)
             spoken = f"{spoken} It's copied."
-        saved_request = self._maybe_save_request(getattr(self, "_pending_line", ""), reply)
+        saved_request = self._maybe_save_request(heard, reply)
         if saved_request:
             spoken = f"{spoken} {saved_request}"
         self._last_reply = (spoken[:80] or "Reply", reply)
         self._full_reply = reply
         self._spoken_for_history = remembered_reply(reply) or spoken
-        heard = getattr(self, "_pending_line", "")
         self._remember_exchange(heard, self._spoken_for_history)
         self._more_text = rest
         level = int(self.controller.settings.proactivity)
@@ -3658,7 +3724,8 @@ class Shell:
             self._listener.expect_yes_no(True)
         note = nudge(level, bool(rest), fact, weekly)
         self._nudge = note
-        detail = unread_detail(spoken, reply)
+        # A repair answer stays whole on the screen, steps and commands as written.
+        detail = strip_thinking(reply).strip() if tech else unread_detail(spoken, reply)
         if copy_text:
             where = "On the clipboard, ready to paste with Ctrl+V:" if self.controller.settings.copy_suggestions else "Say copy that, or press Copy, to copy just this:"
             detail = f"{where}\n\n{copy_text}"
@@ -3678,12 +3745,33 @@ class Shell:
                 self._speak(extra)
                 return
             self._end_model_turn()
-            self._release_waiting_scan()
+            if not self._send_queued():
+                self._release_waiting_scan()
             return
         self._speak(spoken)
         if not getattr(self, "_speaking", False):
             self._end_model_turn()
-            self._release_waiting_scan()
+            if not self._send_queued():
+                self._release_waiting_scan()
+
+    def _send_queued(self) -> bool:
+        """Send the question that waited for the last reply. False when none did."""
+        queued = getattr(self, "_queued_question", "")
+        if not queued:
+            return False
+        job = getattr(self, "_ask_job", None)
+        if job is not None and job.isRunning() and not job.cancel.is_set():
+            return False
+        self._queued_question = ""
+        if self.controller.state != "on":
+            return False
+        self._clear_more()
+        self._close_followup()
+        self._pending_line = queued
+        self._skip_quick_once = True  # it was already checked for a local command
+        self.window.home.set_reply(queued, "Sending it to the model on this PC.", "")
+        self._send_heard()
+        return True
 
     def _clear_more(self) -> None:
         self._awaiting_more = False
@@ -3718,6 +3806,7 @@ class Shell:
         self._history = []
         self._full_reply = ""
         self._more_text = ""
+        self._queued_question = ""
         self._awaiting_more = False
         self._session_id = ""  # what comes next is its own conversation in History
         self.window.home.set_reply("fresh start", "Fresh start. What's next?", "Pins and memory stay. The conversation so far is not sent with the next question.")
@@ -4828,10 +4917,17 @@ class Shell:
             self._pending_offer = ""
             self._speak(offer)
             return
-        self._remember_exchange(getattr(self, "_pending_line", ""), getattr(self, "_spoken_for_history", ""))
         job = getattr(self, "_ask_job", None)
+        answering = job is not None and job.isRunning() and not job.cancel.is_set()
+        if not answering:
+            # While a newer question is being answered, the words just spoken
+            # belong to the one before it and are already in the conversation.
+            # Recording them here would pair the old answer with the new question.
+            self._remember_exchange(getattr(self, "_pending_line", ""), getattr(self, "_spoken_for_history", ""))
         if job is None or not job.isRunning():
             self._end_model_turn()
+        if self._send_queued():
+            return
         self._arm_game_return()
         nudge_line = getattr(self, "_nudge", "")
         if nudge_line:

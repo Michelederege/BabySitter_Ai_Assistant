@@ -107,6 +107,12 @@ def rest_after_lead(lead: str, spoken: str) -> str:
     bare = lead[:-1].rstrip() if (lead or "")[-1:] in ".!?" else (lead or "")
     if bare and (spoken or "").startswith(bare):
         return spoken[len(bare) :].lstrip(" \t,.;:!?")
+    # The same words with different marks between them: a heading or a list
+    # step that became its own sentence when the whole reply was laid out.
+    wanted = re.findall(r"[a-z0-9']+", bare.lower())
+    found = list(re.finditer(r"[A-Za-z0-9']+", spoken or ""))
+    if wanted and len(found) >= len(wanted) and [m.group(0).lower() for m in found[: len(wanted)]] == wanted:
+        return spoken[found[len(wanted) - 1].end() :].lstrip(" \t,.;:!?")
     return ""
 
 
@@ -228,12 +234,15 @@ def _split_fences(text: str) -> tuple[str, list[str]]:
     return body, [fence.strip() for fence in fences if fence.strip()]
 
 
-def voice_and_rest(text: str) -> tuple[str, str]:
+def voice_and_rest(text: str, detailed: bool = False) -> tuple[str, str]:
     """Two or three sentences to say, and the rest for the screen.
 
     Code and lists longer than three items stay on the screen. The voice
-    says one line about them.
+    says one line about them. A repair answer (detailed) is spoken at
+    length instead, steps included; its code blocks still stay on the screen.
     """
+    if detailed:
+        return _detailed_voice_and_rest(text)
     parts = sentences(text)
     if not parts:
         return "", ""
@@ -604,3 +613,153 @@ def trim_closing_question(reply: str) -> str:
     if len(kept.split()) < 8 or not _CURIOUS.match(last):
         return reply
     return kept
+
+
+
+# Sounds, not words. Whisper wrote a stray "Mm." (1 Dec 2026), it went to the
+# model as a question, and the model said its whole last answer again.
+_FILLER_SOUND = re.compile(r"^(?:m+|h+m+|m+h+m+|u+h+|u+m+|u+h+m+|e+r+|e+r+m+|a+h+|o+h+|huh|h+u+h+)$")
+
+
+def is_filler_sound(text: str) -> bool:
+    """True when a heard line is only a sound such as "mm", "hmm", "uh" or "um, uh"."""
+    words = re.findall(r"[a-z']+", (text or "").lower())
+    if not words or len(words) > 3:
+        return False
+    return all(_FILLER_SOUND.match(word) for word in words)
+
+
+# The first words of a rewritten "yes". techref.GO_ON_START is the same text.
+GO_ON_START = "Yes, go on"
+_MORE_PHRASES = {
+    "tell me more", "more", "more details", "more detail", "more please", "go on", "go ahead", "continue",
+    "keep going", "carry on", "elaborate", "and then", "what else", "tell me more about that",
+    "give me more details", "give me more detail", "i want more details", "more info", "more information",
+}
+_AGREE_ONLY = {"ok", "okay", "alright", "please"}
+
+
+def go_on_prompt(line: str, previous_reply: str) -> str:
+    """What to send the model for a bare "yes" or "tell me more". Empty for any other line.
+
+    A small model that is sent the single word "yes" tends to say its last
+    answer again. So the yes is spelled out: carry on, with new information.
+    """
+    last = (previous_reply or "").strip()
+    words = re.findall(r"[a-z']+", (line or "").lower())
+    if not last or not words:
+        return ""
+    phrase = " ".join(words)
+    offered = last.endswith("?")
+    more = phrase in _MORE_PHRASES
+    yes = more_answer(line) == "yes" and "thank" not in phrase and "that" not in phrase
+    if yes and not offered and words[0] in _AGREE_ONLY:
+        yes = False  # "okay" after a plain statement is an acknowledgement, not a request
+    if not (more or yes):
+        return ""
+    if offered and not more:
+        return (
+            f"{GO_ON_START}. (He is saying yes to what you just asked or offered. Do it now: give the fuller answer, "
+            "with new information. Do not repeat what you already said, and do not ask again.)"
+        )
+    return (
+        f"{GO_ON_START}. (He wants more about what you just said. Add new detail you have not given yet. "
+        "Do not repeat the earlier answer.)"
+    )
+
+
+def _said_words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9']+", plain_speech(text).lower())
+
+
+REPEAT_LINE = "I'd only be saying the same thing again. Which part do you want more on?"
+_ASKED_AGAIN = re.compile(r"\b(?:repeat|again|once more|one more time|say that|read (?:it|that) back)\b", re.IGNORECASE)
+
+
+def repeats_start(lead: str, previous_reply: str) -> bool:
+    """True when an opening sentence is the opening of the reply before it."""
+    opening = _said_words(lead)
+    earlier = _said_words(previous_reply)
+    return len(opening) >= 4 and earlier[: len(opening)] == opening
+
+
+def near_repeat(reply: str, previous_reply: str, ratio: float = 0.9) -> bool:
+    """True when a reply is the previous reply over again, give or take a few words.
+
+    The remembered copy of a long reply is cut at about 900 characters, so only
+    the part both have is compared when the earlier one was cut.
+    """
+    from difflib import SequenceMatcher
+
+    new = _said_words(reply)
+    old = _said_words(previous_reply)
+    if len(new) < 8 or len(old) < 8:
+        return False
+    shared = min(len(new), len(old))
+    cut = len((previous_reply or "").strip()) >= 850
+    if shared < 0.7 * max(len(new), len(old)) and not (cut and len(new) > len(old)):
+        return False
+    return SequenceMatcher(None, new[:shared], old[:shared], autojunk=False).ratio() >= ratio
+
+
+def unrepeated(reply: str, previous_reply: str, prompt: str = "") -> str:
+    """The reply, or a short question when it only says the last answer again."""
+    if _ASKED_AGAIN.search(prompt or ""):
+        return reply
+    if near_repeat(reply, previous_reply):
+        return REPEAT_LINE
+    return reply
+
+
+def lead_allowed(lead: str, previous_reply: str = "") -> bool:
+    """False for an opening that should wait for the whole reply: a bare list number, or a repeat."""
+    if not re.search(r"[A-Za-z]{2}", lead or ""):
+        return False
+    return not repeats_start(lead, previous_reply)
+
+
+# A repair answer is spoken at length: the opening and the steps, about this
+# many sentences. The rest, and every command, is on the screen.
+DETAIL_SENTENCES = 8
+# The window folds the full answer behind its Show details button.
+COMMANDS_ON_SCREEN = "The commands are on the screen, under Show details."
+
+
+def detail_speech(text: str) -> str:
+    """A long answer as speech: steps become sentences, and code blocks are left out."""
+    kept: list[str] = []
+    in_code = False
+    for line in strip_thinking(text or "").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            in_code = not in_code
+            continue
+        if in_code or not stripped:
+            continue
+        numbered = re.match(r"^(\d+)[.)]\s+(.*)$", stripped)
+        bullet = re.match(r"^[-*•]\s+(.*)$", stripped)
+        heading = stripped.startswith("#") or bool(re.fullmatch(r"\*\*[^*]+\*\*:?", stripped))
+        if numbered:
+            stripped = f"Step {numbered.group(1)}: {numbered.group(2)}"
+        elif bullet:
+            stripped = bullet.group(1)
+        cleaned = re.sub(r"[*_#`>|]+", "", stripped)
+        cleaned = re.sub(r"\[(.*?)\]\([^)]*\)", r"\1", cleaned).strip()
+        if not cleaned:
+            continue
+        if cleaned.endswith(":") or ((numbered or bullet or heading) and cleaned[-1] not in ".!?"):
+            # "Run this:" before a code block, a heading, a step: each is its own sentence aloud.
+            cleaned = cleaned.rstrip(":;,") + "."
+        kept.append(cleaned)
+    return re.sub(r"\s+", " ", " ".join(kept)).strip()
+
+
+def _detailed_voice_and_rest(text: str) -> tuple[str, str]:
+    parts = sentences(detail_speech(text))
+    if not parts:
+        return "", ""
+    spoken = " ".join(parts[:DETAIL_SENTENCES])
+    rest = " ".join(parts[DETAIL_SENTENCES:]).strip()
+    if "```" in (text or "") and "screen" not in spoken.lower():
+        spoken = f"{spoken} {COMMANDS_ON_SCREEN}"
+    return spell_codes(spoken), rest

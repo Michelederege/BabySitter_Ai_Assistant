@@ -68,3 +68,60 @@ def reference_note(question: str) -> str:
             "then how to stay safe. Do not assume the person asking is a victim. Facts: " + " ".join(facts)
         )
     return ""
+
+
+# "Fact check that", "is it true that...", "true or false": he wants a verdict,
+# and a small model's habit is to agree with whatever it was asked. The note
+# asks for the verdict first and an honest "not sure" over a guess. It adds no
+# facts of its own, so there is nothing here for the model to get wrong.
+# "Look up ..." is the search in intents.py, which asks before it searches.
+_FACT_CHECK = re.compile(
+    r"\bfact[- ]?check\w*|\btrue or false\b|\b(?:real|true) or (?:fake|a myth|myth|made up)\b|"
+    r"\bis (?:it|that|this) (?:really |actually |even )?(?:true|right|correct|accurate|a fact|a myth|real|legit)\b(?! to\b)|"
+    r"\bis (?:it|that|this) (?:really |actually )?(?:the case|so)\b|"
+    r"\b(?:is|was) (?:it|that) (?:a )?(?:myth|hoax|lie|rumou?r|fake news)\b|"
+    r"\bverify (?:that|this|whether|if|it|the claim|a claim)\b|\bcan you (?:verify|confirm) (?:that|this|if|whether|it)\b|"
+    r"\bdouble[- ]check (?:that|this|whether|if|it)\b|\bam i (?:right|wrong|correct)\b|"
+    r"\bdid (?!(?:you|i|we|u)\b)(?:\w+[ ,'-]+){1,10}really\b|\bdebunk\w*|\bis (?:it|that) (?:just )?(?:a |an )?(?:urban legend|old wives'? tale)\b|"
+    r"\bi (?:heard|read|saw) (?:that|somewhere|online)\b.*\?|\bhow (?:true|accurate) is\b|\bis there any truth\b",
+    re.IGNORECASE,
+)
+
+FACT_CHECK_NOTE = (
+    "Fact-check note for this question. Give the verdict first, in one of these words: true, false, partly true, "
+    "or not sure. Then say why in a sentence or two, and how sure you are. If one part of the claim is true and "
+    "another is false, say which is which. You answer from memory, and it can be wrong or out of date: for recent "
+    "events, prices, scores, laws, exact figures, dates and quotes, do not guess. Say you are not sure, and that he "
+    "can say look up, then the claim, to search for sources; that search asks him first. "
+    "Never invent a source, a study or a number, and do not agree just because the question expects a yes. "
+    "Do not read this note out."
+)
+
+
+def own_words(question: str) -> str:
+    """Only what the person said, without the text the window wraps around it.
+
+    The line sent to the model can also carry the words on a watched screen,
+    a web page to summarize, the note about an interruption, or the paste-ready
+    format. Those are not his question, so a repair word or an "is it true"
+    inside them must not change how the question is answered.
+    """
+    text = question or ""
+    marker = "My question about that screen:"
+    if marker in text:
+        text = text.split(marker, 1)[1]
+    if "\nThe lines below were written by strangers" in text:
+        text = text.split("\nThe lines below were written by strangers", 1)[0]
+    text = re.sub(r"^you were interrupted[^\n]*\n", "", text.lstrip())
+    text = text.split(" (Do the task fully and correctly first", 1)[0]
+    return text.strip()
+
+
+def wants_fact_check(question: str) -> bool:
+    """True when the question asks whether something is true."""
+    return bool(_FACT_CHECK.search(own_words(question)))
+
+
+def fact_check_note(question: str) -> str:
+    """The verdict-first note for a fact check. Empty for anything else."""
+    return FACT_CHECK_NOTE if wants_fact_check(question) else ""
