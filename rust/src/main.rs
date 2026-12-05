@@ -52,6 +52,7 @@ mod techref;
 mod timeutil;
 mod voice;
 mod fillers;
+mod social;
 mod winhotkey;
 mod wishlist;
 mod writing;
@@ -192,6 +193,16 @@ fn home_token(token: Option<String>) -> Result<Value, String> {
         None => {}
     }
     Ok(json!({"saved": home::has_token()}))
+}
+
+#[tauri::command]
+fn social_key(key: Option<String>) -> Result<Value, String> {
+    match key {
+        Some(k) if k.is_empty() => social::forget_key(),
+        Some(k) => social::save_key(&k)?,
+        None => {}
+    }
+    Ok(json!({"saved": social::has_key()}))
 }
 
 #[tauri::command]
@@ -488,7 +499,8 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .manage(Shared { a: a.clone() })
-        .invoke_handler(tauri::generate_handler![home_token, 
+        .invoke_handler(tauri::generate_handler![home_token,
+            social_key, 
             listen_start, listen_stop, microphones,
             app_state, send_line, power, stop, pin_reply, fresh_start, copy_text, speak_text, briefing, start_timer,
             list_items, list_add, list_update, list_remove, reminder_lines, goal_rows, request_lines, request_remove,

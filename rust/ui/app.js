@@ -569,3 +569,16 @@ $("b-home-token").onclick = async () => {
 };
 $("b-home-forget").onclick = async () => { await homeTokenNote(await invoke("home_token", { token: "" })); toast("The token was removed."); };
 homeTokenNote();
+
+// ---- ScrapeCreators key, the same way ----
+async function socialKeyNote(r) {
+  const res = r || (await invoke("social_key", { key: null }));
+  $("social-note").textContent = res.saved ? "A key is saved, encrypted for your Windows user." : "No key saved.";
+}
+$("b-social-key").onclick = async () => {
+  const box = $("social-key");
+  try { await socialKeyNote(await invoke("social_key", { key: box.value.trim() || "x" })); box.value = ""; toast("Saved."); }
+  catch (e) { toast(String(e)); }
+};
+$("b-social-forget").onclick = async () => { await socialKeyNote(await invoke("social_key", { key: "" })); toast("The key was removed."); };
+socialKeyNote();

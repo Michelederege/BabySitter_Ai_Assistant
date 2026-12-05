@@ -866,8 +866,18 @@ impl Assistant {
                 intent.query = place;
             }
             "social" => {
-                self.local(text, "I can't do that in this version of BabySitter yet.", "Public social searches come in a later version of the Rust app. Nothing was sent.");
-                return;
+                if !self.ctl.settings.lock().social_search_enabled {
+                    self.local(text, "Social search is off. Turn it on in Settings. Nothing was sent.", "Settings, Accounts and home: public social search.");
+                    return;
+                }
+                if !crate::social::has_key() {
+                    self.local(text, "Save a ScrapeCreators key in Settings first. Nothing was sent.", "Settings, Accounts and home: ScrapeCreators key.");
+                    return;
+                }
+                if let Err(e) = crate::social::prepare(&intent.action_id, &intent.query) {
+                    self.local(text, &e, "Nothing was sent.");
+                    return;
+                }
             }
             _ => {}
         }
@@ -933,6 +943,25 @@ impl Assistant {
                         } else {
                             self.set_reply(&intent.query, "The results are below.", &detail);
                             self.speak("The results are below.");
+                        }
+                    }
+                }
+            }
+            "social" => {
+                let prepared = crate::social::prepare(&intent.action_id, &intent.query);
+                let result = prepared.and_then(|(url, _)| {
+                    self.set_reply(&intent.query, "Searching public posts…", "Only the words you said yes to were sent, to ScrapeCreators.");
+                    crate::social::perform(&intent.action_id, &url)
+                });
+                match result {
+                    Err(e) => self.local(text, &e, ""),
+                    Ok((spoken, detail)) => {
+                        if !intent.summary.is_empty() && self.ctl.state() == "on" {
+                            let cut: String = detail.chars().take(2000).collect();
+                            self.send_heard(&crate::intents::guarded_prompt(&intent.summary, &cut), true);
+                        } else {
+                            self.set_reply(&intent.query, &spoken, &detail);
+                            self.speak(&spoken);
                         }
                     }
                 }
