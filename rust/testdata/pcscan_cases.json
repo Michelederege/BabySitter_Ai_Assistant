@@ -1,0 +1,124 @@
+{
+ "rows": [
+  [
+   "chrome.exe",
+   11,
+   966367641,
+   3.25,
+   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+  ],
+  [
+   "chrome.exe",
+   12,
+   644245094,
+   1.5,
+   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+  ],
+  [
+   "Discord.exe",
+   13,
+   1288490188,
+   0.5,
+   "C:\\Users\\X\\AppData\\Local\\Discord\\app-1\\Discord.exe"
+  ],
+  [
+   "eldenring.exe",
+   14,
+   5368709120,
+   40.0,
+   "D:\\SteamLibrary\\steamapps\\common\\ELDEN RING\\eldenring.exe"
+  ],
+  [
+   "svchost.exe",
+   15,
+   314572800,
+   1.0,
+   "C:\\Windows\\System32\\svchost.exe"
+  ],
+  [
+   "svchost.exe",
+   16,
+   20971520,
+   0.0,
+   "C:\\Users\\X\\svchost.exe"
+  ],
+  [
+   "scvhost.exe",
+   17,
+   31457280,
+   0.0,
+   "C:\\ProgramData\\scvhost.exe"
+  ],
+  [
+   "setup_x.exe",
+   18,
+   83886080,
+   2.0,
+   "C:\\Users\\X\\Downloads\\setup_x.exe"
+  ],
+  [
+   "ghost.exe",
+   19,
+   41943040,
+   0.0,
+   "C:\\Tools\\gone\\ghost.exe"
+  ],
+  [
+   "notepad.exe",
+   20,
+   26214400,
+   0.0,
+   "C:\\Windows\\System32\\notepad.exe"
+  ],
+  [
+   "BabySitter.exe",
+   4242,
+   2147483648,
+   0.0,
+   "C:\\BabySitter\\BabySitter.exe"
+  ],
+  [
+   "Code.exe",
+   21,
+   786432000,
+   6.0,
+   "C:\\Users\\X\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe"
+  ]
+ ],
+ "startups": [
+  [
+   "SecurityHealth",
+   "C:\\Windows\\system32\\SecurityHealthSystray.exe"
+  ],
+  [
+   "Spotify",
+   "\"C:\\Users\\X\\AppData\\Roaming\\Spotify\\Spotify.exe\" /minimized"
+  ],
+  [
+   "Updater",
+   "powershell -w hidden -c iex"
+  ],
+  [
+   "Helper",
+   "wscript C:\\Users\\X\\AppData\\Roaming\\h.vbs"
+  ],
+  [
+   "Thing",
+   "\"C:\\Users\\X\\Downloads\\thing.exe\" --start"
+  ]
+ ],
+ "scan": {
+  "speeches": [
+   "Discord.exe is using 1.2 GB. Close it?",
+   "chrome.exe is using 0.9 GB. Close it?",
+   "Spotify starts with Windows. Turn that off?"
+  ],
+  "left_games": true,
+  "summary": "",
+  "memory_line": "Memory is using 6.0 of 16.0 GB, 38 percent."
+ },
+ "speech": "Your top apps by memory are eldenring at 5.0 GB, chrome at 1.5 GB, Discord at 1.2 GB, Code at 750 MB, and setup_x at 80 MB. Windows Defender found something recently and has handled it. 7 things look suspicious: svchost.exe, scvhost.exe, setup_x.exe. The reasons are on the Health page. I didn't touch them.",
+ "detail": "Top apps by memory:\n1. eldenring — 5.0 GB, 40% processor\n2. chrome — 1.5 GB, 5% processor, 2 processes\n3. Discord — 1.2 GB, 0% processor\n4. Code — 750 MB, 6% processor\n5. setup_x — 80 MB, 2% processor\n\nWorth a closer look (nothing was changed):\n• svchost.exe — It has the name of a Windows program, but it runs from C:\\Users\\X, not from Windows' own folder.\n  C:\\Users\\X\\svchost.exe\n• scvhost.exe — Its name is one letter off Windows' svchost.exe.\n  C:\\ProgramData\\scvhost.exe\n• setup_x.exe — It runs from your Downloads folder. Installers do that while they run; anything else there is worth a look.\n  C:\\Users\\X\\Downloads\\setup_x.exe\n• ghost.exe — Its file was deleted while it kept running.\n  C:\\Tools\\gone\\ghost.exe\n• Updater — It starts with Windows and runs hidden or encoded PowerShell.\n  powershell -w hidden -c iex\n• Helper — It starts with Windows and runs a script from your AppData folder.\n  wscript C:\\Users\\X\\AppData\\Roaming\\h.vbs\n• Thing — It starts with Windows from your Downloads folder.\n  \"C:\\Users\\X\\Downloads\\thing.exe\" --start\n\nWindows Defender recently found:\n• Trojan:Win32/Test, handled\n\nThese are warning signs, not a virus scan. Read only. Nothing left this PC.",
+ "detail_none": "Top apps by memory:\n1. eldenring — 5.0 GB, 40% processor\n2. chrome — 1.5 GB, 5% processor, 2 processes\n3. Discord — 1.2 GB, 0% processor\n4. Code — 750 MB, 6% processor\n5. setup_x — 80 MB, 2% processor\n\nNothing looks suspicious.\n\nWindows Defender's history could not be read from this account.\n\nThese are warning signs, not a virus scan. Read only. Nothing left this PC.",
+ "speech_clean": "Your top apps by memory are eldenring at 5.0 GB. Nothing looks suspicious, and Defender has no recent detections."
+}

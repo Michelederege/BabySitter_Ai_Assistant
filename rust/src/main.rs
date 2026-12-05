@@ -28,6 +28,7 @@ mod knowledge;
 mod netinfo;
 mod ollama;
 mod paths;
+mod pcscan;
 mod personality;
 mod phrasing;
 mod platform;

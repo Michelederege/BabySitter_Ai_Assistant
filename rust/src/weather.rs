@@ -93,7 +93,7 @@ fn forecast_url(lat: f64, lon: f64, fahrenheit: bool) -> String {
 }
 
 /// Python's round(): halves go to the even number.
-fn py_round(x: f64) -> i64 {
+pub fn py_round(x: f64) -> i64 {
     let r = x.round();
     if (x - x.trunc()).abs() == 0.5 && (r as i64) % 2 != 0 { (r - x.signum()) as i64 } else { r as i64 }
 }

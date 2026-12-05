@@ -308,7 +308,7 @@ impl Controller {
         self.turn_on(false, "");
     }
 
-    fn game_match(&self, snap: &StatusSnapshot) -> Option<String> {
+    pub fn game_match(&self, snap: &StatusSnapshot) -> Option<String> {
         let s = self.settings.lock();
         first_matching_game(&s.game_processes, &snap.process_names).or_else(|| if s.detect_games { snap.detected_game.clone() } else { None })
     }

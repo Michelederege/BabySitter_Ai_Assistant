@@ -58,3 +58,9 @@ pub fn terminate_tree(pid: u32) {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
 }
+
+/// Stop one program (like Task Manager's End task). True when Windows accepted it.
+pub fn terminate(pid: u32) -> bool {
+    let s = refresh(false);
+    s.process(Pid::from_u32(pid)).map(|p| p.kill()).unwrap_or(false)
+}

@@ -29,6 +29,12 @@ struct SoftUndo {
     until: Instant,
 }
 
+/// A change from the PC scan that undo can speak to: a closed app, or a startup item.
+enum ScanUndo {
+    Closed,
+    Startup(String, String),
+}
+
 #[derive(Default)]
 struct State {
     history: Vec<Value>,
@@ -58,6 +64,11 @@ struct State {
     watching: Vec<i64>,
     /// A screenshot for the next question only ("what's on my screen").
     pending_images: Vec<String>,
+    /// The PC scan's suggestions, one at a time, each waiting for a yes or no.
+    suggestions: Vec<crate::pcscan::Suggestion>,
+    suggestion_at: usize,
+    scan_undo: Option<(ScanUndo, Instant)>,
+    scanning: bool,
 }
 
 pub struct Assistant {
@@ -191,7 +202,7 @@ impl Assistant {
                     let secs = me.ctl.settings.lock().followup_seconds;
                     crate::keyword::expect_followup(secs);
                     let st = me.st.lock();
-                    crate::keyword::expect_yes_no(st.awaiting_more || st.pending_tool.is_some());
+                    crate::keyword::expect_yes_no(st.awaiting_more || st.pending_tool.is_some() || st.suggestion_at < st.suggestions.len());
                 }
             }
         });
@@ -283,6 +294,19 @@ impl Assistant {
         if match_quick_command(&text).is_some_and(|q| q.kind == "undo") {
             self.undo();
             return;
+        }
+        // A scan suggestion waits for one yes or no; anything else drops the rest.
+        let suggesting = {
+            let st = self.st.lock();
+            st.suggestion_at < st.suggestions.len()
+        };
+        if suggesting {
+            if let Some(answer) = crate::intents::suggestion_answer(&text) {
+                self.answer_suggestion(answer == "yes", &text);
+                return;
+            }
+            self.st.lock().suggestions.clear();
+            crate::keyword::expect_yes_no(self.st.lock().awaiting_more);
         }
         // An offered tool waits for one yes or no; anything else drops the offer.
         let pending = self.st.lock().pending_tool.take();
@@ -1078,6 +1102,8 @@ impl Assistant {
                 }
             }
             "screen_text" => self.look_at_screen(true),
+            "game_load" => self.say_game_load(),
+            "scan" => self.begin_scan(),
             "screen_read" | "screen_copy" => self.read_screen(&q.detail, k == "screen_copy"),
             "monitors" => {
                 let s = crate::screen::spoken_monitors(&crate::screen::monitors());
@@ -1330,6 +1356,18 @@ impl Assistant {
             self.local("undo", "Cancelled the timer.", "Nothing else was changed.");
             return;
         }
+        let scan = self.st.lock().scan_undo.take();
+        if let Some((u, until)) = scan.filter(|s| now <= s.1) {
+            let s = match u {
+                ScanUndo::Closed => "I can't reopen it. It is already closed.",
+                ScanUndo::Startup(name, command) => {
+                    if crate::pcscan::restore_startup(&name, &command) { "Turned it back on at startup." } else { "I could not put that startup item back." }
+                }
+            };
+            let _ = until;
+            self.local("undo", s, "Nothing else was changed.");
+            return;
+        }
         let soft = self.st.lock().soft_undo.take();
         if let Some(u) = soft.filter(|u| now <= u.until) {
             remove_item(&u.file, &u.id);
@@ -1473,6 +1511,166 @@ impl Assistant {
     }
 
     // ---- files ---------------------------------------------------------------------
+
+    // ---- the PC scan -----------------------------------------------------------
+
+    /// Read this PC (apps, startup items, Defender) off the window's thread. Only reads.
+    fn begin_scan(self: &Arc<Self>) {
+        {
+            let mut st = self.st.lock();
+            if st.scanning {
+                return;
+            }
+            st.scanning = true;
+        }
+        self.set_reply("scan", "Checking this PC.", "Reading apps, startup items, and Windows Defender. Nothing is changed.");
+        let mut games = self.ctl.settings.lock().game_processes.clone();
+        if self.ctl.settings.lock().detect_games {
+            if let Some(g) = self.ctl.latest_status.lock().as_ref().and_then(|s| s.detected_game.clone()) {
+                games.push(g);
+            }
+        }
+        let me = self.clone();
+        std::thread::spawn(move || {
+            use crate::pcscan::*;
+            let rows = collect_rows();
+            let startups = collect_startups();
+            games.extend(running_game_names());
+            let mine = own_pids();
+            let procs: Vec<(String, u64, u32)> = rows.iter().map(|r| (r.name.clone(), r.rss, r.pid)).collect();
+            let result = scan(&procs, &startups, &games, host_memory(), &mine);
+            let apps = top_apps(&rows, 5, &mine);
+            let windir = std::env::var("WINDIR").or_else(|_| std::env::var("SystemRoot")).unwrap_or_else(|_| r"C:\Windows".into());
+            let temp = std::env::var("TEMP").unwrap_or_default();
+            let flags = suspicious(&rows, &startups, &windir, &temp, &|p: &str| std::path::Path::new(p).exists(), &mine);
+            let threats = defender_threats();
+            let said = report_speech(&apps, &flags, threats.as_deref());
+            let detail = report_detail(&apps, &flags, threats.as_deref());
+            me.scan_ready(result, said, detail);
+        });
+    }
+
+    fn scan_ready(self: &Arc<Self>, result: crate::pcscan::ScanResult, said: String, detail: String) {
+        let mut parts = vec![said];
+        if !result.memory_line.is_empty() {
+            parts.push(result.memory_line.clone());
+        }
+        if result.left_games {
+            parts.push("I left games alone.".into());
+        }
+        let prefix = parts.join(" ");
+        {
+            let mut st = self.st.lock();
+            st.scanning = false;
+            st.suggestions = result.suggestions.clone();
+            st.suggestion_at = 0;
+            st.awaiting_more = false;
+        }
+        match result.suggestions.first() {
+            None => {
+                crate::keyword::expect_yes_no(false);
+                self.local("scan", &prefix, &detail);
+            }
+            Some(first) => {
+                let speech = format!("{prefix} {}", first.speech);
+                crate::keyword::expect_yes_no(true);
+                self.local("scan", &speech, &format!("Say yes, or say no. Nothing changes until you say yes.\n\n{detail}"));
+            }
+        }
+    }
+
+    fn answer_suggestion(self: &Arc<Self>, yes: bool, text: &str) {
+        let item = {
+            let st = self.st.lock();
+            st.suggestions.get(st.suggestion_at).cloned()
+        };
+        let Some(item) = item else { return };
+        let result = if !yes {
+            "Leaving it.".to_string()
+        } else if item.kind == "close_app" {
+            let s = crate::pcscan::close_named(&item.name);
+            if s.starts_with("Closed") {
+                self.st.lock().scan_undo = Some((ScanUndo::Closed, Instant::now() + Duration::from_secs(10)));
+            }
+            s
+        } else if item.kind == "startup" {
+            let (s, previous) = crate::pcscan::apply_startup(&item);
+            if let Some(p) = previous {
+                self.st.lock().scan_undo = Some((ScanUndo::Startup(item.name.clone(), p), Instant::now() + Duration::from_secs(10)));
+            }
+            s
+        } else {
+            "I left it.".to_string()
+        };
+        let next = {
+            let mut st = self.st.lock();
+            st.suggestion_at += 1;
+            let n = st.suggestions.get(st.suggestion_at).cloned();
+            if n.is_none() {
+                st.suggestions.clear();
+            }
+            n
+        };
+        match next {
+            Some(n) => {
+                crate::keyword::expect_yes_no(true);
+                self.local(text, &format!("{result} {}", n.speech), &n.speech);
+            }
+            None => {
+                crate::keyword::expect_yes_no(self.st.lock().awaiting_more);
+                self.local(text, &format!("{result} That's everything I would change."), "Nothing else was changed.");
+            }
+        }
+    }
+
+    /// "How much is the game using": the game's share of the card, and what that means for the AI.
+    fn say_game_load(self: &Arc<Self>) {
+        use crate::fmt::thousands;
+        let snap = self.ctl.latest_status.lock().clone();
+        let Some(snap) = snap else {
+            self.local("graphics card", "I haven't read the graphics card yet. Ask again in a couple of seconds.", "");
+            return;
+        };
+        let state = self.ctl.state();
+        let mut speech;
+        if let Some(game) = self.ctl.game_match(&snap) {
+            let load = snap.load_of(Some(&game));
+            let busy = load.as_ref().map(|l| l.busy);
+            speech = crate::gamebudget::card_words(&game, busy, load.as_ref().map(|l| l.memory_mib.max(0) as u32)) + ".";
+            match busy {
+                Some(b) if b >= crate::gamebudget::HEAVY_BUSY => speech.push_str(if state == "game" {
+                    " That's heavy, so I stay out of its way in game mode."
+                } else if self.ctl.settings.lock().auto_game_mode {
+                    " That's heavy. If it stays that way I'll step aside into game mode."
+                } else {
+                    " That's heavy. Say game mode and I'll step aside."
+                }),
+                Some(_) => speech.push_str(if state == "on" { " That leaves room, so I can stay on beside it." } else { " That leaves room for me." }),
+                None => {}
+            }
+        } else {
+            let loads = snap.gpu_loads.clone().unwrap_or_default();
+            let top = loads.iter().max_by(|a, b| a.1.busy.total_cmp(&b.1.busy));
+            speech = match top {
+                None => "No game is running, and Windows didn't report anything busy on the graphics card.".to_string(),
+                Some((_, t)) if t.busy < 5.0 => "No game is running, and the graphics card is nearly idle.".to_string(),
+                Some((pid, t)) => {
+                    let name = snap.pids_by_name.iter().find(|(_, pids)| pids.contains(pid)).map(|(n, _)| n.clone()).unwrap_or_else(|| "something".into());
+                    format!("No game is running. The busiest program on the graphics card is {name}, at {}%.", crate::weather::py_round(t.busy))
+                }
+            };
+        }
+        let detail = match &snap.gpu {
+            Some(g) => format!(
+                "Video memory: {} of {} MB in use, {} MB free.",
+                thousands(g.used_mib as i64),
+                thousands(g.total_mib as i64),
+                thousands((g.total_mib as i64 - g.used_mib as i64).max(0))
+            ),
+            None => "The card's total memory couldn't be read.".to_string(),
+        };
+        self.local("graphics card", &speech, &detail);
+    }
 
     // ---- the screen ------------------------------------------------------------
 
