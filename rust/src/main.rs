@@ -44,6 +44,7 @@ mod security;
 mod sessions;
 mod settings;
 mod speech;
+mod suggest;
 mod status;
 mod tables;
 mod techref;

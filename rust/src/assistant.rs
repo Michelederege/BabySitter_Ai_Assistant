@@ -69,6 +69,10 @@ struct State {
     suggestion_at: usize,
     scan_undo: Option<(ScanUndo, Instant)>,
     scanning: bool,
+    /// The command the model worked out, waiting for a yes: (parsed, its sentence).
+    suggested: Option<(QuickCommand, String)>,
+    /// The newest line sent; a slow suggestion for an older line is dropped.
+    latest_line: String,
 }
 
 pub struct Assistant {
@@ -291,6 +295,7 @@ impl Assistant {
         if !nick.is_empty() {
             text = strip_typed_name(&text, &nick);
         }
+        self.st.lock().latest_line = text.clone();
         if match_quick_command(&text).is_some_and(|q| q.kind == "undo") {
             self.undo();
             return;
@@ -735,10 +740,45 @@ impl Assistant {
                         self.offer_tool(intent, text);
                         true
                     }
-                    None => false,
+                    None => self.maybe_suggest(text),
                 }
             }
         }
+    }
+
+    /// No command matched, but it sounds like one: the model on this PC says which command
+    /// it means. Only a reminder, timer, fact, goal or journal task is offered, after a yes.
+    fn maybe_suggest(self: &Arc<Self>, text: &str) -> bool {
+        if self.ctl.state() != "on" || !crate::suggest::looks_like_action(text) {
+            return false;
+        }
+        if self.asking.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            return false;
+        }
+        self.st.lock().latest_line = text.to_string();
+        self.set_reply(text, "Working out what you'd like done…", "On this PC. Nothing is done until you say yes.");
+        self.emit("thinking", json!(true));
+        let me = self.clone();
+        let heard = text.to_string();
+        std::thread::spawn(move || {
+            let mode = me.ctl.reply_mode();
+            let found = crate::suggest::suggest(&me.ctl.ollama, mode.model, &heard, mode.num_ctx, Some(mode.num_batch));
+            me.emit("thinking", json!(false));
+            me.asking.store(false, Ordering::SeqCst);
+            if me.st.lock().latest_line != heard {
+                return; // something newer was said meanwhile
+            }
+            match found {
+                None => me.send_heard(&heard, true),
+                Some((command, parsed)) => {
+                    let ask = crate::suggest::confirm_line(&parsed, None);
+                    me.st.lock().suggested = Some((parsed.clone(), command.clone()));
+                    let intent = crate::intents::ToolIntent { kind: "command".into(), action_id: parsed.kind.clone(), query: command, ask, summary: String::new() };
+                    me.offer_tool(intent, &heard);
+                }
+            }
+        });
+        true
     }
 
     // ---- tools: offered, then done after one yes ------------------------------
@@ -784,19 +824,31 @@ impl Assistant {
         }
         let ask = intent.ask.clone();
         let shown = if intent.query.is_empty() { "tool".to_string() } else { intent.query.clone() };
+        let note = if intent.kind == "command" { "Worked out on this PC. Say yes to do it, or no to leave it." } else { "Nothing is sent until you say yes." };
         self.st.lock().pending_tool = Some(intent);
         crate::keyword::expect_yes_no(true);
-        self.set_reply(&shown, &ask, "Nothing is sent until you say yes.");
+        self.set_reply(&shown, &ask, note);
         self.speak(&ask);
     }
 
     fn answer_tool(self: &Arc<Self>, intent: crate::intents::ToolIntent, yes: bool, text: &str) {
         crate::keyword::expect_yes_no(false);
         if !yes {
-            self.local(text, "Leaving it. Nothing was sent.", "Nothing was sent.");
+            if intent.kind == "command" {
+                self.st.lock().suggested = None;
+                self.local(&intent.query, "Okay, I left it.", "Nothing was changed.");
+            } else {
+                self.local(text, "Leaving it. Nothing was sent.", "Nothing was sent.");
+            }
             return;
         }
         match intent.kind.as_str() {
+            "command" => {
+                let held = self.st.lock().suggested.take();
+                if let Some((parsed, command)) = held {
+                    self.do_quick(&parsed, &command);
+                }
+            }
             "weather" => {
                 let (place, tomorrow) = (intent.query.clone(), intent.action_id == "tomorrow");
                 self.set_reply("weather", &format!("Checking the weather for {place}…"), "Only the town name was sent, to Open-Meteo.");
