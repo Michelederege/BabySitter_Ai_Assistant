@@ -604,17 +604,18 @@ impl Assistant {
         let personality = self.st.lock().personality.clone();
         let copy_wanted = crate::writing::wants_copy_text(&prompt);
         let note = if copy_wanted { crate::writing::copy_format().to_string() } else { String::new() };
-        let mut body = crate::prompt::chat_body(
-            mode.model,
-            &prompt,
-            mode.num_ctx as i64,
-            &history,
-            self.ctl.ollama.on_keep_alive(),
-            Some(mode.num_batch as i64),
-            &facts,
-            &personality,
-            &note,
-        );
+        // The Google Doc being written joins a writing question; it is read on the ask thread.
+        let keep = self.ctl.ollama.on_keep_alive();
+        let (model, num_ctx, num_batch) = (mode.model, mode.num_ctx as i64, mode.num_batch as i64);
+        let settings_now = self.ctl.settings.lock().clone();
+        let front = if settings_now.google_enabled { crate::platform::foreground_window_title() } else { String::new() };
+        let make_body = {
+            let prompt = prompt.clone();
+            move |extra: &str| {
+                let joined = [note.as_str(), extra].iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join("\n");
+                crate::prompt::chat_body(model, &prompt, num_ctx, &history, keep, Some(num_batch), &facts, &personality, &joined)
+            }
+        };
         let cancel = Arc::new(AtomicBool::new(false));
         *self.ask_cancel.lock() = cancel.clone();
         self.asking.store(true, Ordering::SeqCst); // already claimed by the caller; kept for clarity
@@ -631,6 +632,16 @@ impl Assistant {
                 let mut text = String::new();
                 let mut lead: Option<String> = None;
                 let ollama = me.ctl.ollama.clone();
+                let writing = if settings_now.google_enabled && crate::accounts::draft_wanted(&prompt, &front) {
+                    let limit = if num_ctx <= 4096 { 1600 } else if num_ctx >= 16000 { 7000 } else { 4000 };
+                    match crate::accounts::open_draft(&settings_now, &front, limit as usize, false) {
+                        Ok(Some((_, note))) => note,
+                        _ => crate::accounts::writing_miss(&prompt),
+                    }
+                } else {
+                    String::new()
+                };
+                let mut body = make_body(&writing);
                 if let Some(last) = body["messages"].as_array_mut().and_then(|m| m.last_mut()) {
                     if !shots.is_empty() {
                         // The watched monitor's words, read by Windows here, off the window's thread.
@@ -1299,6 +1310,7 @@ impl Assistant {
             "open_number" => self.open_numbered(text, q.seconds),
             "mail" | "calendar" | "drive" | "school_mail" | "blackboard" => self.refresh_inbox(text, k),
             "drive_text" => self.read_drive_file(text, &q.detail),
+            "draft" => self.read_draft(text),
             "check_update" => {
                 self.set_reply(text, "Checking for updates…", "Checking Origin main / GitHub Releases.");
                 let (me, text) = (self.clone(), text.to_string());
@@ -2608,5 +2620,35 @@ impl Assistant {
         };
         self.st.lock().last_copy = c::plain(&clip);
         if ok { "Copied.".into() } else { "The clipboard was busy. Try Copy again.".into() }
+    }
+}
+
+impl Assistant {
+    /// "Read my draft": the Google Doc you are writing, said back, plain text only.
+    fn read_draft(self: &Arc<Self>, text: &str) {
+        let st = self.ctl.settings.lock().clone();
+        if !st.google_enabled {
+            self.local(text, "Google is off. Turn it on under Tools, then open the Google Doc. Nothing was read.", "");
+            return;
+        }
+        if DRIVE_BUSY.swap(true, Ordering::SeqCst) {
+            self.set_reply("draft", "I'm already reading the Google Doc.", "Nothing else was sent.");
+            return;
+        }
+        let front = crate::platform::foreground_window_title();
+        self.set_reply("draft", "Reading the Google Doc you are writing.", "Plain text only. The file stays in Drive.");
+        let me = self.clone();
+        std::thread::spawn(move || {
+            let r = crate::accounts::open_draft(&st, &front, 4000, true);
+            DRIVE_BUSY.store(false, Ordering::SeqCst);
+            let speech = match r {
+                Err(_) => "Sign in with Google on Tools first. Nothing was read.".to_string(),
+                Ok(None) => "I don't see a Google Doc on the linked account. Open the doc you are writing, or edit it, and ask again.".to_string(),
+                Ok(Some((speech, _))) => speech,
+            };
+            me.set_reply("draft", &speech, "Read from Google Drive. The file was not downloaded.");
+            me.note_local("draft", &speech);
+            me.speak(&speech);
+        });
     }
 }

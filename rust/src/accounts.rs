@@ -1226,3 +1226,191 @@ mod tests {
         assert!(drive_search_url("my essay").unwrap().contains("name+contains+%27my+essay%27"));
     }
 }
+
+// ---- the Google Doc you are writing (writing.py) -------------------------------------------------
+
+const GOOGLE_DOC: &str = "application/vnd.google-apps.document";
+const FRESH_MINUTES: i64 = 120;
+const WRITING_RULES: &str = "The draft above is the document they are writing. Answer from that text. When they ask how to strengthen it, name a specific change and why it helps. When you use a fact that is not in the draft or this conversation, add a credit line in this shape: Source: Author. Title. Where it was found. Date. Use only a source that was actually given to you. If you do not have one, say you would need to look it up. Do not invent an author, a title, a date, or a link.";
+const BROWSERS: [&str; 12] = ["duckduckgo browser", "duckduckgo", "google chrome", "microsoft edge", "mozilla firefox", "chrome", "edge", "firefox", "brave", "opera", "vivaldi", "safari"];
+
+/// The document name in a Google Docs window title; "" for any other window.
+pub fn title_from_window(title: &str) -> String {
+    let text = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let lowered = text.to_lowercase();
+    let Some(at) = lowered.find("google docs") else { return String::new() };
+    let trim = |s: &str| s.trim_matches(|c| " -|–—".contains(c)).to_string();
+    let mut head = trim(&text[..at]);
+    let mut changed = true;
+    while !head.is_empty() && changed {
+        changed = false;
+        let lh = head.to_lowercase();
+        'outer: for b in BROWSERS {
+            for sep in [" — ", " – ", " - ", " | "] {
+                let token = format!("{b}{sep}");
+                if lh.starts_with(&token) {
+                    head = trim(&head[token.len()..]);
+                    changed = true;
+                    break 'outer;
+                }
+            }
+        }
+    }
+    head
+}
+
+fn loose(v: &str) -> String { v.to_lowercase().split_whitespace().collect::<Vec<_>>().join(" ") }
+
+#[derive(Clone, Debug)]
+struct DraftChoice {
+    name: String,
+    id: String,
+    modified: Option<chrono::DateTime<chrono::Utc>>,
+    account: usize,
+}
+
+fn choices(payload: &Value, account: usize) -> Vec<DraftChoice> {
+    items(payload, "files")
+        .into_iter()
+        .filter(|f| field(f, "mimeType") == GOOGLE_DOC)
+        .filter_map(|f| {
+            let name = cut(&field(f, "name").split_whitespace().collect::<Vec<_>>().join(" "), 120);
+            let id = field(f, "id");
+            let modified = chrono::DateTime::parse_from_rfc3339(&field(f, "modifiedTime")).ok().map(|d| d.with_timezone(&chrono::Utc));
+            (!name.is_empty() && safe_id(&id)).then_some(DraftChoice { name, id, modified, account })
+        })
+        .collect()
+}
+
+fn pick_draft(found: &[DraftChoice], window_title: &str, now: chrono::DateTime<chrono::Utc>, allow_stale: bool) -> Option<DraftChoice> {
+    let newest = |list: Vec<&DraftChoice>| list.into_iter().max_by_key(|c| c.modified.unwrap_or(chrono::DateTime::<chrono::Utc>::MIN_UTC)).cloned();
+    let wanted = loose(&title_from_window(window_title));
+    if wanted.chars().count() >= 2 {
+        let matched: Vec<&DraftChoice> = found.iter().filter(|c| loose(&c.name) == wanted).collect();
+        if !matched.is_empty() {
+            return newest(matched);
+        }
+    }
+    let n = newest(found.iter().collect())?;
+    if allow_stale {
+        return Some(n);
+    }
+    n.modified.filter(|m| now - *m <= chrono::Duration::minutes(FRESH_MINUTES)).map(|_| n)
+}
+
+/// Keep the opening and the ending, which is where the writing is happening.
+pub fn clip_draft(text: &str, limit: usize) -> String {
+    let clean = text.replace("\r\n", "\n").replace('\r', "\n").trim().to_string();
+    let limit = limit.max(400);
+    let chars: Vec<char> = clean.chars().collect();
+    if chars.len() <= limit {
+        return clean;
+    }
+    let head = (limit / 3).max(40);
+    let tail = limit - head - 5;
+    if tail < 40 {
+        return chars[..limit].iter().collect();
+    }
+    let h: String = chars[..head].iter().collect();
+    let t: String = chars[chars.len() - tail..].iter().collect();
+    format!("{}\n…\n{}", h.trim_end(), t.trim_start())
+}
+
+fn opening_of(text: &str) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= 180 {
+        return flat;
+    }
+    format!("{}…", flat.chars().take(179).collect::<String>().trim_end())
+}
+
+const WRITING_MARKS: [&str; 21] = ["paper", "essay", "draft", "paragraph", "thesis", "citation", "cite", "my writing", "this doc", "my doc", "the doc", "introduction", "conclusion", "sentence", "wording", "proofread", "rewrite", "reword", "bibliography", "works cited", "source for"];
+
+pub fn asks_about_writing(prompt: &str) -> bool {
+    let l = prompt.to_lowercase();
+    WRITING_MARKS.iter().any(|m| l.contains(m))
+}
+
+/// Only a question that needs the paper carries it: a Docs window in front, or a writing question.
+pub fn draft_wanted(prompt: &str, window_title: &str) -> bool { !title_from_window(window_title).is_empty() || asks_about_writing(prompt) }
+
+pub fn writing_miss(prompt: &str) -> String {
+    if asks_about_writing(prompt) {
+        "No Google Doc is in the front window, and none was changed in the last two hours. Do not invent the draft.".into()
+    } else {
+        String::new()
+    }
+}
+
+/// (speech, note for the model). None when no doc fits. A failed account doesn't hide the other.
+pub fn read_open_draft(tokens: &[String], window_title: &str, limit: usize, allow_stale: bool, fetch: Fetch, text_of_doc: &dyn Fn(&str, &str) -> Result<String, String>) -> Option<(String, String)> {
+    let list_url = format!(
+        "{DOCS_LIST_URL}?{}",
+        encode(&[("pageSize", "10"), ("orderBy", "modifiedTime desc"), ("q", "mimeType='application/vnd.google-apps.document' and trashed=false"), ("fields", "files(id,name,modifiedTime,mimeType)")])
+    );
+    let usable: Vec<&String> = tokens.iter().filter(|t| !t.is_empty()).collect();
+    let mut found = vec![];
+    for (i, t) in usable.iter().enumerate() {
+        if let Ok(p) = fetch(&list_url, t) {
+            found.extend(choices(&p, i));
+        }
+    }
+    let choice = pick_draft(&found, window_title, chrono::Utc::now(), allow_stale)?;
+    let doc_url = format!("https://www.googleapis.com/drive/v3/files/{}/export?mimeType=text/plain", choice.id);
+    let Ok(text) = text_of_doc(&doc_url, usable[choice.account]) else {
+        let s = format!("The Google Doc {} could not be read. Nothing in it was changed.", choice.name);
+        return Some((s.clone(), s));
+    };
+    let when = choice.modified.map(|m| m.format("%Y-%m-%d %H:%M UTC").to_string()).unwrap_or_else(|| "recently".into());
+    let note = format!("Open Google Doc \"{}\", changed {when}. This text is on this PC and is the draft they are writing.\n{}\n{WRITING_RULES}", choice.name, clip_draft(&text, limit));
+    if usable.iter().any(|t| note.contains(t.as_str())) {
+        let h = "The Google Doc could not be shown.".to_string();
+        return Some((h.clone(), h));
+    }
+    let start = opening_of(&text);
+    let mut speech = format!("You're writing {}.", choice.name);
+    if !start.is_empty() {
+        speech += &format!(" It opens with: {start}");
+    }
+    Some((speech, note))
+}
+
+/// The real read: every linked Google account's token, then the doc.
+pub fn open_draft(s: &crate::settings::Settings, window_title: &str, limit: usize, allow_stale: bool) -> Result<Option<(String, String)>, String> {
+    let tokens: Vec<String> = [Which::Google, Which::School].iter().filter(|w| linked(**w)).filter_map(|w| token_for(*w, &s.google_client_id).ok().flatten()).collect();
+    if tokens.is_empty() {
+        return Err("no token".into());
+    }
+    Ok(read_open_draft(&tokens, window_title, limit, allow_stale, &google_get_json, &google_get_text))
+}
+
+#[cfg(test)]
+mod draft_tests {
+    use super::*;
+
+    #[test]
+    fn picks_the_doc_in_front() {
+        assert_eq!(title_from_window("Essay - Google Docs - DuckDuckGo"), "Essay");
+        assert_eq!(title_from_window("DuckDuckGo — Essay - Google Docs"), "Essay");
+        assert_eq!(title_from_window("Notepad"), "");
+        let now = chrono::Utc::now();
+        let stamp = |mins: i64| (now - chrono::Duration::minutes(mins)).to_rfc3339();
+        let list = json!({"files": [
+            {"id": "aaa", "name": "Essay", "mimeType": GOOGLE_DOC, "modifiedTime": stamp(600)},
+            {"id": "bbb", "name": "Lab notes", "mimeType": GOOGLE_DOC, "modifiedTime": stamp(30)},
+            {"id": "ccc", "name": "Sheet", "mimeType": "application/vnd.google-apps.spreadsheet", "modifiedTime": stamp(1)},
+        ]});
+        let fetch = |_u: &str, _t: &str| -> Result<Value, String> { Ok(list.clone()) };
+        let text = |u: &str, _t: &str| -> Result<String, String> { Ok(if u.contains("aaa") { "My essay begins here.".into() } else { "Lab notes text.".into() }) };
+        let (speech, note) = read_open_draft(&["tok".into()], "Essay - Google Docs - Google Chrome", 4000, false, &fetch, &text).unwrap();
+        assert_eq!(speech, "You're writing Essay. It opens with: My essay begins here.");
+        assert!(note.starts_with("Open Google Doc \"Essay\"") && note.ends_with(WRITING_RULES));
+        // Nothing in front: the doc changed in the last two hours.
+        assert!(read_open_draft(&["tok".into()], "Notepad", 4000, false, &fetch, &text).unwrap().0.contains("Lab notes"));
+        assert!(draft_wanted("make my thesis stronger", "Notepad"));
+        assert!(!draft_wanted("what time is it", "Notepad"));
+        let long = "a".repeat(5000);
+        let clipped = clip_draft(&long, 1000);
+        assert!(clipped.contains("\n…\n") && clipped.chars().count() < 1010);
+    }
+}
