@@ -165,8 +165,7 @@ impl Assistant {
                 me.emit("speaking", json!(false));
             }
         });
-        // Natural voices are not in this version yet: the Windows voice speaks for every choice.
-        v.say(t, &prefs.windows_voice, prefs.rate, !queue, None, Some(done));
+        v.say(t, &prefs, !queue, None, Some(done));
     }
 
     /// Stop talking and stop the reply being written.
@@ -357,6 +356,7 @@ impl Assistant {
     pub fn on_state(self: &Arc<Self>, state: &str) {
         if state == "on" {
             crate::hearing::warm();
+            crate::voice::allow_natural();
             let queued = std::mem::take(&mut self.st.lock().queued_after_load);
             if !queued.is_empty() {
                 let me = self.clone();
@@ -365,6 +365,7 @@ impl Assistant {
         } else if state == "off" || state == "game" {
             crate::hearing::stop();
             crate::hearing::release();
+            crate::voice::release_engines();
             self.ask_cancel.lock().store(true, Ordering::SeqCst);
             let q = std::mem::take(&mut self.st.lock().queued_question);
             if !q.is_empty() {

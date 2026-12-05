@@ -15,6 +15,8 @@ mod games;
 mod goals;
 mod gpu;
 mod hearing;
+mod phonemes;
+mod kokoro;
 mod hotkeys;
 mod intelligence;
 mod journal;
@@ -336,7 +338,7 @@ fn set_setting(app: AppHandle, s: State<Shared>, key: String, value: Value) -> R
 
 #[tauri::command]
 fn voices() -> Value {
-    json!({"windows": voice::speaker().voices(), "prefs": voice::prefs()})
+    json!({"windows": voice::speaker().voices(), "natural": kokoro::voice_names(), "natural_missing": kokoro::missing(), "prefs": voice::prefs()})
 }
 
 #[tauri::command]

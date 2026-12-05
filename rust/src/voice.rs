@@ -1,7 +1,8 @@
 //! Speaking. The Windows voice (SAPI, already on every Windows PC) is driven
 //! directly over COM on one thread, so there is no helper program to start and
 //! no pause between sentences. Stop cuts a sentence off mid-word.
-//! Natural voices (Kokoro) come later in this same slot.
+//! While the AI is on, the natural voice (Kokoro, Heart & Sarah by default) speaks
+//! instead; with the AI off, or when Kokoro can't load, the Windows voice does.
 
 use crate::speech::{beat_after_opener, pause_ms, speakable, speech_chunks};
 use parking_lot::Mutex;
@@ -14,7 +15,7 @@ pub type Done = Box<dyn FnOnce(bool) + Send>;
 pub type Phrase = Arc<dyn Fn(&str) + Send + Sync>;
 
 enum Cmd {
-    Say { text: String, voice: String, rate: i32, gen: u64, quick: bool, phrase: Option<Phrase>, done: Option<Done> },
+    Say { text: String, prefs: Prefs, gen: u64, quick: bool, phrase: Option<Phrase>, done: Option<Done> },
     List(Sender<Vec<String>>),
 }
 
@@ -35,8 +36,21 @@ pub fn muted() -> bool {
     !(v.trim().is_empty() || v.trim() == "0")
 }
 
+static NATURAL: AtomicBool = AtomicBool::new(false);
+
+/// The AI turned on: the natural voice may speak, and it loads now so the first answer isn't slow.
+pub fn allow_natural() {
+    NATURAL.store(true, Ordering::SeqCst);
+    if prefs().engine == "kokoro" && crate::kokoro::missing().is_none() {
+        crate::kokoro::warm();
+    }
+}
+
 /// Drop any loaded voice engines so their memory is freed (game mode, AI off).
-pub fn release_engines() {}
+pub fn release_engines() {
+    NATURAL.store(false, Ordering::SeqCst);
+    crate::kokoro::release();
+}
 
 impl Speaker {
     fn start() -> Speaker {
@@ -53,14 +67,14 @@ impl Speaker {
     }
 
     /// Say this after anything already queued. `done(true)` when it was all said, `done(false)` when cut off.
-    pub fn say(&self, text: &str, voice: &str, rate: i32, quick: bool, phrase: Option<Phrase>, done: Option<Done>) {
+    pub fn say(&self, text: &str, prefs: &Prefs, quick: bool, phrase: Option<Phrase>, done: Option<Done>) {
         if muted() {
             if let Some(d) = done { d(true) }
             return;
         }
         let gen = self.gen.load(Ordering::SeqCst);
         self.busy.fetch_add(1, Ordering::SeqCst);
-        let cmd = Cmd::Say { text: text.to_string(), voice: voice.to_string(), rate, gen, quick, phrase, done };
+        let cmd = Cmd::Say { text: text.to_string(), prefs: prefs.clone(), gen, quick, phrase, done };
         if let Err(e) = self.tx.lock().send(cmd) {
             self.busy.fetch_sub(1, Ordering::SeqCst);
             if let Cmd::Say { done: Some(d), .. } = e.0 { d(false) }
@@ -125,8 +139,30 @@ fn worker(rx: Receiver<Cmd>, gen: Arc<AtomicU64>, busy: Arc<AtomicU64>, failed: 
             Cmd::List(reply) => {
                 let _ = reply.send(tokens().into_iter().map(|t| t.0).collect());
             }
-            Cmd::Say { text, voice: wanted, rate, gen: asked_gen, quick, phrase, done } => {
+            Cmd::Say { text, prefs, gen: asked_gen, quick, phrase, done } => {
                 let mut finished = asked_gen == gen.load(Ordering::SeqCst);
+                let (wanted, rate) = (prefs.windows_voice.clone(), prefs.rate);
+                // The natural voice first, when the AI is on and it can load.
+                if finished && prefs.engine == "kokoro" && NATURAL.load(Ordering::SeqCst) && crate::kokoro::is_kokoro(&prefs.name) && crate::kokoro::missing().is_none() {
+                    let mut pieces: Vec<String> = speech_chunks(&text, 400, quick).iter().map(|c| speakable(c)).filter(|p| !p.is_empty()).collect();
+                    if crate::kokoro::cadence(&prefs.name).1 > 1.0 && !pieces.is_empty() {
+                        let first = pieces.remove(0);
+                        let mut b = beat_after_opener(&first);
+                        b.extend(pieces);
+                        pieces = b;
+                    }
+                    let g = gen.clone();
+                    let stopped: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || asked_gen != g.load(Ordering::SeqCst));
+                    let said = |piece: &str| { if let Some(p) = &phrase { p(piece) } };
+                    match crate::kokoro::speak(&pieces, &prefs.name, prefs.speed, prefs.pitch, stopped, &said) {
+                        Ok(all) => {
+                            busy.fetch_sub(1, Ordering::SeqCst);
+                            if let Some(d) = done { d(all) }
+                            continue;
+                        }
+                        Err(e) => crate::logsetup::error(format!("Heart and Sarah could not speak, so the Windows voice did: {e}")),
+                    }
+                }
                 match (finished, voice.as_ref()) {
                     (true, Some(v)) => {
                         if !wanted.is_empty() && wanted != current_voice {

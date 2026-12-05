@@ -21,7 +21,7 @@ unsafe impl Send for Recognizer {}
 static ENGINE: Mutex<Option<Recognizer>> = Mutex::new(None);
 
 /// The folder holding sherpa-onnx-c-api.dll and onnxruntime.dll.
-fn library_folder() -> Option<PathBuf> {
+pub fn library_folder() -> Option<PathBuf> {
     let mut places: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(d) = exe.parent() {

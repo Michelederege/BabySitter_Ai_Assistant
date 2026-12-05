@@ -433,7 +433,14 @@ async function loadSettings() {
   $("games").querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => setSetting("game_processes", (s.game_processes || []).filter((g) => g !== b.dataset.g))));
   const v = await invoke("voices");
   const names = v.windows || [];
-  $("voice-pick").innerHTML = `<option value="">The Windows default voice</option>` + names.map((n) => `<option ${n === v.prefs.windows_voice ? "selected" : ""}>${esc(n)}</option>`).join("");
+  const cur = v.prefs.name;
+  const opt = (n) => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`;
+  $("voice-pick").innerHTML =
+    `<optgroup label="Natural voices (on this PC)">${(v.natural || []).map(opt).join("")}</optgroup>` +
+    `<optgroup label="Windows voices">${names.map(opt).join("")}</optgroup>`;
+  $("voice-note").textContent = v.natural_missing
+    ? `${v.natural_missing} The Windows voice speaks until then.`
+    : "The natural voice speaks while the AI is on. With the AI off, reminders use the Windows voice. The narrators and your own recorded voice come in a later version.";
   S.hearing = st.hearing;
   $("hear-note").textContent = st.hearing || "Hold Talk on the Talk page (or hold Space there) while you speak, then let go. Parakeet reads it on this PC.";
   const mics = await invoke("microphones");
