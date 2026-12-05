@@ -54,6 +54,10 @@ mod voice;
 mod fillers;
 mod social;
 mod turntaking;
+mod catalog;
+mod piper;
+mod supertonic;
+mod natural;
 mod packs;
 mod winhotkey;
 mod wishlist;
@@ -199,7 +203,7 @@ fn home_token(token: Option<String>) -> Result<Value, String> {
 
 #[tauri::command]
 fn packs_status() -> Vec<Value> {
-    packs::PACKS.iter().map(|p| json!({"id": p.id, "label": p.label, "size_mb": p.size_mb, "ready": packs::ready(p.id)})).collect()
+    packs::PACKS.iter().map(|p| json!({"id": p.id, "label": p.label, "kind": p.kind, "note": p.note, "size_mb": p.size_mb, "ready": packs::ready(&p.id)})).collect()
 }
 
 static DOWNLOADING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -400,6 +404,9 @@ fn set_setting(app: AppHandle, s: State<Shared>, key: String, value: Value) -> R
                 let a = s.a.clone();
                 std::thread::spawn(move || a.sync_keyword());
             }
+            if key == "hearing_engine" {
+                hearing::choose(&ctl.settings.lock().hearing_engine.clone());
+            }
             if key == "emergency_hotkey" || key == "power_on_hotkey" {
                 let (e, p) = {
                     let st = ctl.settings.lock();
@@ -417,7 +424,28 @@ fn set_setting(app: AppHandle, s: State<Shared>, key: String, value: Value) -> R
 
 #[tauri::command]
 fn voices() -> Value {
-    json!({"windows": voice::speaker().voices(), "natural": kokoro::voice_names(), "natural_missing": kokoro::missing(), "prefs": voice::prefs()})
+    // The Voice tab's order (voice_page.ALL_VOICES), each with whether it can speak on this PC now.
+    let catalog: Vec<Value> = catalog::CATALOG.order.iter()
+        .filter(|(_, _, engine, _)| engine != "Windows" && engine != "Azure")
+        .map(|(accent, name, engine, _)| {
+            let extra = catalog::extra(name);
+            let ready = match extra { Some(_) => voice::extra_ready(name), None => kokoro::missing().is_none() };
+            let need = match extra {
+                Some(v) if v.speaker == catalog::CATALOG.own.id => "own".to_string(),
+                Some(v) if v.engine == "natural" => "natural".to_string(),
+                Some(v) => v.pack.clone(),
+                None => "kokoro".to_string(),
+            };
+            json!({"accent": accent, "name": name, "engine": engine, "ready": ready, "need": need})
+        })
+        .collect();
+    json!({
+        "windows": voice::speaker().voices(), "natural": kokoro::voice_names(), "natural_missing": kokoro::missing(),
+        "prefs": voice::prefs(), "catalog": catalog, "own_ready": natural::own_ready(),
+        "natural_setup": natural::environment_ready() && packs::ready("chatterbox"),
+        "fallback_note": natural::fallback_note(), "hearing_in_use": hearing::engine_in_use(),
+        "own": {"passage": catalog::CATALOG.own.passage, "consent": catalog::CATALOG.own.consent, "seconds": catalog::CATALOG.own.seconds},
+    })
 }
 
 #[tauri::command]
@@ -435,7 +463,74 @@ fn set_voice(app: AppHandle, name: Option<String>, speed: Option<i64>, pitch: Op
     }
     let _ = paths::write_json(&path, &Value::Object(saved));
     let _ = app.emit("changed", "voice");
+    // A natural voice shares the card, so a model on Medium or High moves to Low.
+    let p = voice::prefs();
+    if catalog::is_natural(&p.name) {
+        if let Some(a) = ASSISTANT.get() {
+            let ctl = &a.ctl;
+            if ctl.state() == "on" && ctl.loaded_level.lock().as_str() != "low" {
+                ctl.remember("A natural voice is chosen, so the AI moves to Low and both fit on the graphics card.");
+                ctl.reload_model(Some("low"));
+            }
+        }
+    }
 }
+
+static NATURAL_JOB: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Set up the natural voices (the page has asked): the helper's Python, Chatterbox, the narrators.
+#[tauri::command]
+fn natural_setup(app: AppHandle) -> Result<(), String> {
+    if NATURAL_JOB.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return Err("The natural voices are already being set up.".into());
+    }
+    std::thread::spawn(move || {
+        let a2 = app.clone();
+        let r = natural::setup(&move |line: &str| { let _ = a2.emit("natural_progress", line); });
+        NATURAL_JOB.store(false, std::sync::atomic::Ordering::SeqCst);
+        let (ok, message) = match r { Ok(m) => (true, m), Err(e) => (false, e) };
+        let _ = app.emit("natural_done", json!({"ok": ok, "message": message}));
+    });
+    Ok(())
+}
+
+/// Record your own voice for about 15 seconds (consent was asked on the page). Nothing leaves this PC.
+#[tauri::command]
+fn record_own(app: AppHandle, s: State<Shared>) -> Result<(), String> {
+    let mic = s.a.ctl.settings.lock().microphone.clone();
+    voice::speaker().stop();
+    keyword::pause(true);
+    if let Err(e) = hearing::start(&mic) {
+        keyword::pause(false);
+        return Err(e);
+    }
+    let seconds = catalog::CATALOG.own.seconds;
+    std::thread::spawn(move || {
+        for left in (1..=seconds).rev() {
+            let _ = app.emit("own_progress", left);
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            if OWN_STOP.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                break;
+            }
+        }
+        let taken = hearing::stop_raw();
+        keyword::pause(false);
+        let (ok, message) = match taken {
+            Some((samples, rate)) => match natural::save_own(&samples, rate) { Ok(m) => (true, m), Err(e) => (false, e) },
+            None => (false, "The microphone did not record.".to_string()),
+        };
+        let _ = app.emit("own_done", json!({"ok": ok, "message": message, "setup": natural::environment_ready() && packs::ready("chatterbox")}));
+    });
+    Ok(())
+}
+
+static OWN_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[tauri::command]
+fn record_own_stop() { OWN_STOP.store(true, std::sync::atomic::Ordering::SeqCst); }
+
+#[tauri::command]
+fn delete_own() -> String { natural::delete_own() }
 
 #[tauri::command]
 fn rate_tone(label: String) -> Result<String, String> {
@@ -525,6 +620,8 @@ fn main() {
     {
         let busy = a.clone();
         *ctl.reply_busy.lock() = Box::new(move || busy.busy() || busy.is_speaking());
+        // A natural voice shares the card, so the AI runs on Low while one is chosen.
+        *ctl.voice_wants_card.lock() = Box::new(|| catalog::is_natural(&voice::prefs().name));
     }
 
     tauri::Builder::default()
@@ -538,7 +635,8 @@ fn main() {
             app_state, send_line, power, stop, pin_reply, fresh_start, copy_text, speak_text, briefing, start_timer,
             list_items, list_add, list_update, list_remove, reminder_lines, goal_rows, request_lines, request_remove,
             sessions_list, session_load, session_delete, journal_day, set_setting, voices, set_voice, rate_tone,
-            open_data_folder, wipe_history, quit, quit_leave_running, show_orb, show_window
+            open_data_folder, wipe_history, quit, quit_leave_running, show_orb, show_window,
+            natural_setup, record_own, record_own_stop, delete_own
         ])
         .setup(move |app| {
             let _ = APP.set(app.handle().clone());

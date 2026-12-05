@@ -501,6 +501,7 @@ impl Assistant {
     /// The AI's state changed. A line that waited for the model is sent now.
     pub fn on_state(self: &Arc<Self>, state: &str) {
         if state == "on" {
+            crate::hearing::choose(&self.ctl.settings.lock().hearing_engine.clone());
             crate::hearing::warm();
             crate::voice::allow_natural();
             self.sync_keyword();

@@ -389,7 +389,9 @@ slider("sl-speed", "v-speed", null, (v) => invoke("set_voice", { speed: v }));
 slider("sl-follow", "v-follow", null, (v) => setSetting("followup_seconds", v));
 slider("sl-pro", "v-pro", null, (v) => setSetting("proactivity", v));
 slider("sl-ctx", "v-ctx", null, (v) => setSetting("context_tokens", v));
-$("voice-pick").onchange = () => invoke("set_voice", { name: $("voice-pick").value });
+$("voice-pick").onchange = () => chooseVoice($("voice-pick").value);
+$("voice-find").oninput = () => fillVoices();
+$("hear-pick").onchange = () => setSetting("hearing_engine", $("hear-pick").value);
 $("mic-pick").onchange = () => setSetting("microphone", $("mic-pick").value);
 $("b-preview").onclick = () => invoke("speak_text", { text: "Fresh start, I kept the important bits." });
 $("b-persona").onclick = () => {
@@ -431,16 +433,12 @@ async function loadSettings() {
   $("games").innerHTML = (s.game_processes || []).map((g) => `<div class="item"><span class="grow">${esc(g)}</span><button class="link" data-g="${esc(g)}">Remove</button></div>`).join("")
     || `<div class="empty">No games listed.</div>`;
   $("games").querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => setSetting("game_processes", (s.game_processes || []).filter((g) => g !== b.dataset.g))));
-  const v = await invoke("voices");
-  const names = v.windows || [];
-  const cur = v.prefs.name;
-  const opt = (n) => `<option ${n === cur ? "selected" : ""}>${esc(n)}</option>`;
-  $("voice-pick").innerHTML =
-    `<optgroup label="Natural voices (on this PC)">${(v.natural || []).map(opt).join("")}</optgroup>` +
-    `<optgroup label="Windows voices">${names.map(opt).join("")}</optgroup>`;
-  $("voice-note").textContent = v.natural_missing
-    ? `${v.natural_missing} The Windows voice speaks until then.`
-    : "The natural voice speaks while the AI is on. With the AI off, reminders use the Windows voice. The narrators and your own recorded voice come in a later version.";
+  VOICES = await invoke("voices");
+  fillVoices();
+  $("hear-pick").value = s.hearing_engine || "parakeet";
+  $("hear-engine-note").textContent = VOICES.hearing_in_use ? `${VOICES.hearing_in_use === "moonshine" ? "Moonshine" : "Parakeet"} hears your questions now.` : "No hearing pack is on this PC yet. Download one below.";
+  $("b-own-delete").disabled = !VOICES.own_ready;
+  $("b-natural-setup").style.display = VOICES.natural_setup ? "none" : "";
   S.hearing = st.hearing;
   if (st.keyword_missing) $("keyword-note").textContent = st.keyword_missing;
   $("hear-note").textContent = st.hearing || "Hold Talk on the Talk page (or hold Space there) while you speak, then let go. Parakeet reads it on this PC.";
@@ -586,7 +584,7 @@ socialKeyNote();
 // ---- model downloads: first click asks, second click starts ----
 let packAsk = "";
 async function showPacks() {
-  const list = await invoke("packs_status");
+  const list = (await invoke("packs_status")).filter((p) => p.ready || ["kokoro", "parakeet", "moonshine", "silero", "supertonic"].includes(p.id));
   const box = $("packs");
   box.innerHTML = "";
   for (const p of list) {
@@ -608,7 +606,7 @@ async function showPacks() {
       b.onclick = async () => {
         if (packAsk !== p.id) {
           packAsk = p.id;
-          $("packs-note").textContent = `Download ${p.label} (about ${p.size_mb} MB) from GitHub? Click again to start. Nothing about you is sent.`;
+          $("packs-note").textContent = `Download ${p.label} (about ${p.size_mb} MB)? Click again to start. Nothing about you is sent.`;
           showPacks();
           return;
         }
@@ -622,5 +620,82 @@ async function showPacks() {
   }
 }
 listen("pack_progress", (p) => { $("packs-note").textContent = `Downloading… ${p.percent}%`; });
-listen("pack_done", (p) => { $("packs-note").textContent = p.message; showPacks(); });
+listen("pack_done", async (p) => { $("packs-note").textContent = p.message; showPacks(); VOICES = await invoke("voices"); fillVoices(); });
 showPacks();
+
+// ---- voices ---------------------------------------------------------------------------
+let VOICES = null;
+function fillVoices() {
+  const v = VOICES;
+  if (!v) return;
+  const cur = v.prefs.name;
+  const q = $("voice-find").value.trim().toLowerCase();
+  const match = (t) => !q || t.toLowerCase().includes(q);
+  const rows = v.catalog.filter((r) => match(`${r.accent} ${r.name} ${r.engine}`) || r.name === cur);
+  const kokoro = (v.natural || []).filter((n) => !rows.some((r) => r.name === n) && (match(n) || n === cur));
+  const opt = (value, label) => `<option value="${esc(value)}" ${value === cur ? "selected" : ""}>${esc(label)}</option>`;
+  const line = (r) => opt(r.name, `${r.accent} · ${r.name} · ${r.engine} · ${r.ready ? "on this PC" : "download first"}`);
+  const win = (v.windows || []).filter((n) => match(`Windows ${n}`) || n === cur);
+  $("voice-pick").innerHTML =
+    `<optgroup label="Voices (${v.catalog.length + kokoro.length})">${rows.map(line).join("")}${kokoro.map((n) => opt(n, `Kokoro · ${n}`)).join("")}</optgroup>` +
+    `<optgroup label="Windows voices">${win.map((n) => opt(n, `Windows · ${n}`)).join("")}</optgroup>`;
+  const note = v.fallback_note ? ` ${v.fallback_note}` : "";
+  $("voice-note").textContent = (v.natural_missing
+    ? `${v.natural_missing} The Windows voice speaks until then.`
+    : `Saved voice: ${cur}. It speaks while the AI is on; with the AI off, reminders use the Windows voice. Natural voices copy a narrator, or your own voice if you record it here; nobody else's.`) + note;
+}
+
+async function chooseVoice(name) {
+  await invoke("set_voice", { name });
+  const row = VOICES && VOICES.catalog.find((r) => r.name === name);
+  VOICES = await invoke("voices");
+  fillVoices();
+  if (!row || row.ready) return;
+  if (row.need === "own") {
+    if (VOICES.natural_setup) recordOwn(); else offerNatural();
+  } else if (row.need === "natural") {
+    offerNatural();
+  } else {
+    const p = (await invoke("packs_status")).find((x) => x.id === row.need);
+    if (!p) return;
+    const ok = await dialog(`Download ${p.label}?`, `About ${p.size_mb} MB, once. It is checked against its fingerprint before it is kept. Until then the Windows voice speaks.`, [["Not now", false], ["Download", true, true]]);
+    if (!ok) { $("packs-note").textContent = "Nothing was downloaded."; return; }
+    try { await invoke("download_pack", { id: p.id }); $("packs-note").textContent = `Downloading ${p.label}…`; }
+    catch (e) { $("packs-note").textContent = String(e); }
+  }
+}
+
+async function offerNatural() {
+  const ok = await dialog("Set up the natural voices?",
+    "About 6 GB, once: PyTorch for your graphics card (about 2.5 GB), the Chatterbox voice model (3.2 GB, checked against its recorded hashes), and a short clip of each of 8 narrators (Linda Johnson of LJ Speech, public domain, and 7 Hi-Fi TTS readers, CC BY 4.0). While a natural voice is chosen, the AI runs on Low so both fit on the card.",
+    [["Not now", false], ["Download about 6 GB", true, true]]);
+  if (!ok) { $("own-note").textContent = "The natural voices were not set up. Nothing was downloaded."; return; }
+  try { await invoke("natural_setup"); $("own-note").textContent = "Setting up the natural voices…"; }
+  catch (e) { $("own-note").textContent = String(e); }
+}
+listen("natural_progress", (line) => { $("own-note").textContent = line; });
+listen("natural_done", async (r) => { $("own-note").textContent = r.message; VOICES = await invoke("voices"); fillVoices(); showPacks(); loadSettings(); });
+
+async function recordOwn() {
+  const own = VOICES.own;
+  const ok = await dialog("Record your voice?", own.consent, [["Not now", false], ["I agree, record my voice", true, true]]);
+  if (!ok) { $("own-note").textContent = "Nothing was recorded."; return; }
+  const go = await dialog("Read this aloud", `Press Start, then read at your normal pace:\n\n“${own.passage}”`, [["Cancel", false], ["Start", true, true]]);
+  if (!go) { $("own-note").textContent = "Nothing was recorded."; return; }
+  try { await invoke("record_own"); } catch (e) { $("own-note").textContent = String(e); return; }
+  $("own-note").textContent = `Recording… read the passage. ${own.seconds} seconds left.`;
+}
+listen("own_progress", (left) => { $("own-note").textContent = `Recording… ${left} seconds left. “${VOICES.own.passage}”`; });
+listen("own_done", async (r) => {
+  $("own-note").textContent = r.ok ? r.message + (r.setup ? "" : " Speaking in it needs the natural voices set up first.") : r.message + " Nothing was saved. Your earlier recording, if any, is unchanged.";
+  VOICES = await invoke("voices"); fillVoices(); loadSettings();
+  if (r.ok && !r.setup) offerNatural();
+});
+$("b-own-record").onclick = () => recordOwn();
+$("b-natural-setup").onclick = () => offerNatural();
+$("b-own-delete").onclick = async () => {
+  const ok = await dialog("Delete your voice?", "This deletes your voice recording from this PC. If it is the chosen voice, Kokoro speaks instead until you pick another or record again.", [["Keep it", false], ["Delete it", true, true]]);
+  if (!ok) return;
+  $("own-note").textContent = await invoke("delete_own");
+  VOICES = await invoke("voices"); fillVoices(); loadSettings();
+};

@@ -93,6 +93,69 @@ fn espeak_ipa(text: &str, lang: &str) -> Result<String, String> {
     Ok(parts.join(" "))
 }
 
+/// Piper's clauses: (IPA, terminator, end of sentence) for each clause espeak reads, with an
+/// espeak voice name such as "en-us" or "en-gb-x-rp". The terminator is the punctuation that
+/// ended the clause in the text (espeakbridge.get_phonemes reads it from espeak's flags).
+pub fn piper_clauses(text: &str, voice: &str) -> Result<Vec<(String, String, bool)>, String> {
+    let mut guard = ESPEAK.lock();
+    if guard.is_none() {
+        *guard = Some(load_espeak()?);
+    }
+    let es = guard.as_mut().unwrap();
+    if es.voice != voice {
+        let name = CString::new(voice).map_err(|e| e.to_string())?;
+        if unsafe { (es.set_voice)(name.as_ptr()) } != 0 {
+            return Err(format!("espeak-ng has no voice called {voice}."));
+        }
+        es.voice = voice.to_string();
+    }
+    let bytes = text.replace('\0', "");
+    let c = CString::new(bytes.clone()).unwrap();
+    let start = c.as_ptr() as usize;
+    let mut ptr: *const c_void = c.as_ptr() as *const c_void;
+    let mut out = Vec::new();
+    while !ptr.is_null() {
+        let before = ptr as usize - start;
+        let got = unsafe { (es.to_phonemes)(&mut ptr, 1, 0x02) };
+        let after = if ptr.is_null() { bytes.len() } else { ptr as usize - start };
+        let phonemes = if got.is_null() { String::new() } else { unsafe { CStr::from_ptr(got) }.to_string_lossy().into_owned() };
+        let consumed = bytes.get(before.min(bytes.len())..after.min(bytes.len())).unwrap_or("");
+        let last_clause = ptr.is_null();
+        // espeak reads one character past the clause; that character belongs to the next one.
+        let mut own: Vec<char> = consumed.chars().collect();
+        if !last_clause {
+            own.pop();
+        }
+        while own.last().map(|c| c.is_whitespace()).unwrap_or(false) {
+            own.pop();
+        }
+        let mut run = Vec::new();
+        while let Some(&c) = own.last() {
+            if ".?!,:;…—".contains(c) {
+                run.insert(0, c);
+                own.pop();
+            } else {
+                break;
+            }
+        }
+        let run: String = run.into_iter().collect();
+        let (term, end) = if phonemes.is_empty() && last_clause {
+            (String::new(), true)
+        } else if run.starts_with("...") || run.starts_with('…') {
+            (String::new(), false)
+        } else {
+            match run.chars().next() {
+                Some(c) if ".?!".contains(c) => (c.to_string(), true),
+                Some('—') => (";".to_string(), false), // espeak reads a long dash as a pause
+                Some(c) => (c.to_string(), false),
+                None => (String::new(), last_clause),
+            }
+        };
+        out.push((phonemes, term, end));
+    }
+    Ok(out)
+}
+
 // ---- phonemizer -----------------------------------------------------------------------
 
 const INLINE_MARKS: &str = "\"«»“”‘’„‹›()[]{}";

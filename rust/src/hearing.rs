@@ -11,6 +11,7 @@ extern "C" {
     fn bs_hear_load(module: *mut std::ffi::c_void) -> i32;
     fn bs_parakeet_create(encoder: *const i8, decoder: *const i8, joiner: *const i8, tokens: *const i8, threads: i32) -> *const std::ffi::c_void;
     fn bs_recognize(rec: *const std::ffi::c_void, samples: *const f32, n: i32) -> *mut i8;
+    fn bs_moonshine_create(encoder: *const i8, merged_decoder: *const i8, tokens: *const i8, threads: i32) -> *const std::ffi::c_void;
     fn bs_recognizer_free(rec: *const std::ffi::c_void);
     fn bs_free(p: *mut i8);
 }
@@ -19,6 +20,41 @@ struct Recognizer(*const std::ffi::c_void);
 unsafe impl Send for Recognizer {}
 
 static ENGINE: Mutex<Option<Recognizer>> = Mutex::new(None);
+/// The engine the setting asks for ("parakeet", "moonshine", or "whisper"), and the one loaded.
+static WANTED: Mutex<String> = Mutex::new(String::new());
+static LOADED_NAME: Mutex<String> = Mutex::new(String::new());
+
+/// The hearing engine setting changed (or BabySitter opened): the next recording uses it.
+pub fn choose(engine: &str) {
+    let mut w = WANTED.lock();
+    if *w != engine {
+        *w = engine.to_string();
+        drop(w);
+        release();
+    }
+}
+
+/// Which engine hears: the chosen one when its pack is here, else Parakeet, else Moonshine.
+/// Whisper isn't in the Rust app, so a Whisper choice uses whichever pack is here.
+fn engine_order() -> Vec<&'static str> {
+    let wanted = WANTED.lock().clone();
+    let mut order = vec![];
+    if wanted == "moonshine" { order.push("moonshine") }
+    order.push("parakeet");
+    order.push("moonshine");
+    order.into_iter().filter(|e| if *e == "parakeet" { parakeet_present() } else { moonshine_files().is_some() }).collect()
+}
+
+/// The engine that will hear, for the screen ("" when none is here).
+pub fn engine_in_use() -> &'static str { engine_order().first().copied().unwrap_or("") }
+
+fn moonshine_files() -> Option<[PathBuf; 3]> {
+    let pack = models_root().join("models").join("packs").join("moonshine");
+    if !pack.join("pack-manifest.json").is_file() {
+        return None;
+    }
+    Some([find(&pack, "encoder_model", ".ort")?, find(&pack, "decoder_model_merged", ".ort")?, find(&pack, "tokens", ".txt")?])
+}
 
 /// The folder holding sherpa-onnx-c-api.dll and onnxruntime.dll.
 pub fn library_folder() -> Option<PathBuf> {
@@ -81,7 +117,7 @@ pub fn missing() -> Option<String> {
     if library_folder().is_none() {
         return Some("The speech recognition library isn't on this PC yet.".into());
     }
-    if parakeet_files().is_none() {
+    if engine_order().is_empty() {
         return Some("The Parakeet hearing pack isn't downloaded yet.".into());
     }
     if cpal::default_host().default_input_device().is_none() {
@@ -132,6 +168,18 @@ fn load_from(data: &Path) -> Result<(), String> {
         return Ok(());
     }
     library()?;
+    if data == models_root().as_path() && engine_order().first() == Some(&"moonshine") {
+        crate::packs::verify("moonshine")?;
+        let files = moonshine_files().ok_or("The Moonshine hearing pack isn't downloaded yet.")?;
+        let c: Vec<std::ffi::CString> = files.iter().map(|p| std::ffi::CString::new(p.to_string_lossy().as_bytes()).unwrap_or_default()).collect();
+        let rec = unsafe { bs_moonshine_create(c[0].as_ptr(), c[1].as_ptr(), c[2].as_ptr(), threads()) };
+        if rec.is_null() {
+            return Err("Moonshine could not start. The pack may be damaged; download it again on the Voice page.".into());
+        }
+        *ENGINE.lock() = Some(Recognizer(rec));
+        *LOADED_NAME.lock() = "moonshine".into();
+        return Ok(());
+    }
     let files = parakeet_files_in(data).ok_or("The Parakeet hearing pack isn't downloaded yet.")?;
     let c: Vec<std::ffi::CString> = files.iter().map(|p| std::ffi::CString::new(p.to_string_lossy().as_bytes()).unwrap_or_default()).collect();
     let rec = unsafe { bs_parakeet_create(c[0].as_ptr(), c[1].as_ptr(), c[2].as_ptr(), c[3].as_ptr(), threads()) };
@@ -139,6 +187,7 @@ fn load_from(data: &Path) -> Result<(), String> {
         return Err("Parakeet could not start. The pack may be damaged; download it again on the Voice page.".into());
     }
     *ENGINE.lock() = Some(Recognizer(rec));
+    *LOADED_NAME.lock() = "parakeet".into();
     Ok(())
 }
 
@@ -169,10 +218,18 @@ pub fn recognize(samples: &[f32]) -> Result<String, String> {
     }
     let text = unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().trim().to_string();
     unsafe { bs_free(p) };
-    Ok(text)
+    Ok(fix_times(&text.split_whitespace().collect::<Vec<_>>().join(" ")))
 }
 
 /// A whole line speech engines invent from silence.
+/// Moonshine and Parakeet can write "six thirty" as 6.30; the reminder words expect 6:30.
+/// Only after a time word, so 3.14 stays a number (engines.hear).
+pub fn fix_times(words: &str) -> String {
+    static R: once_cell::sync::Lazy<regex::Regex> =
+        once_cell::sync::Lazy::new(|| regex::Regex::new(r"(?i)\b(at|by|until|till|from|around|before|after)\s+(\d{1,2})\.(\d{2})\b").unwrap());
+    R.replace_all(words, "$1 $2:$3").to_string()
+}
+
 pub fn hallucinated(text: &str) -> bool {
     let words = crate::pyre::words(&text.to_lowercase()).join(" ");
     ["thanks for watching", "thank you for watching", "thanks for listening", "you"].contains(&words.as_str())
@@ -280,6 +337,17 @@ pub fn stop() -> Option<Vec<f32>> {
     Some(resample(&raw, rec.rate, 16000))
 }
 
+/// Close the microphone and keep its own rate (your recorded voice wants every detail).
+pub fn stop_raw() -> Option<(Vec<f32>, u32)> {
+    if let Some(samples) = FAKE.lock().take() {
+        return Some((samples, 16000));
+    }
+    let rec = MIC.lock().take()?;
+    drop(rec.stream);
+    let raw = std::mem::take(&mut *rec.samples.lock());
+    Some((raw, rec.rate))
+}
+
 /// Linear resampling: plenty for speech going into a 16 kHz model.
 pub fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
     if from == to || input.is_empty() {
@@ -320,3 +388,22 @@ mod tests {
     }
 }
 
+
+#[cfg(test)]
+mod moonshine_tests {
+    #[test]
+    fn times_and_moonshine() {
+        assert_eq!(super::fix_times("remind me at 6.30 to call, pi is 3.14"), "remind me at 6:30 to call, pi is 3.14");
+        let real = std::path::PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default()).join("BabySitter");
+        let Some(wav) = super::find(&real.join("models/packs/moonshine"), "0", ".wav") else { eprintln!("no Moonshine pack here; skipped"); return };
+        std::env::set_var("BABYSITTER_MODELS_DIR", &real);
+        super::choose("moonshine");
+        let pcm = super::wav_samples(&std::fs::read(&wav).unwrap());
+        let t = std::time::Instant::now();
+        let text = super::recognize(&pcm).expect("recognize");
+        eprintln!("moonshine heard in {:?}: {text}", t.elapsed());
+        assert_eq!(*super::LOADED_NAME.lock(), "moonshine");
+        assert!(!text.is_empty());
+        super::choose("parakeet");
+    }
+}

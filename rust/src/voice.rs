@@ -42,6 +42,13 @@ static NATURAL: AtomicBool = AtomicBool::new(false);
 pub fn allow_natural() {
     NATURAL.store(true, Ordering::SeqCst);
     let p = prefs();
+    if p.engine == "extra" && crate::catalog::is_natural(&p.name) {
+        // A natural voice takes about 20 seconds to load; do it now, not at the first reply.
+        if let Some(v) = crate::catalog::extra(&p.name) {
+            let id = v.speaker.clone();
+            std::thread::spawn(move || { crate::natural::warm(&id); });
+        }
+    }
     if p.engine == "kokoro" && crate::kokoro::missing().is_none() {
         crate::kokoro::warm();
         // The three filler clips, once per voice, while nothing is being said.
@@ -59,6 +66,9 @@ pub fn allow_natural() {
 pub fn release_engines() {
     NATURAL.store(false, Ordering::SeqCst);
     crate::kokoro::release();
+    crate::piper::release();
+    crate::supertonic::release();
+    crate::natural::release();
 }
 
 impl Speaker {
@@ -175,6 +185,21 @@ fn worker(rx: Receiver<Cmd>, gen: Arc<AtomicU64>, busy: Arc<AtomicU64>, failed: 
                         Err(e) => crate::logsetup::error(format!("Heart and Sarah could not speak, so the Windows voice did: {e}")),
                     }
                 }
+                // Piper, Supertonic, or a natural voice (narrator or your own), while the AI is on.
+                if finished && prefs.engine == "extra" && NATURAL.load(Ordering::SeqCst) {
+                    let pieces: Vec<String> = speech_chunks(&text, 220, quick).iter().map(|c| speakable(c)).filter(|p| !p.is_empty()).collect();
+                    let g = gen.clone();
+                    let stopped: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || asked_gen != g.load(Ordering::SeqCst));
+                    let said = |piece: &str| { if let Some(p) = &phrase { p(piece) } };
+                    match crate::kokoro::speak_rendered(&pieces, extra_renderer(&prefs), 1.0, None, stopped, &said) {
+                        Ok(all) => {
+                            busy.fetch_sub(1, Ordering::SeqCst);
+                            if let Some(d) = done { d(all) }
+                            continue;
+                        }
+                        Err(e) => crate::logsetup::error(format!("{} could not speak, so the Windows voice did: {e}", prefs.name)),
+                    }
+                }
                 match (finished, voice.as_ref()) {
                     (true, Some(v)) => {
                         if !wanted.is_empty() && wanted != current_voice {
@@ -250,6 +275,40 @@ fn worker(rx: Receiver<Cmd>, _gen: Arc<AtomicU64>, busy: Arc<AtomicU64>, failed:
     }
 }
 
+/// Makes each piece in a Piper, Supertonic or natural voice (engines.render).
+pub fn extra_renderer(prefs: &Prefs) -> crate::kokoro::RenderFn {
+    let name = prefs.name.clone();
+    let speed = (prefs.speed as f32 / 100.0).max(0.5);
+    Box::new(move |piece: &str| {
+        let v = crate::catalog::extra(&name).ok_or_else(|| format!("Unknown voice {name}."))?;
+        match v.engine.as_str() {
+            "piper" => crate::piper::render(&v.pack, &v.speaker, piece, speed),
+            "supertonic" => crate::supertonic::render(&v.speaker, piece, speed),
+            _ => match crate::natural::render(&v.speaker, piece) {
+                Ok(x) => Ok(x),
+                Err(e) => {
+                    // Never silent: Heart and Sarah says the sentence, and the reason is kept for the screen.
+                    crate::natural::set_fallback_note(&e);
+                    crate::logsetup::info(format!("Natural voice stood down: {e}"));
+                    if crate::kokoro::missing().is_some() {
+                        return Err(e);
+                    }
+                    crate::kokoro::render(piece, "Heart & Sarah blend", speed).map(|a| (a, crate::kokoro::SAMPLE_RATE))
+                }
+            },
+        }
+    })
+}
+
+/// A Piper, Supertonic or natural voice is on this PC (engines.voice_ready).
+pub fn extra_ready(name: &str) -> bool {
+    match crate::catalog::extra(name) {
+        Some(v) if v.engine == "natural" => crate::natural::ready(&v.speaker),
+        Some(v) => crate::packs::ready(&v.pack),
+        None => false,
+    }
+}
+
 /// The voice settings saved on this PC (voice.json), as the Python app keeps them.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Prefs {
@@ -275,6 +334,13 @@ pub fn prefs() -> Prefs {
     let speed = num("speed", 105);
     let pitch = num("pitch", -1);
     let rate = crate::speech::sapi_rate(speed) as i32;
+    if crate::catalog::extra(&name).is_some() {
+        if extra_ready(&name) {
+            return Prefs { name, speed, pitch, engine: "extra", windows_voice: String::new(), rate };
+        }
+        // The model file is missing, so the Windows voice speaks instead.
+        return Prefs { name, speed, pitch, engine: "windows", windows_voice: String::new(), rate };
+    }
     if name.starts_with("Microsoft") {
         return Prefs { windows_voice: name.clone(), name, speed, pitch, engine: "windows", rate };
     }

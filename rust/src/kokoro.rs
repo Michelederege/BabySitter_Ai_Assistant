@@ -95,7 +95,10 @@ static ORT_READY: Lazy<Result<(), String>> = Lazy::new(|| {
     ort::init_from(dll.to_string_lossy().to_string()).with_name("babysitter").commit().map(|_| ()).map_err(|e| format!("ONNX Runtime could not start ({e})."))
 });
 
-fn threads() -> usize { if std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4) >= 16 { 8 } else { 4 } }
+/// ONNX Runtime, started once for every voice engine.
+pub fn ort_ready() -> Result<(), String> { ORT_READY.clone() }
+
+pub fn threads() -> usize { if std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4) >= 16 { 8 } else { 4 } }
 
 /// The arrays in a .npz (a zip of .npy files): name -> f32 values.
 fn read_npz(path: &std::path::Path) -> Result<HashMap<String, Vec<f32>>, String> {
@@ -561,18 +564,30 @@ pub fn speak(pieces: &[String], voice: &str, speed_percent: i64, pitch: i64, sto
     let (speed_factor, pause_factor) = cadence(voice);
     let speed = (speed_percent as f64 / 100.0 * speed_factor).clamp(0.5, 2.0) as f32;
     let rate = if pitch.abs() < 2 { SAMPLE_RATE } else { ((SAMPLE_RATE as f64) * 2f64.powf(pitch as f64 / 12.0)).clamp(8000.0, 48000.0) as u32 };
-    let (tx, rx) = std::sync::mpsc::sync_channel::<Result<(String, Vec<f32>), String>>(2);
+    let v = voice.to_string();
+    let make: RenderFn = Box::new(move |piece: &str| render(piece, &v, speed).map(|a| (a, SAMPLE_RATE)));
+    speak_rendered(pieces, make, pause_factor, Some(rate), stopped, phrase)
+}
+
+/// Makes one piece's sound: (samples, their rate).
+pub type RenderFn = Box<dyn Fn(&str) -> Result<(Vec<f32>, u32), String> + Send>;
+
+/// The one player for every processor and natural voice (_play_sequence): a helper thread
+/// makes the next piece while this one plays. `play_rate` overrides the rate it is played at
+/// (Kokoro's pitch). Ok(true) when all was said; Err only when nothing could be said.
+pub fn speak_rendered(pieces: &[String], make: RenderFn, pause_factor: f64, play_rate: Option<u32>, stopped: Arc<dyn Fn() -> bool + Send + Sync>, phrase: &dyn Fn(&str)) -> Result<bool, String> {
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Result<(String, Vec<f32>, u32), String>>(2);
     let done = Arc::new(AtomicBool::new(false));
-    let (owned, v, d, s) = (pieces.to_vec(), voice.to_string(), done.clone(), stopped.clone());
+    let (owned, d, s) = (pieces.to_vec(), done.clone(), stopped.clone());
     std::thread::spawn(move || {
         for piece in owned {
             if d.load(Ordering::SeqCst) || s() {
                 break;
             }
-            let item = render(&piece, &v, speed).map(|audio| {
+            let item = make(&piece).map(|(audio, r)| {
                 let tail = (crate::speech::pause_ms(&piece) as f64 * pause_factor) as u64;
-                let trimmed = trim_edges(&audio, SAMPLE_RATE, 40, tail).to_vec();
-                (piece, trimmed)
+                let trimmed = trim_edges(&audio, r, 40, tail).to_vec();
+                (piece, trimmed, r)
             });
             let failed = item.is_err();
             if tx.send(item).is_err() || failed {
@@ -588,7 +603,7 @@ pub fn speak(pieces: &[String], voice: &str, speed_percent: i64, pitch: i64, sto
             Ok(i) => i,
             Err(_) => break Ok(true),
         };
-        let (piece, audio) = match item {
+        let (piece, audio, made_at) = match item {
             Ok(x) => x,
             Err(e) if !said_any => break Err(e),
             Err(e) => {
@@ -609,7 +624,7 @@ pub fn speak(pieces: &[String], voice: &str, speed_percent: i64, pitch: i64, sto
             crate::logsetup::info(format!("Natural voice: first words after {:.2} s", asked.elapsed().as_secs_f64()));
         }
         said_any = true;
-        if !player.as_ref().unwrap().play(&audio, rate, &*stopped) {
+        if !player.as_ref().unwrap().play(&audio, play_rate.unwrap_or(made_at), &*stopped) {
             break Ok(false);
         }
         phrase(&piece);

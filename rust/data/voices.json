@@ -1,0 +1,3729 @@
+{
+ "voices": [
+  {
+   "name": "Kokoro: Alloy",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "af_alloy",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Aoede",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "af_aoede",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Bella",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "af_bella",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Heart",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "af_heart",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Jessica",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "af_jessica",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Kore",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "af_kore",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Nicole",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "af_nicole",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Nova",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "af_nova",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: River",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "af_river",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Sarah",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "af_sarah",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Sky",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "af_sky",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Adam",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "am_adam",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Echo",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "am_echo",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Eric",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "am_eric",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Fenrir",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "am_fenrir",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Liam",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "am_liam",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Michael",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "am_michael",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Onyx",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "am_onyx",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Puck",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "am_puck",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Santa",
+   "engine": "kokoro",
+   "accent": "American",
+   "pack": "",
+   "speaker": "am_santa",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Alice",
+   "engine": "kokoro",
+   "accent": "British",
+   "pack": "",
+   "speaker": "bf_alice",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Emma",
+   "engine": "kokoro",
+   "accent": "British",
+   "pack": "",
+   "speaker": "bf_emma",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Isabella",
+   "engine": "kokoro",
+   "accent": "British",
+   "pack": "",
+   "speaker": "bf_isabella",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Lily",
+   "engine": "kokoro",
+   "accent": "British",
+   "pack": "",
+   "speaker": "bf_lily",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Daniel",
+   "engine": "kokoro",
+   "accent": "British",
+   "pack": "",
+   "speaker": "bm_daniel",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Fable",
+   "engine": "kokoro",
+   "accent": "British",
+   "pack": "",
+   "speaker": "bm_fable",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: George",
+   "engine": "kokoro",
+   "accent": "British",
+   "pack": "",
+   "speaker": "bm_george",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Kokoro: Lewis",
+   "engine": "kokoro",
+   "accent": "British",
+   "pack": "",
+   "speaker": "bm_lewis",
+   "licence": "Apache 2.0"
+  },
+  {
+   "name": "Supertonic: F1",
+   "engine": "supertonic",
+   "accent": "American",
+   "pack": "supertonic",
+   "speaker": "F1",
+   "licence": "BigScience Open RAIL-M, with use limits; huggingface.co/Supertone/supertonic-3."
+  },
+  {
+   "name": "Supertonic: F2",
+   "engine": "supertonic",
+   "accent": "American",
+   "pack": "supertonic",
+   "speaker": "F2",
+   "licence": "BigScience Open RAIL-M, with use limits; huggingface.co/Supertone/supertonic-3."
+  },
+  {
+   "name": "Supertonic: F3",
+   "engine": "supertonic",
+   "accent": "American",
+   "pack": "supertonic",
+   "speaker": "F3",
+   "licence": "BigScience Open RAIL-M, with use limits; huggingface.co/Supertone/supertonic-3."
+  },
+  {
+   "name": "Supertonic: F4",
+   "engine": "supertonic",
+   "accent": "American",
+   "pack": "supertonic",
+   "speaker": "F4",
+   "licence": "BigScience Open RAIL-M, with use limits; huggingface.co/Supertone/supertonic-3."
+  },
+  {
+   "name": "Supertonic: F5",
+   "engine": "supertonic",
+   "accent": "American",
+   "pack": "supertonic",
+   "speaker": "F5",
+   "licence": "BigScience Open RAIL-M, with use limits; huggingface.co/Supertone/supertonic-3."
+  },
+  {
+   "name": "Supertonic: M1",
+   "engine": "supertonic",
+   "accent": "American",
+   "pack": "supertonic",
+   "speaker": "M1",
+   "licence": "BigScience Open RAIL-M, with use limits; huggingface.co/Supertone/supertonic-3."
+  },
+  {
+   "name": "Supertonic: M2",
+   "engine": "supertonic",
+   "accent": "American",
+   "pack": "supertonic",
+   "speaker": "M2",
+   "licence": "BigScience Open RAIL-M, with use limits; huggingface.co/Supertone/supertonic-3."
+  },
+  {
+   "name": "Supertonic: M3",
+   "engine": "supertonic",
+   "accent": "American",
+   "pack": "supertonic",
+   "speaker": "M3",
+   "licence": "BigScience Open RAIL-M, with use limits; huggingface.co/Supertone/supertonic-3."
+  },
+  {
+   "name": "Supertonic: M4",
+   "engine": "supertonic",
+   "accent": "American",
+   "pack": "supertonic",
+   "speaker": "M4",
+   "licence": "BigScience Open RAIL-M, with use limits; huggingface.co/Supertone/supertonic-3."
+  },
+  {
+   "name": "Supertonic: M5",
+   "engine": "supertonic",
+   "accent": "American",
+   "pack": "supertonic",
+   "speaker": "M5",
+   "licence": "BigScience Open RAIL-M, with use limits; huggingface.co/Supertone/supertonic-3."
+  },
+  {
+   "name": "Piper: Alan",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-alan",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Alba",
+   "engine": "piper",
+   "accent": "Scottish",
+   "pack": "piper-alba",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Cori",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-cori",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Dii",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-dii",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Jenny (British)",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-jenny",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Miro (British)",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-miro-gb",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Northern English male",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-northern-male",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Southern English female",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-southern-female",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Southern English male",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-southern-male",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Amy",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-amy",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Bryce",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-bryce",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Danny",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-danny",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: HFC female",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-hfc",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: HFC male",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-hfc-male",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Joe",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-joe",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: John",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-john",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Kathleen",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-kathleen",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Kristin",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-kristin",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Kusal",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-kusal",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Lessac",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-lessac",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: LJ Speech",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-ljspeech",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Miro",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-miro-us",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Norman",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-norman",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Reza Ibrahim",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-reza",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Ryan",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-ryan",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "Piper: Sam",
+   "engine": "piper",
+   "accent": "American",
+   "pack": "piper-sam",
+   "speaker": "",
+   "licence": "See the MODEL_CARD in its pack."
+  },
+  {
+   "name": "My voice (recorded on this PC)",
+   "engine": "natural",
+   "accent": "Yours",
+   "pack": "chatterbox",
+   "speaker": "own",
+   "licence": "Your own recording, kept on this PC."
+  },
+  {
+   "name": "Narrator: Linda Johnson (LJ Speech)",
+   "engine": "natural",
+   "accent": "American",
+   "pack": "chatterbox",
+   "speaker": "lj",
+   "licence": "Public domain (LibriVox)."
+  },
+  {
+   "name": "Narrator: Hi-Fi narrator 92",
+   "engine": "natural",
+   "accent": "American",
+   "pack": "chatterbox",
+   "speaker": "hifi-92",
+   "licence": "CC BY 4.0: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina et al., 2021), from LibriVox."
+  },
+  {
+   "name": "Narrator: Hi-Fi narrator 6097",
+   "engine": "natural",
+   "accent": "American",
+   "pack": "chatterbox",
+   "speaker": "hifi-6097",
+   "licence": "CC BY 4.0: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina et al., 2021), from LibriVox."
+  },
+  {
+   "name": "Narrator: Hi-Fi narrator 9017",
+   "engine": "natural",
+   "accent": "American",
+   "pack": "chatterbox",
+   "speaker": "hifi-9017",
+   "licence": "CC BY 4.0: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina et al., 2021), from LibriVox."
+  },
+  {
+   "name": "Narrator: Hi-Fi narrator 8051",
+   "engine": "natural",
+   "accent": "American",
+   "pack": "chatterbox",
+   "speaker": "hifi-8051",
+   "licence": "CC BY 4.0: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina et al., 2021), from LibriVox."
+  },
+  {
+   "name": "Narrator: Hi-Fi narrator 9136",
+   "engine": "natural",
+   "accent": "American",
+   "pack": "chatterbox",
+   "speaker": "hifi-9136",
+   "licence": "CC BY 4.0: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina et al., 2021), from LibriVox."
+  },
+  {
+   "name": "Narrator: Hi-Fi narrator 11614",
+   "engine": "natural",
+   "accent": "American",
+   "pack": "chatterbox",
+   "speaker": "hifi-11614",
+   "licence": "CC BY 4.0: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina et al., 2021), from LibriVox."
+  },
+  {
+   "name": "Narrator: Hi-Fi narrator 11697",
+   "engine": "natural",
+   "accent": "American",
+   "pack": "chatterbox",
+   "speaker": "hifi-11697",
+   "licence": "CC BY 4.0: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina et al., 2021), from LibriVox."
+  },
+  {
+   "name": "Piper VCTK: p239",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "0",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p236",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "1",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p264",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "2",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p250",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "3",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p259",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "4",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p247",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "5",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p261",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "6",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p263",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "7",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p283",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "8",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p286",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "9",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p274",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "10",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p276",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "11",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p270",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "12",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p281",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "13",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p277",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "14",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p231",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "15",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p271",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "16",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p238",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "17",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p257",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "18",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p273",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "19",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p284",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "20",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p329",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "21",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p361",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "22",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p287",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "23",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p360",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "24",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p374",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "25",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p376",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "26",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p310",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "27",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p304",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "28",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p334",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "29",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p340",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "30",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p323",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "31",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p347",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "32",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p330",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "33",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p308",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "34",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p314",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "35",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p317",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "36",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p339",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "37",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p311",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "38",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p294",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "39",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p305",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "40",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p266",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "41",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p335",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "42",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p318",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "43",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p351",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "44",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p333",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "45",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p313",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "46",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p316",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "47",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p244",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "48",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p307",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "49",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p363",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "50",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p336",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "51",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p297",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "52",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p312",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "53",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p267",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "54",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p275",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "55",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p295",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "56",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p258",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "57",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p288",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "58",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p301",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "59",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p232",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "60",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p292",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "61",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p272",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "62",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p280",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "63",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p278",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "64",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p341",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "65",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p268",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "66",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p298",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "67",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p299",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "68",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p279",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "69",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p285",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "70",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p326",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "71",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p300",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "72",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: s5",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "73",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p230",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "74",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p345",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "75",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p254",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "76",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p269",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "77",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p293",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "78",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p252",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "79",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p262",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "80",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p243",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "81",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p227",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "82",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p343",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "83",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p255",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "84",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p229",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "85",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p240",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "86",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p248",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "87",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p253",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "88",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p233",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "89",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p228",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "90",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p282",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "91",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p251",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "92",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p246",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "93",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p234",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "94",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p226",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "95",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p260",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "96",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p245",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "97",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p241",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "98",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p303",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "99",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p265",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "100",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p306",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "101",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p237",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "102",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p249",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "103",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p256",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "104",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p302",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "105",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p364",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "106",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p225",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "107",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper VCTK: p362",
+   "engine": "piper",
+   "accent": "British and Irish accents",
+   "pack": "piper-vctk",
+   "speaker": "108",
+   "licence": "CC BY 4.0: credit the CSTR VCTK Corpus, University of Edinburgh."
+  },
+  {
+   "name": "Piper ARCTIC: awb",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "0",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: rms",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "1",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: slt",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "2",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: ksp",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "3",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: clb",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "4",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: lnh",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "5",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: aew",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "6",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: bdl",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "7",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: jmk",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "8",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: rxr",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "9",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: fem",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "10",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: ljm",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "11",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: slp",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "12",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: aup",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "13",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: ahw",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "14",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: axb",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "15",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: eey",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "16",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper ARCTIC: gka",
+   "engine": "piper",
+   "accent": "American and other accents",
+   "pack": "piper-arctic",
+   "speaker": "17",
+   "licence": "CMU ARCTIC licence: free to use, keep the notice."
+  },
+  {
+   "name": "Piper Aru: 03",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-aru",
+   "speaker": "0",
+   "licence": "CC BY 4.0: credit the ARU speech corpus."
+  },
+  {
+   "name": "Piper Aru: 06",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-aru",
+   "speaker": "1",
+   "licence": "CC BY 4.0: credit the ARU speech corpus."
+  },
+  {
+   "name": "Piper Aru: 10",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-aru",
+   "speaker": "2",
+   "licence": "CC BY 4.0: credit the ARU speech corpus."
+  },
+  {
+   "name": "Piper Aru: 01",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-aru",
+   "speaker": "3",
+   "licence": "CC BY 4.0: credit the ARU speech corpus."
+  },
+  {
+   "name": "Piper Aru: 09",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-aru",
+   "speaker": "4",
+   "licence": "CC BY 4.0: credit the ARU speech corpus."
+  },
+  {
+   "name": "Piper Aru: 08",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-aru",
+   "speaker": "5",
+   "licence": "CC BY 4.0: credit the ARU speech corpus."
+  },
+  {
+   "name": "Piper Aru: 11",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-aru",
+   "speaker": "6",
+   "licence": "CC BY 4.0: credit the ARU speech corpus."
+  },
+  {
+   "name": "Piper Aru: 05",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-aru",
+   "speaker": "7",
+   "licence": "CC BY 4.0: credit the ARU speech corpus."
+  },
+  {
+   "name": "Piper Aru: 12",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-aru",
+   "speaker": "8",
+   "licence": "CC BY 4.0: credit the ARU speech corpus."
+  },
+  {
+   "name": "Piper Aru: 02",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-aru",
+   "speaker": "9",
+   "licence": "CC BY 4.0: credit the ARU speech corpus."
+  },
+  {
+   "name": "Piper Aru: 07",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-aru",
+   "speaker": "10",
+   "licence": "CC BY 4.0: credit the ARU speech corpus."
+  },
+  {
+   "name": "Piper Aru: 04",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-aru",
+   "speaker": "11",
+   "licence": "CC BY 4.0: credit the ARU speech corpus."
+  },
+  {
+   "name": "Piper Semaine: prudence",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-semaine",
+   "speaker": "0",
+   "licence": "CC BY-NC-SA 4.0: personal and non-commercial use only."
+  },
+  {
+   "name": "Piper Semaine: spike",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-semaine",
+   "speaker": "1",
+   "licence": "CC BY-NC-SA 4.0: personal and non-commercial use only."
+  },
+  {
+   "name": "Piper Semaine: obadiah",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-semaine",
+   "speaker": "2",
+   "licence": "CC BY-NC-SA 4.0: personal and non-commercial use only."
+  },
+  {
+   "name": "Piper Semaine: poppy",
+   "engine": "piper",
+   "accent": "British",
+   "pack": "piper-semaine",
+   "speaker": "3",
+   "licence": "CC BY-NC-SA 4.0: personal and non-commercial use only."
+  }
+ ],
+ "order": [
+  [
+   "American",
+   "Heart & Sarah blend",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "EDITH-style blend",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "Yours",
+   "My voice (recorded on this PC)",
+   "Natural, your voice",
+   "Local"
+  ],
+  [
+   "American",
+   "Narrator: Linda Johnson (LJ Speech)",
+   "Natural, real narrator",
+   "Local"
+  ],
+  [
+   "American",
+   "Narrator: Hi-Fi narrator 92",
+   "Natural, real narrator",
+   "Local"
+  ],
+  [
+   "American",
+   "Narrator: Hi-Fi narrator 6097",
+   "Natural, real narrator",
+   "Local"
+  ],
+  [
+   "American",
+   "Narrator: Hi-Fi narrator 9017",
+   "Natural, real narrator",
+   "Local"
+  ],
+  [
+   "American",
+   "Narrator: Hi-Fi narrator 8051",
+   "Natural, real narrator",
+   "Local"
+  ],
+  [
+   "American",
+   "Narrator: Hi-Fi narrator 9136",
+   "Natural, real narrator",
+   "Local"
+  ],
+  [
+   "American",
+   "Narrator: Hi-Fi narrator 11614",
+   "Natural, real narrator",
+   "Local"
+  ],
+  [
+   "American",
+   "Narrator: Hi-Fi narrator 11697",
+   "Natural, real narrator",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Alloy",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Aoede",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Bella",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Heart",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Jessica",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Kore",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Nicole",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Nova",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: River",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Sarah",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Sky",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Adam",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Echo",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Eric",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Fenrir",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Liam",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Michael",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Onyx",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Puck",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Kokoro: Santa",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "British",
+   "Kokoro: Alice",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "British",
+   "Kokoro: Emma",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "British",
+   "Kokoro: Isabella",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "British",
+   "Kokoro: Lily",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "British",
+   "Kokoro: Daniel",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "British",
+   "Kokoro: Fable",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "British",
+   "Kokoro: George",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "British",
+   "Kokoro: Lewis",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "af_heart",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "am_michael",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "American",
+   "Microsoft Zira",
+   "Windows",
+   "Local"
+  ],
+  [
+   "British",
+   "bf_emma",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "British",
+   "bm_george",
+   "Kokoro",
+   "Local"
+  ],
+  [
+   "British",
+   "Microsoft Hazel",
+   "Windows",
+   "Local"
+  ],
+  [
+   "Australian",
+   "Microsoft Catherine",
+   "Windows",
+   "Not installed"
+  ],
+  [
+   "Australian",
+   "Microsoft James",
+   "Windows",
+   "Not installed"
+  ],
+  [
+   "Australian",
+   "en-AU-NatashaNeural",
+   "Azure",
+   "Cloud, off"
+  ],
+  [
+   "American",
+   "Supertonic: F1",
+   "Supertonic",
+   "Local"
+  ],
+  [
+   "American",
+   "Supertonic: F2",
+   "Supertonic",
+   "Local"
+  ],
+  [
+   "American",
+   "Supertonic: F3",
+   "Supertonic",
+   "Local"
+  ],
+  [
+   "American",
+   "Supertonic: F4",
+   "Supertonic",
+   "Local"
+  ],
+  [
+   "American",
+   "Supertonic: F5",
+   "Supertonic",
+   "Local"
+  ],
+  [
+   "American",
+   "Supertonic: M1",
+   "Supertonic",
+   "Local"
+  ],
+  [
+   "American",
+   "Supertonic: M2",
+   "Supertonic",
+   "Local"
+  ],
+  [
+   "American",
+   "Supertonic: M3",
+   "Supertonic",
+   "Local"
+  ],
+  [
+   "American",
+   "Supertonic: M4",
+   "Supertonic",
+   "Local"
+  ],
+  [
+   "American",
+   "Supertonic: M5",
+   "Supertonic",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper: Alan",
+   "Piper",
+   "Local"
+  ],
+  [
+   "Scottish",
+   "Piper: Alba",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper: Cori",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper: Dii",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper: Jenny (British)",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper: Miro (British)",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper: Northern English male",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper: Southern English female",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper: Southern English male",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: Amy",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: Bryce",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: Danny",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: HFC female",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: HFC male",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: Joe",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: John",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: Kathleen",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: Kristin",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: Kusal",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: Lessac",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: LJ Speech",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: Miro",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: Norman",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: Reza Ibrahim",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: Ryan",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American",
+   "Piper: Sam",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p239",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p236",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p264",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p250",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p259",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p247",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p261",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p263",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p283",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p286",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p274",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p276",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p270",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p281",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p277",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p231",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p271",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p238",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p257",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p273",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p284",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p329",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p361",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p287",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p360",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p374",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p376",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p310",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p304",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p334",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p340",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p323",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p347",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p330",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p308",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p314",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p317",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p339",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p311",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p294",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p305",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p266",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p335",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p318",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p351",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p333",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p313",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p316",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p244",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p307",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p363",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p336",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p297",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p312",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p267",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p275",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p295",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p258",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p288",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p301",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p232",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p292",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p272",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p280",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p278",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p341",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p268",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p298",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p299",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p279",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p285",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p326",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p300",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: s5",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p230",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p345",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p254",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p269",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p293",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p252",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p262",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p243",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p227",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p343",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p255",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p229",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p240",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p248",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p253",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p233",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p228",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p282",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p251",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p246",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p234",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p226",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p260",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p245",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p241",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p303",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p265",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p306",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p237",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p249",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p256",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p302",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p364",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p225",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British and Irish accents",
+   "Piper VCTK: p362",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: awb",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: rms",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: slt",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: ksp",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: clb",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: lnh",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: aew",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: bdl",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: jmk",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: rxr",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: fem",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: ljm",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: slp",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: aup",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: ahw",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: axb",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: eey",
+   "Piper",
+   "Local"
+  ],
+  [
+   "American and other accents",
+   "Piper ARCTIC: gka",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Aru: 03",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Aru: 06",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Aru: 10",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Aru: 01",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Aru: 09",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Aru: 08",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Aru: 11",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Aru: 05",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Aru: 12",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Aru: 02",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Aru: 07",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Aru: 04",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Semaine: prudence",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Semaine: spike",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Semaine: obadiah",
+   "Piper",
+   "Local"
+  ],
+  [
+   "British",
+   "Piper Semaine: poppy",
+   "Piper",
+   "Local"
+  ]
+ ],
+ "packs": [
+  {
+   "id": "moonshine",
+   "label": "Moonshine (fast hearing)",
+   "kind": "hearing",
+   "size_mb": 111,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-base-en-quantized-2026-02-27.tar.bz2",
+    "43232c1d13013d37317163baec3135bd771a186a4356f28c889bab453bb0e891"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": "Hears a question in a fraction of Whisper's time, on the processor."
+  },
+  {
+   "id": "parakeet",
+   "label": "Parakeet (accurate hearing)",
+   "kind": "hearing",
+   "size_mb": 482,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2",
+    "6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": "NVIDIA's English model. More accurate than Moonshine and a little slower, on the processor."
+  },
+  {
+   "id": "piper-hfc",
+   "label": "Piper: HFC female (American)",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-hfc_female-medium.tar.bz2",
+    "3fffdceb0c65bd9415a085d09c3cb88cc82f9d74a6ca453f8ce7fc5eaee81ff8"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-jenny",
+   "label": "Piper: Jenny (British)",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-jenny_dioco-medium.tar.bz2",
+    "a0888024569bafbefc05a4b48ddf8419d8dbbf3205f4af37cf7c6f1a87cc20c5"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "chatterbox",
+   "label": "Natural voices (Chatterbox)",
+   "kind": "voice",
+   "size_mb": 3200,
+   "archive": null,
+   "files": [
+    [
+     "ve.safetensors",
+     "f0921cab452fa278bc25cd23ffd59d36f816d7dc5181dd1bef9751a7fb61f63c"
+    ],
+    [
+     "t3_cfg.safetensors",
+     "914cb1696f47527fe8852ca8f1fe1fa63cb34f76f9c715e84e067b744dd0da81"
+    ],
+    [
+     "s3gen.safetensors",
+     "2b78103c654207393955e4900aac14a12de8ef25f4b09424f1ef91941f161d4e"
+    ],
+    [
+     "tokenizer.json",
+     "d71e3a44eabb1784df9a68e9f95b251ecbf1a7af6a9f50835856b2ca9d8c14a5"
+    ],
+    [
+     "conds.pt",
+     "6552d70568833628ba019c6b03459e77fe71ca197d5c560cef9411bee9d87f4e"
+    ]
+   ],
+   "base": "https://huggingface.co/ResembleAI/chatterbox/resolve/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/",
+   "note": "Copies a narrator's voice from a short clip. It runs on the graphics card while the AI is on Low."
+  },
+  {
+   "id": "supertonic",
+   "label": "Supertonic",
+   "kind": "voice",
+   "size_mb": 401,
+   "archive": null,
+   "files": [
+    [
+     "onnx/duration_predictor.onnx",
+     "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db"
+    ],
+    [
+     "onnx/text_encoder.onnx",
+     "c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff"
+    ],
+    [
+     "onnx/vector_estimator.onnx",
+     "883ac868ea0275ef0e991524dc64f16b3c0376efd7c320af6b53f5b780d7c61c"
+    ],
+    [
+     "onnx/vocoder.onnx",
+     "085de76dd8e8d5836d6ca66826601f615939218f90e519f70ee8a36ed2a4c4ba"
+    ],
+    [
+     "onnx/tts.json",
+     "42078d3aef1cd43ab43021f3c54f47d2d75ceb4e75f627f118890128b06a0d09"
+    ],
+    [
+     "onnx/unicode_indexer.json",
+     "9bf7346e43883a81f8645c81224f786d43c5b57f3641f6e7671a7d6c493cb24f"
+    ],
+    [
+     "voice_styles/F1.json",
+     "bbdec6ee00231c2c742ad05483df5334cab3b52fda3ba38e6a07059c4563dbc2"
+    ],
+    [
+     "voice_styles/F2.json",
+     "7c722c6a72707b1a77f035d67f0d1351ba187738e06f7683e8c72b1df3477fc6"
+    ],
+    [
+     "voice_styles/F3.json",
+     "12f6ef2573baa2defa1128069cb59f203e3ab67c92af77b42df8a0e3a2f7c6ab"
+    ],
+    [
+     "voice_styles/F4.json",
+     "c2fa764c1225a76dfc3e2c73e8aa4f70d9ee48793860eb34c295fff01c2e032b"
+    ],
+    [
+     "voice_styles/F5.json",
+     "45966e73316415626cf41a7d1c6f3b4c70dbc1ba2bee5c1978ef0ce33244fc8d"
+    ],
+    [
+     "voice_styles/M1.json",
+     "e35604687f5d23694b8e91593a93eec0e4eca6c0b02bb8ed69139ab2ea6b0a5b"
+    ],
+    [
+     "voice_styles/M2.json",
+     "b76cbf62bac707c710cf0ae5aba5e31eea1a6339a9734bfae33ab98499534a50"
+    ],
+    [
+     "voice_styles/M3.json",
+     "ea1ac35ccb91b0d7ecad533a2fbd0eec10c91513d8951e3b25fbba99954e159b"
+    ],
+    [
+     "voice_styles/M4.json",
+     "ca8eefad4fcd989c9379032ff3e50738adc547eeb5e221b82593a6d7b3bac303"
+    ],
+    [
+     "voice_styles/M5.json",
+     "dd22b92740314321f8ae11c5e87f8dd60d060f15dd3a632b5adf77f471f77af2"
+    ]
+   ],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-alan",
+   "label": "Piper: Alan",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-alan-medium.tar.bz2",
+    "a48d4017da0f77668b27bed63fe6e04dd64c6397e1fadad4f460efb0ef7c9012"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-alba",
+   "label": "Piper: Alba",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-alba-medium.tar.bz2",
+    "fcd45962906933eec4431d3688f7d74aaac8713c87c6717f91fd3b23463aa1a1"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-cori",
+   "label": "Piper: Cori",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-cori-medium.tar.bz2",
+    "49c9a5361bbdd95d7ca9687c4de11e5908481f65e7c7c368960df79949fdac2b"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-dii",
+   "label": "Piper: Dii",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-dii-high.tar.bz2",
+    "1cc07423996e0aadb19ac62a08c2f2760362dafb3b5598d2f301ca789edacf86"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-miro-gb",
+   "label": "Piper: Miro (British)",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-miro-high.tar.bz2",
+    "c42907615e1a95bb69a85674f9d7979eeb2352c40fe86a0ae84d5479149c03d1"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-northern-male",
+   "label": "Piper: Northern English male",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-northern_english_male-medium.tar.bz2",
+    "2bb2c1e709f58c11f17c693b3b38f500e110e7f54f2651774ec48b8d41f12c55"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-southern-female",
+   "label": "Piper: Southern English female",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-southern_english_female-medium.tar.bz2",
+    "cea2dcbe8a8e2a44a4bab6824e10dc38fcd5cf84458e8b3f3e5be1c5fb804512"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-southern-male",
+   "label": "Piper: Southern English male",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-southern_english_male-medium.tar.bz2",
+    "f5525a6fd9a2fc0ab930ea70da6e3bcf207922a9f701acb0324ba2f59e4ca9ba"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-amy",
+   "label": "Piper: Amy",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-amy-medium.tar.bz2",
+    "9a5d1fc497f85e8022b785bff5f8105203b1e33099ee6265203efc70b0cb0264"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-bryce",
+   "label": "Piper: Bryce",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-bryce-medium.tar.bz2",
+    "f35bb77ddecdf229798e850d1c77ded839d4179879be8b90da5f82e7beb538f2"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-danny",
+   "label": "Piper: Danny",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-danny-low.tar.bz2",
+    "4e989aed6e2d11ed681f099df1e8fedca557f006205358814d6298a7f8f2e034"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-hfc-male",
+   "label": "Piper: HFC male",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-hfc_male-medium.tar.bz2",
+    "76388f84acfca8ba5c0ed1636a26ada14c598abd52e76f110d4756fe326fc5f2"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-joe",
+   "label": "Piper: Joe",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-joe-medium.tar.bz2",
+    "261b903a1fb2ce621e2b5b14233cd41223c3b9f9590f896c11daee4df22d9bd3"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-john",
+   "label": "Piper: John",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-john-medium.tar.bz2",
+    "d90362cfa48e429d3096f644785184446145b6e38216f2eaf4c0601b8aad5a36"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-kathleen",
+   "label": "Piper: Kathleen",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-kathleen-low.tar.bz2",
+    "3dd0adaf077e19de32876608c3ac3d4a0a46a6f06310cc7a5633b3b47d762cde"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-kristin",
+   "label": "Piper: Kristin",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-kristin-medium.tar.bz2",
+    "c2206f572df2956c50b1ae3367eebce3853c663e890cba8048cd62b1e4dbe6c7"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-kusal",
+   "label": "Piper: Kusal",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-kusal-medium.tar.bz2",
+    "e683c4a9a0c1ca28c81cbec77b51fe987cf70efa97edc3ace4c1783083012c33"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-lessac",
+   "label": "Piper: Lessac",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-lessac-medium.tar.bz2",
+    "9e3febfacf0abf4270172d2958bcec246032b7e88efc2720840cc80c93de334e"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-ljspeech",
+   "label": "Piper: LJ Speech",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ljspeech-medium.tar.bz2",
+    "3dfb4b759d8be032a4903a9538d128b0fda2a06ab1de6cbc2d93a97e2dd83dba"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-miro-us",
+   "label": "Piper: Miro",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-miro-high.tar.bz2",
+    "31678890d09520c5d09a480e2e01aaf355d7d005f8179899aed8fe0cae2a3ca1"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-norman",
+   "label": "Piper: Norman",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-norman-medium.tar.bz2",
+    "1f32065d480abe9abc7c7f91442125d0b34c1cc065d1e600466cac408eabf3b8"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-reza",
+   "label": "Piper: Reza Ibrahim",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-reza_ibrahim-medium.tar.bz2",
+    "025f5702bf39722782937aef5bc4ff9a1ef67fb0f1d0c0952c9c4ead25be19cc"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-ryan",
+   "label": "Piper: Ryan",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-ryan-medium.tar.bz2",
+    "c546af78b6395b4e7c4ce1ed899438b64426a362f5d4ec5fecd090ded9ad7505"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-sam",
+   "label": "Piper: Sam",
+   "kind": "voice",
+   "size_mb": 67,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-sam-medium.tar.bz2",
+    "7bcfcf73d7eb3dc7d2cba41ef4b1474d08819b581bafa9e9200821d607b74639"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-vctk",
+   "label": "Piper VCTK (109 voices)",
+   "kind": "voice",
+   "size_mb": 80,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-vctk-medium.tar.bz2",
+    "abafd35bdab0a72a3c6b947228ae3cccdf3624db83313c77d1abb5cbc75e1f64"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-arctic",
+   "label": "Piper ARCTIC (18 voices)",
+   "kind": "voice",
+   "size_mb": 80,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-arctic-medium.tar.bz2",
+    "caf83305b2fecc84491e9581f31ef2c81d4e1dacb8b76a4e481ad3fb6d4bf25c"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-aru",
+   "label": "Piper Aru (12 voices)",
+   "kind": "voice",
+   "size_mb": 80,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-aru-medium.tar.bz2",
+    "15b6e7a545d899167a688a054b95730ec8cdfd35d27d00bab1dc5234c4a451a0"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  },
+  {
+   "id": "piper-semaine",
+   "label": "Piper Semaine (4 voices)",
+   "kind": "voice",
+   "size_mb": 80,
+   "archive": [
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_GB-semaine-medium.tar.bz2",
+    "b2a1e39062fce8f7fb14b7fa5fb93d89c58e3af2245270387f408099f5a2da9f"
+   ],
+   "files": [],
+   "base": "https://huggingface.co/Supertone/supertonic-3/resolve/724fb5abbf5502583fb520898d45929e62f02c0b/",
+   "note": ""
+  }
+ ],
+ "narrators": [
+  {
+   "id": "lj",
+   "name": "Linda Johnson (LJ Speech)",
+   "accent": "American",
+   "licence": "Public domain (LibriVox).",
+   "sha256": "a88129cf4fcd72945a445de0bf437057846a5fa4505d62ce4e629fee99eadb05",
+   "source": "lj",
+   "member": "LJSpeech-1.1/wavs/LJ005-0143.wav",
+   "config": "",
+   "row": 0
+  },
+  {
+   "id": "hifi-92",
+   "name": "Hi-Fi narrator 92",
+   "accent": "American",
+   "licence": "CC BY 4.0: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina et al., 2021), from LibriVox.",
+   "sha256": "128dbf511befbe339dee081e97e57796bc4b1f45e3fc9e872090d2d8353d1969",
+   "source": "hifi",
+   "member": "",
+   "config": "clean",
+   "row": 100059
+  },
+  {
+   "id": "hifi-6097",
+   "name": "Hi-Fi narrator 6097",
+   "accent": "American",
+   "licence": "CC BY 4.0: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina et al., 2021), from LibriVox.",
+   "sha256": "dbc845e3860e2355e1512ad5a261c0d82152c377a8f107cd186d085daab29321",
+   "source": "hifi",
+   "member": "",
+   "config": "clean",
+   "row": 39
+  },
+  {
+   "id": "hifi-9017",
+   "name": "Hi-Fi narrator 9017",
+   "accent": "American",
+   "licence": "CC BY 4.0: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina et al., 2021), from LibriVox.",
+   "sha256": "5577f88c02643f3abad0213a21acb575346184461b68d436f2f1e354f73648ce",
+   "source": "hifi",
+   "member": "",
+   "config": "clean",
+   "row": 40026
+  },
+  {
+   "id": "hifi-8051",
+   "name": "Hi-Fi narrator 8051",
+   "accent": "American",
+   "licence": "CC BY 4.0: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina et al., 2021), from LibriVox.",
+   "sha256": "cff18131bf69ef6ce761a15a289df235ef0486d2f86c301c5be3760a00f09bb6",
+   "source": "hifi",
+   "member": "",
+   "config": "other",
+   "row": 137569
+  },
+  {
+   "id": "hifi-9136",
+   "name": "Hi-Fi narrator 9136",
+   "accent": "American",
+   "licence": "CC BY 4.0: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina et al., 2021), from LibriVox.",
+   "sha256": "4c9b5815ebdc6aa4107e3528dd34339ea58f8f347d29d3a569cd752412e3c063",
+   "source": "hifi",
+   "member": "",
+   "config": "other",
+   "row": 176874
+  },
+  {
+   "id": "hifi-11614",
+   "name": "Hi-Fi narrator 11614",
+   "accent": "American",
+   "licence": "CC BY 4.0: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina et al., 2021), from LibriVox.",
+   "sha256": "3cd7233ce1a792b3ec10ef7e0ff98147c4242829852e65e3c8da924281a1522b",
+   "source": "hifi",
+   "member": "",
+   "config": "other",
+   "row": 13100
+  },
+  {
+   "id": "hifi-11697",
+   "name": "Hi-Fi narrator 11697",
+   "accent": "American",
+   "licence": "CC BY 4.0: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina et al., 2021), from LibriVox.",
+   "sha256": "9e2275ef2bc5c58457c1e34703bc7b28559057761309aa4ff18f1cad62afb9d7",
+   "source": "hifi",
+   "member": "",
+   "config": "other",
+   "row": 32763
+  }
+ ],
+ "own": {
+  "id": "own",
+  "name": "My voice (recorded on this PC)",
+  "passage": "Good morning. The kettle is on, and I have three things to finish today. First, the reading for class. Then a walk, if the rain holds off. Did I leave my keys by the door again? Never mind, I found them! It's quiet outside, the light is soft, and I'm in no hurry at all.",
+  "consent": "BabySitter will copy how you sound from about 15 seconds of you reading a short passage.\n\nOnly record your own voice, or the voice of someone who is with you and agrees to it. Don't play a recording of anyone else into the microphone.\n\nThe recording stays on this PC, in your BabySitter folder, and is never sent anywhere. You can delete it at any time on the Voice page. Speaking in your voice needs the natural voices set up, and it uses the graphics card like the narrators do.",
+  "seconds": 15
+ },
+ "chatterbox": {
+  "needs_mib": 4000,
+  "torch_index": "https://download.pytorch.org/whl/cu124",
+  "torch": [
+   "torch==2.6.0",
+   "torchaudio==2.6.0"
+  ],
+  "packages": [
+   "chatterbox-tts==0.1.7",
+   "psutil==7.0.0"
+  ]
+ }
+}

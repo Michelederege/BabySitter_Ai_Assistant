@@ -124,3 +124,19 @@ void bs_vad_free(const void *vad) {
     destroy_vad_t destroy = (destroy_vad_t)GetProcAddress(lib, "SherpaOnnxDestroyVoiceActivityDetector");
     if (destroy) destroy((const SherpaOnnxVoiceActivityDetector *)vad);
 }
+
+/* A Moonshine (v2: encoder and merged decoder) recognizer. NULL when it could not be made. */
+const void *bs_moonshine_create(const char *encoder, const char *merged_decoder, const char *tokens, int threads) {
+    if (!lib) return NULL;
+    SherpaOnnxOfflineRecognizerConfig c;
+    memset(&c, 0, sizeof c);
+    c.feat_config.sample_rate = 16000;
+    c.feat_config.feature_dim = 80;
+    c.model_config.moonshine.encoder = encoder;
+    c.model_config.moonshine.merged_decoder = merged_decoder;
+    c.model_config.tokens = tokens;
+    c.model_config.num_threads = threads;
+    c.model_config.provider = "cpu";
+    c.decoding_method = "greedy_search";
+    return p_create_rec(&c);
+}

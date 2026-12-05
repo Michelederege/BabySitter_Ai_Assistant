@@ -37,6 +37,9 @@ cpal = "0.15"
 ort = { version = "=2.0.0-rc.9", default-features = false, features = ["load-dynamic"] }
 ort-sys = { version = "=2.0.0-rc.9", default-features = false }
 zip = { version = "2", default-features = false, features = ["deflate"] }
+unicode-normalization = "0.1"
+bzip2 = "0.4"
+tar = { version = "0.4", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = [
