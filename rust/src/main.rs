@@ -15,6 +15,8 @@ mod games;
 mod goals;
 mod gpu;
 mod hearing;
+mod intents;
+mod keyword;
 mod phonemes;
 mod kokoro;
 mod hotkeys;
@@ -117,6 +119,8 @@ fn app_state(s: State<Shared>) -> Value {
         "voice": voice::prefs(),
         "speaking": s.a.is_speaking(),
         "hearing": hearing::missing().unwrap_or_default(),
+        "keyword_missing": keyword::missing().unwrap_or_default(),
+        "keyword_running": keyword::running(),
         "thinking": s.a.busy(),
         "version": env!("CARGO_PKG_VERSION"),
         "data_dir": paths::data_dir().to_string_lossy(),
@@ -154,7 +158,11 @@ fn listen_start(s: State<Shared>) -> Result<(), String> {
     }
     voice::speaker().stop();
     let mic = s.a.ctl.settings.lock().microphone.clone();
-    hearing::start(&mic)?;
+    keyword::pause(true);
+    if let Err(e) = hearing::start(&mic) {
+        keyword::pause(false);
+        return Err(e);
+    }
     s.a.phase("Listening… let go when you're done.");
     Ok(())
 }
@@ -162,6 +170,7 @@ fn listen_start(s: State<Shared>) -> Result<(), String> {
 /// Talk let go: the microphone closes and the words are read on a worker thread.
 #[tauri::command]
 fn listen_stop(s: State<Shared>) {
+    keyword::pause(false);
     if let Some(samples) = hearing::stop() {
         let a = s.a.clone();
         std::thread::spawn(move || a.on_recording(samples));
@@ -321,6 +330,10 @@ fn set_setting(app: AppHandle, s: State<Shared>, key: String, value: Value) -> R
             let next = settings::settings_from_map(&map);
             *ctl.settings.lock() = next;
             ctl.save();
+            if key == "keyword_listening" || key == "keyword" || key == "microphone" {
+                let a = s.a.clone();
+                std::thread::spawn(move || a.sync_keyword());
+            }
             if key == "emergency_hotkey" || key == "power_on_hotkey" {
                 let (e, p) = {
                     let st = ctl.settings.lock();

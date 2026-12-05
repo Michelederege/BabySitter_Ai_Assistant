@@ -442,6 +442,7 @@ async function loadSettings() {
     ? `${v.natural_missing} The Windows voice speaks until then.`
     : "The natural voice speaks while the AI is on. With the AI off, reminders use the Windows voice. The narrators and your own recorded voice come in a later version.";
   S.hearing = st.hearing;
+  if (st.keyword_missing) $("keyword-note").textContent = st.keyword_missing;
   $("hear-note").textContent = st.hearing || "Hold Talk on the Talk page (or hold Space there) while you speak, then let go. Parakeet reads it on this PC.";
   const mics = await invoke("microphones");
   $("mic-pick").innerHTML = `<option value="">The Windows default microphone</option>` + mics.map((n) => `<option ${n === s.microphone ? "selected" : ""}>${esc(n)}</option>`).join("");
@@ -505,6 +506,21 @@ listen("piece", (p) => {
 listen("phase", (p) => { $("phase").textContent = p.text; });
 listen("thinking", (b) => { S.thinking = b; showState(); });
 listen("speaking", (b) => { S.speaking = b; showState(); });
+// The keyword listener's state, shown on the banner like the Qt app's "Say the keyword".
+const KEYWORD_WORDS = {
+  armed: () => `Say "${S.settings.keyword || "baby sitter"}", then your question.`,
+  capturing: () => "Listening for your question…",
+  restart: () => "The microphone stopped. Starting it again…",
+  microphone: () => "Keyword listening stopped: the microphone isn't sending sound. Check it in Settings, Voice.",
+  silent: () => "The microphone sends only silence. Pick another one in Settings, Voice.",
+  error: () => "",
+};
+listen("keyword", (status) => {
+  const words = (KEYWORD_WORDS[status] || (() => ""))();
+  if (!words) return;
+  if (status === "silent" || status === "microphone") toast(words);
+  if (S.state === "on") { $("state-cap").textContent = words; $("state-cap").title = words; }
+});
 listen("countdown", (line) => { $("upnext").textContent = line || "No reminder is counting down."; });
 listen("changed", (what) => refresh(what));
 listen("notice", (t) => toast(t, 12000));

@@ -21,6 +21,7 @@ fn copy_speech_libraries() {
     let jobs = [
         (site.join(r"sherpa_onnx\lib"), profile_dir.join("sherpa"), vec!["sherpa-onnx-c-api.dll", "onnxruntime.dll"]),
         (site.join("espeakng_loader"), profile_dir.join("espeak"), vec!["espeak-ng.dll", "espeak-ng-data"]),
+        (site.join("vosk"), profile_dir.join("vosk"), vec!["libvosk.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll"]),
     ];
     for (from, to, names) in jobs {
         for name in names {

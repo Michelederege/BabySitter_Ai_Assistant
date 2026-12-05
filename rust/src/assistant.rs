@@ -159,10 +159,16 @@ impl Assistant {
         self.speaking.store(true, Ordering::SeqCst);
         self.emit("speaking", json!(true));
         let me = self.clone();
-        let done: crate::voice::Done = Box::new(move |_finished| {
+        let done: crate::voice::Done = Box::new(move |finished| {
             if !crate::voice::speaker().speaking() {
                 me.speaking.store(false, Ordering::SeqCst);
                 me.emit("speaking", json!(false));
+                if finished && crate::keyword::running() {
+                    // For a few seconds a normal sentence counts without the keyword; after an offer of more, a yes or no does.
+                    let secs = me.ctl.settings.lock().followup_seconds;
+                    crate::keyword::expect_followup(secs);
+                    crate::keyword::expect_yes_no(me.st.lock().awaiting_more);
+                }
             }
         });
         v.say(t, &prefs, !queue, None, Some(done));
@@ -292,6 +298,70 @@ impl Assistant {
         self.speak(&rest);
     }
 
+    // ---- the keyword ------------------------------------------------------
+
+    /// Start or stop listening for the keyword, by the setting (only while the AI is on).
+    pub fn sync_keyword(self: &Arc<Self>) {
+        let (on, keyword, mic) = {
+            let s = self.ctl.settings.lock();
+            (s.keyword_listening, s.keyword.clone(), s.microphone.clone())
+        };
+        if !on || self.ctl.state() != "on" {
+            crate::keyword::stop();
+            return;
+        }
+        let me = self.clone();
+        let on_phrase: crate::keyword::OnPhrase = Arc::new(move |vosk, clip, keyword| {
+            let me = me.clone();
+            std::thread::spawn(move || me.on_voice_phrase(&vosk, clip, keyword));
+        });
+        let me2 = self.clone();
+        let on_status: crate::keyword::OnStatus = Arc::new(move |status| me2.emit("keyword", json!(status)));
+        if let Err(e) = crate::keyword::start(&keyword, &mic, on_phrase, on_status) {
+            self.emit("keyword", json!("error"));
+            self.phase(&format!("Keyword listening is off: {e}"));
+        }
+    }
+
+    /// A line from the keyword listener (or a follow-up said without it).
+    pub fn on_voice_phrase(self: &Arc<Self>, vosk: &str, clip: Vec<f32>, from_keyword: bool) {
+        let local = |t: &str| crate::commands::match_quick_command(t).is_some() || crate::intents::match_tool(t).is_some();
+        let words = |t: &str| crate::pyre::words(&t.to_lowercase()).len();
+        let plain = |t: &str| crate::pyre::words(&t.to_lowercase()).join(" ");
+        // Heard again with Parakeet; the line that is a real command wins (merge_lines in hearing.py).
+        let careful = if !clip.is_empty() && crate::hearing::missing().is_none() {
+            self.phase("Turning speech into text on this PC.");
+            crate::hearing::recognize(&clip).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let (k, h) = (vosk.trim().to_string(), careful.trim().to_string());
+        let text = match (local(&h), local(&k)) {
+            (true, true) if plain(&h) != plain(&k) => if words(&h) > words(&k) { h } else { k },
+            (true, false) => h,
+            (false, true) => k,
+            _ if !h.is_empty() && !crate::hearing::hallucinated(&h) => h,
+            _ => k,
+        };
+        if text.is_empty() {
+            self.set_reply("(nothing caught)", "I didn't catch that.", "Nothing was sent.");
+            return;
+        }
+        if crate::speech::is_filler_sound(&text) {
+            self.phase(&format!("Heard only a sound ({text}). Nothing was sent."));
+            return;
+        }
+        let text = if from_keyword {
+            let keyword = self.ctl.settings.lock().keyword.clone();
+            let stripped = crate::keyword::strip_wake(&text, &keyword);
+            if stripped.is_empty() { text } else { stripped }
+        } else {
+            text
+        };
+        crate::keyword::expect_followup(0);
+        self.on_line(&text);
+    }
+
     /// Talk was let go: read the recording and handle the words like a typed line.
     pub fn on_recording(self: &Arc<Self>, samples: Vec<f32>) {
         if samples.len() < 16000 * 3 / 10 {
@@ -357,6 +427,7 @@ impl Assistant {
         if state == "on" {
             crate::hearing::warm();
             crate::voice::allow_natural();
+            self.sync_keyword();
             let queued = std::mem::take(&mut self.st.lock().queued_after_load);
             if !queued.is_empty() {
                 let me = self.clone();
@@ -366,6 +437,7 @@ impl Assistant {
             crate::hearing::stop();
             crate::hearing::release();
             crate::voice::release_engines();
+            crate::keyword::stop();
             self.ask_cancel.lock().store(true, Ordering::SeqCst);
             let q = std::mem::take(&mut self.st.lock().queued_question);
             if !q.is_empty() {

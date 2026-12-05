@@ -1,0 +1,733 @@
+//! The keyword ("baby sitter", or the name you gave it): matching, as in keyword.py.
+//! Vosk's small model listens all the time and hears names by sound; Parakeet
+//! hears the clip again before a wake counts. Matched to Python in `cargo test keyword`.
+
+use once_cell::sync::Lazy;
+
+const OPENERS: &[&str] = &["hey", "hi", "he", "okay", "ok", "a", "hay", "hello"];
+const NEVER_A_NAME: &[&str] = &[
+    "can", "could", "call", "come", "keep", "cut", "check", "clear", "close", "copy", "count",
+    "cancel", "create", "clean", "cart", "care", "car", "cars", "key", "keys", "carry", "curry",
+    "kill", "kick", "quit", "quiet", "quick", "cool", "cold", "color", "colour", "current",
+];
+
+pub fn clean_keyword(text: &str) -> Result<String, String> { crate::settings::clean_keyword(text) }
+
+/// One form for "baby sitter" and "babysitter".
+fn tokens(text: &str) -> Vec<String> {
+    static W: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r"[a-z']+").unwrap());
+    let lower = text.to_lowercase();
+    let mut out = Vec::new();
+    for m in W.find_iter(&lower) {
+        match m.as_str() {
+            "unk" => {}
+            "babysitter" => out.extend(["baby".to_string(), "sitter".to_string()]),
+            w => out.push(w.to_string()),
+        }
+    }
+    out
+}
+
+fn nickname_tokens() -> Vec<String> { tokens(&crate::personality::persona_name()) }
+
+/// The words after the keyword in the same sentence. None: no keyword. Some(""): only the keyword.
+pub fn command_after_keyword(text: &str, keyword: &str) -> Option<String> { after_keyword(text, keyword, &nickname_tokens()) }
+
+fn after_keyword(text: &str, keyword: &str, nick: &[String]) -> Option<String> {
+    let words = tokens(text);
+    let key = tokens(&clean_keyword(keyword).ok()?);
+    if words.len() >= key.len() {
+        for i in 0..=words.len() - key.len() {
+            if words[i..i + key.len()] == key[..] {
+                return Some(words[i + key.len()..].join(" ").trim().to_string());
+            }
+        }
+    }
+    if key.len() == 1 {
+        if let Some(after) = after_sound_alike(&words, &key[0]) {
+            return Some(after);
+        }
+    }
+    after_nickname(&words, nick)
+}
+
+/// A rough spoken form: letters that sound alike are made the same.
+fn sound_key(word: &str) -> String {
+    let mut text = word.to_lowercase();
+    for (a, b) in [("ph", "f"), ("ck", "k"), ("qu", "kw"), ("x", "ks"), ("c", "k"), ("q", "k"), ("z", "s"), ("y", "i")] {
+        text = text.replace(a, b);
+    }
+    let mut out = String::new();
+    for c in text.chars() {
+        if !out.ends_with(c) {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// difflib.SequenceMatcher(None, a, b).ratio(), exactly (no junk, short strings).
+pub fn ratio(a: &str, b: &str) -> f64 {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    if a.is_empty() && b.is_empty() {
+        return 1.0;
+    }
+    let mut b2j: std::collections::HashMap<char, Vec<usize>> = std::collections::HashMap::new();
+    for (j, c) in b.iter().enumerate() {
+        b2j.entry(*c).or_default().push(j);
+    }
+    let longest = |alo: usize, ahi: usize, blo: usize, bhi: usize| -> (usize, usize, usize) {
+        let (mut bi, mut bj, mut bs) = (alo, blo, 0usize);
+        let mut j2len: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+        for i in alo..ahi {
+            let mut next = std::collections::HashMap::new();
+            if let Some(js) = b2j.get(&a[i]) {
+                for &j in js {
+                    if j < blo {
+                        continue;
+                    }
+                    if j >= bhi {
+                        break;
+                    }
+                    let k = if j > 0 { j2len.get(&(j - 1)).copied().unwrap_or(0) } else { 0 } + 1;
+                    next.insert(j, k);
+                    if k > bs {
+                        bi = i + 1 - k;
+                        bj = j + 1 - k;
+                        bs = k;
+                    }
+                }
+            }
+            j2len = next;
+        }
+        while bi > alo && bj > blo && a[bi - 1] == b[bj - 1] {
+            bi -= 1;
+            bj -= 1;
+            bs += 1;
+        }
+        while bi + bs < ahi && bj + bs < bhi && a[bi + bs] == b[bj + bs] {
+            bs += 1;
+        }
+        (bi, bj, bs)
+    };
+    let mut queue = vec![(0, a.len(), 0, b.len())];
+    let mut matched = 0usize;
+    while let Some((alo, ahi, blo, bhi)) = queue.pop() {
+        let (i, j, k) = longest(alo, ahi, blo, bhi);
+        if k > 0 {
+            matched += k;
+            if alo < i && blo < j {
+                queue.push((alo, i, blo, j));
+            }
+            if i + k < ahi && j + k < bhi {
+                queue.push((i + k, ahi, j + k, bhi));
+            }
+        }
+    }
+    2.0 * matched as f64 / (a.len() + b.len()) as f64
+}
+
+fn strip_marks(w: &str) -> String { w.to_lowercase().trim_matches(|c| ".,!?".contains(c)).to_string() }
+
+/// True when a heard word is close enough in sound to the name.
+pub fn sounds_like(heard: &str, name: &str) -> bool {
+    let plain = strip_marks(heard);
+    if NEVER_A_NAME.contains(&plain.as_str()) && plain != name.to_lowercase() {
+        return false;
+    }
+    let (a, b) = (sound_key(heard), sound_key(name));
+    if a.is_empty() || b.is_empty() || a.chars().next() != b.chars().next() || (a.chars().count() as i64 - b.chars().count() as i64).abs() > 2 {
+        return false;
+    }
+    ratio(&a, &b) >= 0.66
+}
+
+fn after_sound_alike(words: &[String], name: &str) -> Option<String> {
+    let start = if !words.is_empty() && OPENERS.contains(&words[0].as_str()) && words.len() > 1 { 1 } else { 0 };
+    let name_key = sound_key(name);
+    if words.len() > start && sound_key(&words[start]).chars().count() >= name_key.chars().count() && sounds_like(&words[start], name) {
+        return Some(words[start + 1..].join(" ").trim().to_string());
+    }
+    let piece = if start == 1 { sound_key(&words[1]) } else { String::new() };
+    let allowed_short = ["car", "cars", "care", "key", "keys"];
+    let w1 = if start == 1 { strip_marks(&words[1]) } else { String::new() };
+    if start == 1
+        && piece.chars().next().is_some()
+        && piece.chars().next() == name_key.chars().next()
+        && piece.chars().count() < name_key.chars().count()
+        && !(NEVER_A_NAME.contains(&w1.as_str()) && !allowed_short.contains(&w1.as_str()))
+        && sounds_like(&format!("{}{}", words[0], words[1]), &format!("hey{name}"))
+    {
+        return Some(words[2..].join(" ").trim().to_string());
+    }
+    None
+}
+
+/// The nickname works as a keyword too, at the start: "Jarvis, ..." or "hey Jarvis, ...".
+fn after_nickname(words: &[String], name: &[String]) -> Option<String> {
+    if name.is_empty() {
+        return None;
+    }
+    let start = if !words.is_empty() && ["hey", "okay", "ok", "hi"].contains(&words[0].as_str()) { 1 } else { 0 };
+    if words.len() >= start + name.len() && words[start..start + name.len()] == name[..] {
+        return Some(words[start + name.len()..].join(" ").trim().to_string());
+    }
+    if name.len() == 1 {
+        return after_sound_alike(words, &name[0]);
+    }
+    None
+}
+
+fn edits(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.chars().enumerate() {
+        let mut prev = row[0];
+        row[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let cur = row[j + 1];
+            row[j + 1] = (row[j + 1] + 1).min(row[j] + 1).min(prev + usize::from(x != *y));
+            prev = cur;
+        }
+    }
+    row[b.len()]
+}
+
+/// True when a careful hearing starts with the keyword or nickname (one letter of slack).
+pub fn first_word_is_name(text: &str, keyword: &str) -> bool { first_is_name(text, keyword, &nickname_tokens()) }
+
+fn first_is_name(text: &str, keyword: &str, nick: &[String]) -> bool {
+    let words: Vec<String> = tokens(text).into_iter().map(|w| w.split('\'').next().unwrap_or("").to_string()).collect();
+    let start = if !words.is_empty() && OPENERS.contains(&words[0].as_str()) && words.len() > 1 { 1 } else { 0 };
+    if words.len() <= start {
+        return false;
+    }
+    let heard = &words[start];
+    let Ok(clean) = clean_keyword(keyword) else { return false };
+    let mut names: Vec<String> = tokens(&clean).into_iter().filter(|t| !OPENERS.contains(&t.as_str())).take(1).collect();
+    names.extend(nick.iter().take(1).cloned());
+    names.iter().any(|n| heard == n || heard.starts_with(n.as_str()) || (n.chars().count() >= 3 && edits(heard, n) <= 1))
+}
+
+/// The sentence without the keyword or nickname it starts (or ends) with, capitals kept.
+pub fn strip_wake(text: &str, keyword: &str) -> String { strip_wake_with(text, keyword, &nickname_tokens()) }
+
+fn strip_wake_with(text: &str, keyword: &str, nick: &[String]) -> String {
+    let original = text.trim();
+    let words: Vec<&str> = original.split_whitespace().collect();
+    for count in 1..=4 {
+        if count >= words.len() {
+            break;
+        }
+        let head = words[..count].join(" ");
+        if clean_keyword(keyword).is_err() {
+            return original.to_string();
+        }
+        if after_keyword(&head, keyword, nick).as_deref() == Some("") {
+            let rest = words[count..].join(" ");
+            return strip_trailing_name(rest.trim_start_matches(|c| " ,.!?:;-".contains(c)), keyword, nick);
+        }
+    }
+    strip_trailing_name(original, keyword, nick)
+}
+
+fn strip_trailing_name(text: &str, keyword: &str, nick: &[String]) -> String {
+    static NOT_WORD: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r"[^a-z']").unwrap());
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let plain: Vec<String> = words.iter().map(|w| NOT_WORD.replace_all(&w.to_lowercase(), "").into_owned()).collect();
+    let mut key = tokens(keyword);
+    while key.first().map(|k| OPENERS.contains(&k.as_str())).unwrap_or(false) {
+        key.remove(0);
+    }
+    for name in [&key[..], nick] {
+        if !name.is_empty() && words.len() > name.len() && plain[plain.len() - name.len()..] == name[..] {
+            return words[..words.len() - name.len()].join(" ").trim_end_matches(|c| " ,.!?:;-".contains(c)).to_string();
+        }
+    }
+    text.to_string()
+}
+
+// ---- Vosk -------------------------------------------------------------------------------
+
+use parking_lot::Mutex;
+use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+struct Vosk {
+    model_new: unsafe extern "C" fn(*const c_char) -> *mut c_void,
+    model_free: unsafe extern "C" fn(*mut c_void),
+    rec_new: unsafe extern "C" fn(*mut c_void, f32) -> *mut c_void,
+    rec_free: unsafe extern "C" fn(*mut c_void),
+    accept: unsafe extern "C" fn(*mut c_void, *const c_char, c_int) -> c_int,
+    result: unsafe extern "C" fn(*mut c_void) -> *const c_char,
+    partial: unsafe extern "C" fn(*mut c_void) -> *const c_char,
+    final_result: unsafe extern "C" fn(*mut c_void) -> *const c_char,
+    delays: Option<unsafe extern "C" fn(*mut c_void, f32, f32, f32)>,
+}
+
+static VOSK: once_cell::sync::OnceCell<Result<Vosk, String>> = once_cell::sync::OnceCell::new();
+
+fn vosk_folder() -> Option<PathBuf> {
+    let mut places: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(d) = exe.parent() {
+            places.push(d.join("vosk"));
+        }
+    }
+    let repo = std::fs::read_to_string(crate::paths::data_dir().join("repo_location.txt")).unwrap_or_default();
+    for root in [repo.trim().to_string(), r"C:\BabySitter".to_string()] {
+        if !root.is_empty() {
+            places.push(std::path::Path::new(&root).join(r".venv\Lib\site-packages\vosk"));
+        }
+    }
+    places.into_iter().find(|p| p.join("libvosk.dll").is_file())
+}
+
+fn models_root() -> PathBuf {
+    std::env::var("BABYSITTER_MODELS_DIR").ok().filter(|p| !p.is_empty()).map(PathBuf::from).unwrap_or_else(crate::paths::data_dir)
+}
+
+fn model_dir() -> PathBuf { models_root().join("models").join("vosk").join("vosk-model-small-en-us-0.15") }
+
+/// Why keyword listening can't start, or None when it can.
+pub fn missing() -> Option<String> {
+    if vosk_folder().is_none() {
+        return Some("Keyword listening (Vosk) isn't on this PC yet.".into());
+    }
+    if !model_dir().join("am").is_dir() {
+        return Some("The keyword model isn't downloaded yet.".into());
+    }
+    None
+}
+
+fn vosk() -> Result<&'static Vosk, String> {
+    VOSK.get_or_init(|| {
+        use windows::core::{PCSTR, PCWSTR};
+        use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR};
+        let folder = vosk_folder().ok_or("Keyword listening (Vosk) isn't on this PC yet.")?;
+        let w: Vec<u16> = folder.join("libvosk.dll").to_string_lossy().encode_utf16().chain([0]).collect();
+        let lib = unsafe { LoadLibraryExW(PCWSTR(w.as_ptr()), None, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS) }
+            .map_err(|e| format!("Vosk could not be loaded ({e})."))?;
+        let get = |n: &str| unsafe { GetProcAddress(lib, PCSTR(format!("{n}\0").as_ptr())) };
+        macro_rules! f {
+            ($n:expr) => {
+                unsafe { std::mem::transmute(get($n).ok_or(format!("Vosk is missing {}.", $n))?) }
+            };
+        }
+        if let Some(level) = get("vosk_set_log_level") {
+            let level: unsafe extern "C" fn(c_int) = unsafe { std::mem::transmute(level) };
+            unsafe { level(-1) };
+        }
+        Ok(Vosk {
+            model_new: f!("vosk_model_new"),
+            model_free: f!("vosk_model_free"),
+            rec_new: f!("vosk_recognizer_new"),
+            rec_free: f!("vosk_recognizer_free"),
+            accept: f!("vosk_recognizer_accept_waveform"),
+            result: f!("vosk_recognizer_result"),
+            partial: f!("vosk_recognizer_partial_result"),
+            final_result: f!("vosk_recognizer_final_result"),
+            delays: get("vosk_recognizer_set_endpointer_delays").map(|p| unsafe { std::mem::transmute(p) }),
+        })
+    })
+    .as_ref()
+    .map_err(|e| e.clone())
+}
+
+struct Model(*mut c_void);
+unsafe impl Send for Model {}
+impl Drop for Model {
+    fn drop(&mut self) { if let Ok(v) = vosk() { unsafe { (v.model_free)(self.0) } } }
+}
+
+struct Rec(*mut c_void);
+impl Drop for Rec {
+    fn drop(&mut self) { if let Ok(v) = vosk() { unsafe { (v.rec_free)(self.0) } } }
+}
+
+impl Rec {
+    fn new(model: &Model) -> Rec {
+        let v = vosk().unwrap();
+        let r = unsafe { (v.rec_new)(model.0, 16000.0) };
+        if let Some(d) = v.delays {
+            // 0.35 s of quiet ends the sentence, instead of waiting a full second.
+            unsafe { d(r, 5.0, 0.35, 15.0) };
+        }
+        Rec(r)
+    }
+    /// True when a sentence just ended.
+    fn accept(&self, pcm: &[i16]) -> bool {
+        let v = vosk().unwrap();
+        unsafe { (v.accept)(self.0, pcm.as_ptr() as *const c_char, (pcm.len() * 2) as c_int) != 0 }
+    }
+    fn text(&self, which: u8) -> String {
+        let v = vosk().unwrap();
+        let p = unsafe {
+            match which {
+                0 => (v.result)(self.0),
+                1 => (v.partial)(self.0),
+                _ => (v.final_result)(self.0),
+            }
+        };
+        if p.is_null() {
+            return String::new();
+        }
+        let json = unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap_or_default();
+        v.get(if which == 1 { "partial" } else { "text" }).and_then(|t| t.as_str()).unwrap_or("").trim().to_string()
+    }
+}
+
+// ---- the listener ---------------------------------------------------------------------
+
+/// A phrase heard: (what Vosk heard, the recording as 16 kHz samples, it came with the keyword).
+pub type OnPhrase = Arc<dyn Fn(String, Vec<f32>, bool) + Send + Sync>;
+pub type OnStatus = Arc<dyn Fn(&str) + Send + Sync>;
+
+static STOP: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+static FOLLOWUP_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
+static YES_NO: AtomicBool = AtomicBool::new(false);
+static PAUSED: AtomicBool = AtomicBool::new(false);
+
+pub fn running() -> bool { STOP.lock().as_ref().map(|s| !s.load(Ordering::SeqCst)).unwrap_or(false) }
+
+/// For a few seconds after an answer, a normal sentence counts without the keyword.
+pub fn expect_followup(seconds: i64) {
+    *FOLLOWUP_UNTIL.lock() = if seconds > 0 { Some(Instant::now() + Duration::from_secs(seconds as u64)) } else { None };
+}
+fn followup_open() -> bool { FOLLOWUP_UNTIL.lock().map(|t| Instant::now() < t).unwrap_or(false) }
+
+/// After an offer of more, a plain yes or no counts without the keyword.
+pub fn expect_yes_no(on: bool) { YES_NO.store(on, Ordering::SeqCst); }
+
+/// While Talk is held, the keyword listener lets that recording have the microphone.
+pub fn pause(on: bool) { PAUSED.store(on, Ordering::SeqCst); }
+
+pub fn stop() {
+    if let Some(s) = STOP.lock().take() {
+        s.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Start listening for the keyword (a fresh listener replaces an old one).
+pub fn start(keyword: &str, mic: &str, on_phrase: OnPhrase, on_status: OnStatus) -> Result<(), String> {
+    if let Some(why) = missing() {
+        return Err(why);
+    }
+    let keyword = clean_keyword(keyword)?;
+    stop();
+    let flag = Arc::new(AtomicBool::new(false));
+    *STOP.lock() = Some(flag.clone());
+    let mic = mic.to_string();
+    std::thread::Builder::new()
+        .name("babysitter-keyword".into())
+        .spawn(move || {
+            let mut deaths = 0;
+            while !flag.load(Ordering::SeqCst) {
+                match listen(&keyword, &mic, &flag, &on_phrase, &on_status) {
+                    Ok(()) => break,
+                    Err(e) => {
+                        crate::logsetup::error(format!("Keyword listening: {e}"));
+                        deaths += 1;
+                        if deaths >= 3 || flag.load(Ordering::SeqCst) {
+                            on_status("microphone");
+                            break;
+                        }
+                        on_status("restart");
+                        std::thread::sleep(Duration::from_secs(1));
+                    }
+                }
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Turns any input rate into 16 kHz, keeping its place between blocks.
+struct Resampler {
+    from: f64,
+    pos: f64,
+    buf: Vec<f32>,
+}
+
+impl Resampler {
+    fn push(&mut self, input: &[f32], out: &mut Vec<i16>) {
+        self.buf.extend_from_slice(input);
+        let step = self.from / 16000.0;
+        while self.pos + 1.0 < self.buf.len() as f64 {
+            let j = self.pos as usize;
+            let t = (self.pos - j as f64) as f32;
+            let v = self.buf[j] + (self.buf[j + 1] - self.buf[j]) * t;
+            out.push((v.clamp(-1.0, 1.0) * 32767.0) as i16);
+            self.pos += step;
+        }
+        let used = (self.pos as usize).min(self.buf.len());
+        self.buf.drain(..used);
+        self.pos -= used as f64;
+    }
+}
+
+/// The microphone as 16 kHz int16 blocks. With BABYSITTER_FAKE_MIC, a test recording is
+/// played into it once, then silence; the real microphone is never opened then.
+fn open_mic(mic: &str) -> Result<(Option<cpal::Stream>, std::sync::mpsc::Receiver<Vec<i16>>, Arc<AtomicBool>), String> {
+    use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<i16>>(600);
+    let died = Arc::new(AtomicBool::new(false));
+    if let Ok(path) = std::env::var("BABYSITTER_FAKE_MIC") {
+        if !path.is_empty() {
+            let samples = crate::hearing::wav_samples(&std::fs::read(&path).map_err(|e| format!("The test recording could not be read ({e})."))?);
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(1500));
+                let mut pcm: Vec<i16> = samples.iter().map(|v| (v.clamp(-1.0, 1.0) * 32767.0) as i16).collect();
+                pcm.extend(std::iter::repeat(0).take(16000 * 4));
+                for block in pcm.chunks(800) {
+                    if tx.send(block.to_vec()).is_err() { return; }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                // Quiet room noise afterwards, so the stream looks alive.
+                let mut n = 0u32;
+                loop {
+                    let block: Vec<i16> = (0..800).map(|i| (((i as u32 * 7919 + n) % 21) as i16) - 10).collect();
+                    n += 1;
+                    if tx.send(block).is_err() { return; }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            });
+            return Ok((None, rx, died));
+        }
+    }
+    let host = cpal::default_host();
+    let device = if mic.trim().is_empty() { None } else { host.input_devices().ok().and_then(|mut d| d.find(|x| x.name().map(|n| n == mic).unwrap_or(false))) };
+    let device = device.or_else(|| host.default_input_device()).ok_or("No microphone was found.")?;
+    let config = device.default_input_config().map_err(|e| format!("The microphone could not be opened ({e})."))?;
+    let channels = config.channels() as usize;
+    let mut rs = Resampler { from: config.sample_rate().0 as f64, pos: 0.0, buf: Vec::new() };
+    let mut pending: Vec<i16> = Vec::new();
+    let d2 = died.clone();
+    let mut feed = move |mono: &[f32]| {
+        rs.push(mono, &mut pending);
+        while pending.len() >= 800 {
+            let block: Vec<i16> = pending.drain(..800).collect();
+            let _ = tx.try_send(block); // a full queue drops audio rather than blocking the device
+        }
+    };
+    let err = move |e| { crate::logsetup::error(format!("Microphone: {e}")); d2.store(true, Ordering::SeqCst); };
+    let mono = move |data: &[f32], ch: usize| -> Vec<f32> { data.chunks(ch).map(|f| f.iter().sum::<f32>() / ch as f32).collect() };
+    let stream = match config.sample_format() {
+        cpal::SampleFormat::F32 => device.build_input_stream(&config.into(), move |d: &[f32], _| feed(&mono(d, channels)), err, None),
+        cpal::SampleFormat::I16 => device.build_input_stream(&config.into(), move |d: &[i16], _| {
+            let f: Vec<f32> = d.iter().map(|v| *v as f32 / 32768.0).collect();
+            feed(&mono(&f, channels))
+        }, err, None),
+        f => return Err(format!("The microphone sends a sample format BabySitter can't read ({f:?}).")),
+    }
+    .map_err(|e| format!("The microphone could not be opened ({e})."))?;
+    stream.play().map_err(|e| format!("The microphone could not start ({e})."))?;
+    Ok((Some(stream), rx, died))
+}
+
+fn to_f32(pcm: &[i16]) -> Vec<f32> { pcm.iter().map(|v| *v as f32 / 32768.0).collect() }
+
+fn rms(pcm: &[i16]) -> f64 {
+    if pcm.is_empty() { return 0.0; }
+    (pcm.iter().map(|v| (*v as f64).powi(2)).sum::<f64>() / pcm.len() as f64).sqrt()
+}
+
+/// A second, careful hearing before a wake counts: Parakeet tells "Kari" from "carry".
+/// Without Parakeet, or if the check fails, the wake counts (a broken check must never make it deaf).
+fn wake_confirmed(clip: &[i16], keyword: &str) -> bool {
+    if crate::hearing::missing().is_some() {
+        return true;
+    }
+    match crate::hearing::recognize(&to_f32(clip)) {
+        Ok(text) => first_word_is_name(&text, keyword),
+        Err(_) => true,
+    }
+}
+
+/// Decides which keyword-free lines are yours (ListenWindow in keyword.py).
+struct Window {
+    was_speaking: bool,
+    echo_until: Instant,
+    heard_voice: bool,
+    started_in_window_at: Option<Instant>,
+}
+
+impl Window {
+    fn chunk(&mut self, speaking: bool, followup: bool, is_speech: bool) -> &'static str {
+        let now = Instant::now();
+        if self.was_speaking && !speaking {
+            self.was_speaking = false;
+            // It finished by itself: what the recognizer holds is its own voice.
+            self.echo_until = now + Duration::from_millis(400);
+            self.heard_voice = false;
+            self.started_in_window_at = None;
+            return "reset";
+        }
+        if speaking {
+            self.was_speaking = true;
+            self.heard_voice = true;
+        }
+        if now < self.echo_until {
+            return "skip";
+        }
+        if followup && is_speech && self.started_in_window_at.is_none() {
+            self.started_in_window_at = Some(now);
+        }
+        "feed"
+    }
+    fn finish(&mut self, followup: bool) -> (bool, bool) {
+        let late = self.started_in_window_at.map(|t| t.elapsed() <= Duration::from_secs(10)).unwrap_or(false);
+        let clean = !self.heard_voice;
+        self.heard_voice = self.was_speaking;
+        self.started_in_window_at = None;
+        (clean && (followup || late), clean)
+    }
+}
+
+fn listen(keyword: &str, mic: &str, stop: &AtomicBool, on_phrase: &OnPhrase, on_status: &OnStatus) -> Result<(), String> {
+    vosk()?;
+    let path = CString::new(model_dir().to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+    let started = Instant::now();
+    let model = Model(unsafe { (vosk()?.model_new)(path.as_ptr()) });
+    if model.0.is_null() {
+        return Err("The keyword model could not load.".into());
+    }
+    crate::logsetup::info(format!("Keyword model loaded in {:.1} s", started.elapsed().as_secs_f64()));
+    let (_stream, audio, died) = open_mic(mic)?;
+    let mut rec = Rec::new(&model);
+    let mut utterance: Vec<i16> = Vec::new();
+    let mut window = Window { was_speaking: false, echo_until: Instant::now(), heard_voice: false, started_in_window_at: None };
+    let (mut silent_seen, mut silence_done) = (0usize, false);
+    let mut quiet_gaps = 0;
+    on_status("armed");
+    while !stop.load(Ordering::SeqCst) {
+        let chunk = match audio.recv_timeout(Duration::from_millis(200)) {
+            Ok(c) => { quiet_gaps = 0; c }
+            Err(_) => {
+                quiet_gaps += 1;
+                if quiet_gaps >= 15 || died.load(Ordering::SeqCst) {
+                    return Err("The microphone stopped sending sound.".into());
+                }
+                continue;
+            }
+        };
+        if PAUSED.load(Ordering::SeqCst) {
+            utterance.clear();
+            continue;
+        }
+        if !silence_done {
+            if chunk.iter().any(|v| v.abs() > 3) {
+                silence_done = true;
+            } else {
+                silent_seen += chunk.len();
+                if silent_seen >= 16000 * 6 {
+                    silence_done = true;
+                    on_status("silent");
+                }
+            }
+        }
+        utterance.extend_from_slice(&chunk);
+        if utterance.len() > 16000 * 20 {
+            let cut = utterance.len() - 16000 * 20;
+            utterance.drain(..cut);
+        }
+        let speaking = crate::voice::speaker().speaking();
+        let followup = followup_open();
+        match window.chunk(speaking, followup, followup && rms(&chunk) >= 500.0) {
+            "reset" => { rec = Rec::new(&model); utterance.clear(); continue; }
+            "skip" => { utterance.clear(); continue; }
+            _ => {}
+        }
+        if !rec.accept(&chunk) {
+            continue;
+        }
+        let clip = std::mem::take(&mut utterance);
+        let heard = rec.text(0);
+        let command = command_after_keyword(&heard, keyword);
+        let (followup_ok, yes_no_ok) = window.finish(followup_open());
+        let Some(mut command) = command else {
+            let plain_followup = followup_ok && crate::speech::followup_phrase(&heard).is_some();
+            let yes_no = YES_NO.load(Ordering::SeqCst) && yes_no_ok && matches!(crate::speech::more_answer(&heard), Some("yes") | Some("no"));
+            if plain_followup || yes_no {
+                on_phrase(heard, to_f32(&clip), false);
+                rec = Rec::new(&model);
+                on_status("armed");
+            }
+            continue;
+        };
+        if !wake_confirmed(&clip, keyword) {
+            continue; // a look-alike ("carry", "curry"): not the name after all
+        }
+        let mut clip = clip;
+        if command.is_empty() {
+            on_status("capturing");
+            let (c, more) = capture_question(&model, &audio, stop);
+            command = c;
+            clip.extend(more);
+        }
+        if !command.is_empty() && !stop.load(Ordering::SeqCst) {
+            on_phrase(command, to_f32(&clip), true);
+        }
+        rec = Rec::new(&model);
+        if !stop.load(Ordering::SeqCst) {
+            on_status("armed");
+        }
+    }
+    Ok(())
+}
+
+/// Only the keyword was heard: the question follows within 8 seconds.
+fn capture_question(model: &Model, audio: &std::sync::mpsc::Receiver<Vec<i16>>, stop: &AtomicBool) -> (String, Vec<i16>) {
+    let rec = Rec::new(model);
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let mut captured = Vec::new();
+    while Instant::now() < deadline && !stop.load(Ordering::SeqCst) {
+        let Ok(chunk) = audio.recv_timeout(Duration::from_millis(200)) else { continue };
+        captured.extend_from_slice(&chunk);
+        if rec.accept(&chunk) {
+            let text = rec.text(0);
+            if !text.is_empty() && text != "[unk]" {
+                return (text, captured);
+            }
+        }
+    }
+    let last = rec.text(2);
+    (if last == "[unk]" { String::new() } else { last }, captured)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn matches_python() {
+        let rows: Vec<serde_json::Value> = serde_json::from_str(include_str!("../testdata/keyword_cases.json")).unwrap();
+        let mut bad = 0;
+        for r in &rows {
+            let (t, k, n) = (r["t"].as_str().unwrap(), r["k"].as_str().unwrap(), r["n"].as_str().unwrap());
+            let nick = super::tokens(n);
+            let c = super::after_keyword(t, k, &nick);
+            let f = super::first_is_name(t, k, &nick);
+            let s = super::strip_wake_with(t, k, &nick);
+            let ok = c.as_deref() == r["c"].as_str() && r["c"].is_null() == c.is_none() && f == r["f"].as_bool().unwrap() && s == r["s"].as_str().unwrap();
+            if !ok {
+                bad += 1;
+                if bad <= 20 {
+                    eprintln!("{t:?} key {k:?} nick {n:?}\n  python c={} f={} s={}\n  rust   c={c:?} f={f} s={s:?}", r["c"], r["f"], r["s"]);
+                }
+            }
+        }
+        eprintln!("{} rows, {bad} differ", rows.len());
+        assert_eq!(bad, 0);
+    }
+
+    #[test]
+    fn difflib_ratio() {
+        assert!((super::ratio("kari", "kori") - 0.75).abs() < 1e-9);
+        assert!((super::ratio("abcd", "bcde") - 0.75).abs() < 1e-9);
+        assert_eq!(super::ratio("", "abc"), 0.0);
+    }
+}
