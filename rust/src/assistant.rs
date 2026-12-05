@@ -87,6 +87,9 @@ struct State {
     cite_style: String,
     pending_cite: Option<(crate::screen::BrowserPage, String)>,
     last_source: Option<crate::citations::Source>,
+    /// What the Citation window shows: its note and the style it was opened in.
+    cite_note: String,
+    cite_shown: String,
 }
 
 pub struct Assistant {
@@ -1856,7 +1859,9 @@ impl Assistant {
         let watching = !self.st.lock().watching.is_empty();
         // Not watching: the front browser on any monitor.
         let monitors = if watching { self.pick_monitors("").0 } else { crate::screen::monitors() };
-        let Some(page) = crate::screen::browser_page(&monitors) else {
+        // Test runs give a made-up page ("title|address"), so the real browser is never read.
+        let fake = std::env::var("BABYSITTER_FAKE_PAGE").ok().and_then(|v| v.split_once('|').map(|(t, u)| crate::screen::BrowserPage { title: t.into(), url: u.into(), browser: "test".into() }));
+        let Some(page) = fake.or_else(|| crate::screen::browser_page(&monitors)) else {
             self.local("citation", "I don't see a browser window. Open the page in DuckDuckGo and ask again.", "");
             return;
         };
@@ -1914,9 +1919,13 @@ impl Assistant {
             let mut st = self.st.lock();
             st.last_copy = c::plain(&clip);
             st.last_source = Some(source);
+            st.cite_note = note.clone();
+            st.cite_shown = style.to_string();
         }
+        self.emit("cite_show", json!(null));
+        self.emit("show_cite", json!(null));
         let label = if style == "all" { "Every style is".to_string() } else { format!("The {} citation is", Self::style_label(style)) };
-        let mut speech = if copied { format!("{label} on your clipboard and on the screen.") } else { format!("{label} on the screen. I couldn't reach the clipboard.") };
+        let mut speech = if copied { format!("{label} on your clipboard and in the Citation window.") } else { format!("{label} in the Citation window. I couldn't reach the clipboard.") };
         if !gaps.is_empty() {
             speech.push(' ');
             speech.push_str(&gaps);
@@ -2558,5 +2567,46 @@ impl Assistant {
                 }
             }
         });
+    }
+}
+
+// ---- the Citation window (citation_panel.py) -------------------------------------------------
+
+impl Assistant {
+    pub fn cite_view(&self, style: Option<&str>) -> Option<Value> {
+        use crate::citations as c;
+        let mut st = self.st.lock();
+        let source = st.last_source.clone()?;
+        let style = match style {
+            Some(s) if !s.is_empty() => {
+                // A style picked in the window is the new default, as in the Python app.
+                if s != "all" {
+                    st.cite_style = s.to_string();
+                }
+                st.cite_shown = s.to_string();
+                st.last_copy = c::plain(&if s == "all" { c::every_style(&source) } else { c::cite(&source, s) });
+                s.to_string()
+            }
+            _ => if st.cite_shown.is_empty() { st.cite_style.clone() } else { st.cite_shown.clone() },
+        };
+        let text = if style == "all" { c::every_style(&source) } else { c::block(&source, &style) };
+        let html = text.split("\n\n").map(|p| c::rich(p).replace('\n', "<br>")).collect::<Vec<_>>().join("<br><br>");
+        let mut styles: Vec<(String, String)> = c::style_keys().into_iter().map(|k| { let n = c::style_name(&k); (k, n) }).collect();
+        styles.push(("all".into(), "Every style".into()));
+        Some(json!({"title": if source.title.is_empty() { source.url.clone() } else { source.title.clone() }, "html": html, "note": st.cite_note, "style": style, "styles": styles}))
+    }
+
+    pub fn cite_copy(&self, style: &str, plain: bool) -> String {
+        use crate::citations as c;
+        let Some(source) = self.st.lock().last_source.clone() else { return "There is no citation yet.".into() };
+        let clip = if style == "all" { c::every_style(&source) } else { c::cite(&source, style) };
+        let ok = if plain {
+            crate::platform::set_clipboard(&c::plain(&clip))
+        } else {
+            let html = clip.split("\n\n").map(|p| c::rich(p).replace('\n', "<br>")).collect::<Vec<_>>().join("<br><br>");
+            crate::platform::set_clipboard_rich(&c::plain(&clip), &html)
+        };
+        self.st.lock().last_copy = c::plain(&clip);
+        if ok { "Copied.".into() } else { "The clipboard was busy. Try Copy again.".into() }
     }
 }

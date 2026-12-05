@@ -79,6 +79,7 @@ pub mod testenv {
             std::env::set_var("BABYSITTER_DATA_DIR", &dir);
             std::env::set_var("BABYSITTER_NO_OPEN", "1");
             std::env::set_var("BABYSITTER_MUTE", "1");
+            std::env::set_var("BABYSITTER_NO_CLIPBOARD", "1");
         });
         LOCK.lock()
     }
@@ -608,6 +609,16 @@ fn blackboard_delete(app: AppHandle, s: State<Shared>) -> String {
 #[tauri::command]
 fn inbox_check(s: State<Shared>) { s.a.refresh_inbox("Check now", "mail"); }
 
+// ---- the Citation window ------------------------------------------------------------------
+
+/// The last citation in a style ("all" is every style): title, rich text, note, styles.
+#[tauri::command]
+fn cite_view(s: State<Shared>, style: Option<String>) -> Option<Value> { s.a.cite_view(style.as_deref()) }
+
+/// Copy it: with italics (rich) or plain. Picking a style here also makes it the default.
+#[tauri::command]
+fn cite_copy(s: State<Shared>, style: String, plain: bool) -> String { s.a.cite_copy(&style, plain) }
+
 // ---- updates ----------------------------------------------------------------------------
 
 static UPDATE_PLAN: parking_lot::Mutex<Option<updates::Plan>> = parking_lot::Mutex::new(None);
@@ -781,6 +792,13 @@ fn main() {
                 a.on_state(st);
             }
         }
+        if ev == "show_cite" {
+            if let Some(w) = APP.get().and_then(|a| a.get_webview_window("cite")) {
+                let _ = w.show();
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }
         if ev == "show_window" {
             if let Some(app) = APP.get() {
                 show_main(app);
@@ -820,7 +838,7 @@ fn main() {
             open_data_folder, wipe_history, quit, quit_leave_running, show_orb, show_window,
             natural_setup, record_own, record_own_stop, delete_own,
             accounts_status, google_client_file, account_sign_in, account_sign_out, blackboard_save, blackboard_delete, inbox_check,
-            update_check, update_install
+            update_check, update_install, cite_view, cite_copy
         ])
         .setup(move |app| {
             let _ = APP.set(app.handle().clone());
@@ -901,6 +919,16 @@ fn main() {
                     }
                 });
                 let _ = w.show();
+            }
+            // The Citation window stays ready: closing it only hides it.
+            if let Some(w) = app.get_webview_window("cite") {
+                let w2 = w.clone();
+                w.on_window_event(move |ev| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = ev {
+                        api.prevent_close();
+                        let _ = w2.hide();
+                    }
+                });
             }
             ctl.start();
             Ok(())

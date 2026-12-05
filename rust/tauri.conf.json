@@ -35,6 +35,18 @@
         "shadow": false,
         "visible": false,
         "focus": false
+      },
+      {
+        "label": "cite",
+        "title": "Citation",
+        "url": "cite.html",
+        "width": 640,
+        "height": 380,
+        "minWidth": 420,
+        "minHeight": 260,
+        "visible": false,
+        "center": true,
+        "skipTaskbar": false
       }
     ],
     "security": {

@@ -253,8 +253,15 @@ pub fn message_box(text: &str) {
     eprintln!("{text}");
 }
 
+/// Test runs set BABYSITTER_NO_CLIPBOARD=1, so the real clipboard is never replaced.
+pub fn clipboard_blocked() -> bool { std::env::var("BABYSITTER_NO_CLIPBOARD").map(|v| v == "1").unwrap_or(false) }
+
 /// Put plain text on the clipboard. False when the clipboard was busy.
 pub fn set_clipboard(text: &str) -> bool {
+    if clipboard_blocked() {
+        crate::logsetup::info(format!("Clipboard (test run, not written): {} characters", text.chars().count()));
+        return true;
+    }
     #[cfg(windows)]
     unsafe {
         use windows::Win32::Foundation::{HANDLE, HGLOBAL};
@@ -287,6 +294,10 @@ pub fn set_clipboard(text: &str) -> bool {
 
 /// Plain text and HTML together on the clipboard, so italics survive a paste into Word or Google Docs.
 pub fn set_clipboard_rich(plain: &str, html: &str) -> bool {
+    if clipboard_blocked() {
+        crate::logsetup::info(format!("Clipboard (test run, not written): {} characters, rich {}", plain.chars().count(), html.len()));
+        return true;
+    }
     #[cfg(windows)]
     unsafe {
         use windows::core::PCWSTR;

@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "BabySitter windows",
-  "windows": ["main", "orb"],
+  "windows": ["main", "orb", "cite"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",

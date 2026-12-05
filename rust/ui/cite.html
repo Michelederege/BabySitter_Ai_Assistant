@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Citation</title>
+<link rel="stylesheet" href="app.css">
+<style>
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; box-sizing: border-box; }
+  #title { font-weight: 600; user-select: text; }
+  #text { flex: 1; overflow: auto; background: var(--input); border: 1px solid var(--input-line); border-radius: 9px; padding: 10px 12px; user-select: text; line-height: 1.5; }
+  .grow { flex: 1; }
+</style>
+</head>
+<body>
+<div id="title"></div>
+<div class="row" style="flex-wrap:nowrap"><span>Style</span><select id="style" aria-label="Citation style"></select></div>
+<div id="text" aria-label="Citation text"></div>
+<p class="hint" id="note"></p>
+<div class="row" style="flex-wrap:nowrap">
+  <button class="btn primary" id="copy" title="Copies it with the italics kept, for Word or Google Docs.">Copy</button>
+  <button class="btn" id="plain">Copy as plain text</button>
+  <span class="grow"></span>
+  <button class="btn" id="close">Close</button>
+</div>
+<script>
+const T = window.__TAURI__;
+const $ = (id) => document.getElementById(id);
+async function show(style) {
+  const v = await T.core.invoke("cite_view", { style: style || null });
+  if (!v) return;
+  $("title").textContent = v.title;
+  $("style").innerHTML = v.styles.map(([k, label]) => `<option value="${k}" ${k === v.style ? "selected" : ""}></option>`).join("");
+  [...$("style").options].forEach((o, i) => (o.textContent = v.styles[i][1]));
+  $("text").innerHTML = v.html;
+  $("note").textContent = v.note;
+}
+$("style").onchange = () => show($("style").value);
+$("copy").onclick = async () => { $("note").textContent = await T.core.invoke("cite_copy", { style: $("style").value, plain: false }); };
+$("plain").onclick = async () => { $("note").textContent = await T.core.invoke("cite_copy", { style: $("style").value, plain: true }); };
+$("close").onclick = () => T.window.getCurrentWindow().hide();
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") T.window.getCurrentWindow().hide(); });
+T.event.listen("cite_show", () => show());
+show();
+</script>
+</body>
+</html>
