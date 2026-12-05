@@ -58,7 +58,10 @@ function showState(state, message) {
   if (S.state === "off" || S.state === "error") { label.textContent = "Turn the AI on"; btn.classList.remove("off-style"); }
   else if (S.state === "game") { label.textContent = "Load the brain again"; btn.classList.remove("off-style"); }
   else if (S.state === "starting" || S.busy) { label.textContent = "Starting…"; btn.classList.add("off-style"); }
+  else if (!S.hearing) { label.textContent = listening ? "Listening… let go to send" : "Hold to talk"; btn.classList.remove("off-style"); }
   else { label.textContent = "Turn the AI off"; btn.classList.add("off-style"); }
+  btn.title = S.state === "on" && !S.hearing ? "Hold while you speak (or hold Space when the typed line is empty). Turn the AI off from the On button at the top." : (S.state === "on" ? S.hearing : "");
+  $("pill").title = S.state === "on" ? "Click to turn the AI off" : (S.state === "off" ? "Click to turn the AI on" : "");
   setSprite($("avatar"), face(), 58);
   document.querySelector(".hero").classList.toggle("dim", S.state === "off" || S.state === "game");
 }
@@ -147,10 +150,50 @@ function send() {
 }
 $("b-send").onclick = send;
 $("typed").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
-$("b-power").onclick = () => {
+// ---- hold to talk ---------------------------------------------------------------------
+let listening = false;
+async function listenStart() {
+  if (listening || S.state !== "on" || S.hearing) return;
+  try {
+    await invoke("listen_start");
+    listening = true;
+    $("b-power").classList.add("listening");
+    showState(S.state, null);
+  } catch (e) { toast(String(e)); }
+}
+function listenStop() {
+  if (!listening) return;
+  listening = false;
+  $("b-power").classList.remove("listening");
+  invoke("listen_stop");
+  showState(S.state, null);
+}
+const holdBtn = $("b-power");
+holdBtn.addEventListener("pointerdown", (e) => {
+  if (S.state === "on" && !S.hearing) { holdBtn.setPointerCapture(e.pointerId); listenStart(); }
+});
+holdBtn.addEventListener("pointerup", listenStop);
+holdBtn.addEventListener("pointercancel", listenStop);
+window.addEventListener("blur", listenStop);
+// Space on an empty typed line, or anywhere outside a text field, works like holding Talk.
+const typing = (el) => el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && el.type !== "checkbox" && el.type !== "radio" && el.type !== "range") || el.isContentEditable);
+document.addEventListener("keydown", (e) => {
+  if (e.code !== "Space" || e.repeat) return;
+  const el = document.activeElement;
+  if (typing(el) && !(el.id === "typed" && !el.value)) return;
+  if (S.state !== "on" || S.hearing || document.querySelector(".page.active")?.id !== "page-talk") return;
+  e.preventDefault();
+  listenStart();
+});
+document.addEventListener("keyup", (e) => { if (e.code === "Space" && listening) { e.preventDefault(); listenStop(); } });
+holdBtn.onclick = () => {
   if (S.state === "off" || S.state === "error") invoke("power", { action: "on" });
   else if (S.state === "game") invoke("power", { action: "wake" });
-  else if (S.state === "on") invoke("power", { action: "off" });
+  else if (S.state === "on" && S.hearing) invoke("power", { action: "off" });
+};
+$("pill").onclick = () => {
+  if (S.state === "on") invoke("power", { action: "off" });
+  else if (S.state === "off" || S.state === "error") invoke("power", { action: "on" });
 };
 $("b-details").onclick = () => {
   detailOpen = !detailOpen;
@@ -347,6 +390,7 @@ slider("sl-follow", "v-follow", null, (v) => setSetting("followup_seconds", v));
 slider("sl-pro", "v-pro", null, (v) => setSetting("proactivity", v));
 slider("sl-ctx", "v-ctx", null, (v) => setSetting("context_tokens", v));
 $("voice-pick").onchange = () => invoke("set_voice", { name: $("voice-pick").value });
+$("mic-pick").onchange = () => setSetting("microphone", $("mic-pick").value);
 $("b-preview").onclick = () => invoke("speak_text", { text: "Fresh start, I kept the important bits." });
 $("b-persona").onclick = () => {
   const n = $("persona-in").value.trim();
@@ -390,6 +434,10 @@ async function loadSettings() {
   const v = await invoke("voices");
   const names = v.windows || [];
   $("voice-pick").innerHTML = `<option value="">The Windows default voice</option>` + names.map((n) => `<option ${n === v.prefs.windows_voice ? "selected" : ""}>${esc(n)}</option>`).join("");
+  S.hearing = st.hearing;
+  $("hear-note").textContent = st.hearing || "Hold Talk on the Talk page (or hold Space there) while you speak, then let go. Parakeet reads it on this PC.";
+  const mics = await invoke("microphones");
+  $("mic-pick").innerHTML = `<option value="">The Windows default microphone</option>` + mics.map((n) => `<option ${n === s.microphone ? "selected" : ""}>${esc(n)}</option>`).join("");
 }
 
 function gb(bytes) { return (bytes / 1024 ** 3).toFixed(1) + " GB"; }
@@ -477,7 +525,7 @@ document.addEventListener("keydown", (e) => {
 // ---- start ----------------------------------------------------------------------------
 (async () => {
   const st = await invoke("app_state");
-  S.state = st.state; S.settings = st.settings; S.busy = st.busy; S.speaking = st.speaking; S.thinking = st.thinking;
+  S.state = st.state; S.settings = st.settings; S.busy = st.busy; S.speaking = st.speaking; S.thinking = st.thinking; S.hearing = st.hearing;
   showState(st.state, null);
   showReply(st.reply);
   loadPins();

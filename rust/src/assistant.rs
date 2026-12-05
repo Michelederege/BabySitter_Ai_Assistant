@@ -293,6 +293,28 @@ impl Assistant {
         self.speak(&rest);
     }
 
+    /// Talk was let go: read the recording and handle the words like a typed line.
+    pub fn on_recording(self: &Arc<Self>, samples: Vec<f32>) {
+        if samples.len() < 16000 * 3 / 10 {
+            self.phase("Hold Talk while you speak, then let go.");
+            return;
+        }
+        if crate::hearing::dead_silence(&samples) {
+            self.set_reply("", "The microphone sends only silence.", "Pick another microphone in Settings, Voice, or check that it isn't muted in Windows.");
+            return;
+        }
+        self.phase("Listening done. Reading what you said…");
+        let started = std::time::Instant::now();
+        match crate::hearing::recognize(&samples) {
+            Ok(text) if !text.trim().is_empty() && !crate::hearing::hallucinated(&text) => {
+                crate::logsetup::info(format!("Heard {:.1} s of speech in {:.2} s", samples.len() as f64 / 16000.0, started.elapsed().as_secs_f64()));
+                self.on_line(&text);
+            }
+            Ok(_) => self.phase("I didn't catch that. Hold Talk and try again."),
+            Err(e) => self.set_reply("", "I can't hear right now.", &e),
+        }
+    }
+
     fn send_heard(self: &Arc<Self>, text: &str, skip_quick: bool) {
         if !skip_quick && self.run_quick(text) {
             return;
@@ -334,12 +356,15 @@ impl Assistant {
     /// The AI's state changed. A line that waited for the model is sent now.
     pub fn on_state(self: &Arc<Self>, state: &str) {
         if state == "on" {
+            crate::hearing::warm();
             let queued = std::mem::take(&mut self.st.lock().queued_after_load);
             if !queued.is_empty() {
                 let me = self.clone();
                 std::thread::spawn(move || me.send_heard(&queued, true));
             }
         } else if state == "off" || state == "game" {
+            crate::hearing::stop();
+            crate::hearing::release();
             self.ask_cancel.lock().store(true, Ordering::SeqCst);
             let q = std::mem::take(&mut self.st.lock().queued_question);
             if !q.is_empty() {

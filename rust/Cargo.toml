@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+cc = "1"
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
@@ -31,6 +32,7 @@ base64 = "0.22"
 sha2 = "0.10"
 url = "2"
 hex = "0.4"
+cpal = "0.15"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = [

@@ -14,6 +14,7 @@ mod gamebudget;
 mod games;
 mod goals;
 mod gpu;
+mod hearing;
 mod hotkeys;
 mod intelligence;
 mod journal;
@@ -113,6 +114,7 @@ fn app_state(s: State<Shared>) -> Value {
         "history": ctl.history.lock().clone(),
         "voice": voice::prefs(),
         "speaking": s.a.is_speaking(),
+        "hearing": hearing::missing().unwrap_or_default(),
         "thinking": s.a.busy(),
         "version": env!("CARGO_PKG_VERSION"),
         "data_dir": paths::data_dir().to_string_lossy(),
@@ -141,6 +143,31 @@ fn power(s: State<Shared>, action: String) {
 
 #[tauri::command]
 fn stop(s: State<Shared>) { s.a.stop(); }
+
+/// Talk pressed: the microphone opens, and BabySitter stops talking so you can.
+#[tauri::command]
+fn listen_start(s: State<Shared>) -> Result<(), String> {
+    if s.a.ctl.state() != "on" {
+        return Err("Turn the AI on first.".into());
+    }
+    voice::speaker().stop();
+    let mic = s.a.ctl.settings.lock().microphone.clone();
+    hearing::start(&mic)?;
+    s.a.phase("Listening… let go when you're done.");
+    Ok(())
+}
+
+/// Talk let go: the microphone closes and the words are read on a worker thread.
+#[tauri::command]
+fn listen_stop(s: State<Shared>) {
+    if let Some(samples) = hearing::stop() {
+        let a = s.a.clone();
+        std::thread::spawn(move || a.on_recording(samples));
+    }
+}
+
+#[tauri::command]
+fn microphones() -> Vec<String> { hearing::microphones() }
 
 #[tauri::command]
 fn pin_reply(s: State<Shared>) -> bool { s.a.pin_reply().0 }
@@ -423,6 +450,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .manage(Shared { a: a.clone() })
         .invoke_handler(tauri::generate_handler![
+            listen_start, listen_stop, microphones,
             app_state, send_line, power, stop, pin_reply, fresh_start, copy_text, speak_text, briefing, start_timer,
             list_items, list_add, list_update, list_remove, reminder_lines, goal_rows, request_lines, request_remove,
             sessions_list, session_load, session_delete, journal_day, set_setting, voices, set_voice, rate_tone,
