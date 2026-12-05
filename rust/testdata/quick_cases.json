@@ -1737,7 +1737,7 @@
 "",
 "to laundry",
 0,
-"2026-12-05T10:53:29-05:00"
+"2026-12-05T14:40:23-05:00"
 ],
 "f": null,
 "lead": "15 minutes remind me laundry",
@@ -1869,7 +1869,7 @@
 "",
 "to oven",
 0,
-"2026-12-05T10:58:29-05:00"
+"2026-12-05T14:45:23-05:00"
 ],
 "f": null,
 "lead": "20 minutes remind me oven",
@@ -2196,7 +2196,7 @@
 "lead": "4:30 pm remind me dry cleaning",
 "spoken": "4:30 pm remind me dry cleaning",
 "when_offset": 23400,
-"q_when_offset": 21090
+"q_when_offset": 7476
 },
 {
 "text": "5 min timer",
@@ -2271,7 +2271,7 @@
 "lead": "6 p.m. remind me to stretch",
 "spoken": "6 pm remind me to stretch",
 "when_offset": 28800,
-"q_when_offset": 26490
+"q_when_offset": 12876
 },
 {
 "text": "6 pm remind me to stretch",
@@ -2286,7 +2286,7 @@
 "lead": "6 pm remind me to stretch",
 "spoken": "6 pm remind me to stretch",
 "when_offset": 28800,
-"q_when_offset": 26490
+"q_when_offset": 12876
 },
 {
 "text": "6.1f",
@@ -2364,7 +2364,7 @@
 "lead": "6:45 am alarm",
 "spoken": "6:45 am alarm",
 "when_offset": 74700,
-"q_when_offset": 72390
+"q_when_offset": 58776
 },
 {
 "text": "6pm",
@@ -2388,7 +2388,7 @@
 "lead": "7 am alarm",
 "spoken": "7 am alarm",
 "when_offset": 75600,
-"q_when_offset": 73290
+"q_when_offset": 59676
 },
 {
 "text": "7.1f",
@@ -9456,7 +9456,7 @@
 "lead": "Reminder set for 1:30 AM.",
 "spoken": "Reminder set for 1:30 AM.",
 "when_offset": 55800,
-"q_when_offset": 53490
+"q_when_offset": 39876
 },
 {
 "text": "Reminder: stretch.",
@@ -9999,7 +9999,7 @@
 "lead": "Set a reminder for 3:00 PM",
 "spoken": "Set a reminder for 3:00 PM",
 "when_offset": 18000,
-"q_when_offset": 15690
+"q_when_offset": 2076
 },
 {
 "text": "Set a reminder for 3:00 PM tomorrow: go to the dentist",
@@ -10014,7 +10014,7 @@
 "lead": "Set a reminder for 3:00 PM tomorrow: go to the dentist",
 "spoken": "Set a reminder for 3:00 PM tomorrow: go to the dentist",
 "when_offset": 104400,
-"q_when_offset": 102090
+"q_when_offset": 88476
 },
 {
 "text": "Settings",
@@ -13572,7 +13572,7 @@
 "lead": "alarm 6:45 am",
 "spoken": "alarm 6:45 am",
 "when_offset": 74700,
-"q_when_offset": 72390
+"q_when_offset": 58776
 },
 {
 "text": "alarm 7 am",
@@ -13587,7 +13587,7 @@
 "lead": "alarm 7 am",
 "spoken": "alarm 7 am",
 "when_offset": 75600,
-"q_when_offset": 73290
+"q_when_offset": 59676
 },
 {
 "text": "alarm at",
@@ -13611,7 +13611,7 @@
 "lead": "alarm at 7",
 "spoken": "alarm at 7",
 "when_offset": 32400,
-"q_when_offset": 30090
+"q_when_offset": 16476
 },
 {
 "text": "alarm at 7 a.m",
@@ -13626,7 +13626,7 @@
 "lead": "alarm at 7 a.m",
 "spoken": "alarm at 7 am",
 "when_offset": 75600,
-"q_when_offset": 73290
+"q_when_offset": 59676
 },
 {
 "text": "alarm at 7 am",
@@ -13641,7 +13641,7 @@
 "lead": "alarm at 7 am",
 "spoken": "alarm at 7 am",
 "when_offset": 75600,
-"q_when_offset": 73290
+"q_when_offset": 59676
 },
 {
 "text": "alarm clocks are annoying",
@@ -13674,7 +13674,7 @@
 "lead": "alarm for 6:30 in the morning",
 "spoken": "alarm for 6:30 in the morning",
 "when_offset": 73800,
-"q_when_offset": 71490
+"q_when_offset": 57876
 },
 {
 "text": "alert",
@@ -14763,7 +14763,7 @@
 "lead": "at 4:30 this afternoon remind me to pick up the dry cleaning",
 "spoken": "at 4:30 this afternoon remind me to pick up the dry cleaning",
 "when_offset": 23400,
-"q_when_offset": 21090
+"q_when_offset": 7476
 },
 {
 "text": "at 5 pm remind me to leave work",
@@ -14778,7 +14778,7 @@
 "lead": "at 5 pm remind me to leave work",
 "spoken": "at 5 pm remind me to leave work",
 "when_offset": 25200,
-"q_when_offset": 22890
+"q_when_offset": 9276
 },
 {
 "text": "at 6 pm remind me to stretch",
@@ -14793,7 +14793,7 @@
 "lead": "at 6 pm remind me to stretch",
 "spoken": "at 6 pm remind me to stretch",
 "when_offset": 28800,
-"q_when_offset": 26490
+"q_when_offset": 12876
 },
 {
 "text": "at 6:00 PM tomorrow",
@@ -14817,7 +14817,7 @@
 "lead": "at 7:15 tonight remind me to feed the dog",
 "spoken": "at 7:15 tonight remind me to feed the dog",
 "when_offset": 33300,
-"q_when_offset": 30990
+"q_when_offset": 17376
 },
 {
 "text": "at 9 am",
@@ -16095,7 +16095,7 @@
 "",
 "to check the oven",
 0,
-"2026-12-05T10:58:29-05:00"
+"2026-12-05T14:45:23-05:00"
 ],
 "f": null,
 "lead": "buzz me in 20 minutes to check the oven",
@@ -16281,7 +16281,7 @@
 "lead": "call the bank tomorrow remind me",
 "spoken": "call the bank tomorrow remind me",
 "when_offset": 82800,
-"q_when_offset": 80490
+"q_when_offset": 66876
 },
 {
 "text": "call you tomorrow",
@@ -16659,7 +16659,7 @@
 "lead": "remind me at 9 pm to brush my teeth",
 "spoken": "can you remind me at 9 pm to brush my teeth",
 "when_offset": 39600,
-"q_when_offset": 37290
+"q_when_offset": 23676
 },
 {
 "text": "can you remind me at half four in the afternoon to pick up the dry cleaning",
@@ -16674,7 +16674,7 @@
 "lead": "remind me at half four in the afternoon to pick up the dry cleaning",
 "spoken": "can you remind me at half past four in the afternoon to pick up the dry cleaning",
 "when_offset": null,
-"q_when_offset": 21090
+"q_when_offset": 7476
 },
 {
 "text": "can you remind me in fifteen minutes to move the laundry",
@@ -16683,7 +16683,7 @@
 "",
 "to move the laundry",
 0,
-"2026-12-05T10:53:29-05:00"
+"2026-12-05T14:40:23-05:00"
 ],
 "f": null,
 "lead": "remind me in fifteen minutes to move the laundry",
@@ -16698,7 +16698,7 @@
 "",
 "to check the oven",
 0,
-"2026-12-05T10:58:29-05:00"
+"2026-12-05T14:45:23-05:00"
 ],
 "f": null,
 "lead": "remind me in twenty minutes to check the oven",
@@ -16734,7 +16734,7 @@
 "lead": "remind me to feed the dog at quarter past seven tonight",
 "spoken": "can you remind me to feed the dog at quarter past seven tonight",
 "when_offset": 33300,
-"q_when_offset": 30990
+"q_when_offset": 17376
 },
 {
 "text": "can you remind me to stretch at 6 pm",
@@ -16749,7 +16749,7 @@
 "lead": "remind me to stretch at 6 pm",
 "spoken": "can you remind me to stretch at 6 pm",
 "when_offset": 28800,
-"q_when_offset": 26490
+"q_when_offset": 12876
 },
 {
 "text": "can you remind me tomorrow at nine to call the bank",
@@ -16764,7 +16764,7 @@
 "lead": "remind me tomorrow at nine to call the bank",
 "spoken": "can you remind me tomorrow at nine to call the bank",
 "when_offset": 82800,
-"q_when_offset": 80490
+"q_when_offset": 66876
 },
 {
 "text": "can you remind me tomorrow morning at 10 to email my tutor",
@@ -16779,7 +16779,7 @@
 "lead": "remind me tomorrow morning at 10 to email my tutor",
 "spoken": "can you remind me tomorrow morning at 10 to email my tutor",
 "when_offset": 86400,
-"q_when_offset": 84090
+"q_when_offset": 70476
 },
 {
 "text": "can you remind me what photosynthesis is",
@@ -16860,13 +16860,13 @@
 "",
 "to go to bed",
 0,
-"2026-12-05T13:30:00-05:00"
+"2026-12-06T13:30:00-05:00"
 ],
 "f": null,
 "lead": "set a reminder at 1:30 pm to go to bed",
 "spoken": "can you set a reminder at 1:30 pm to go to bed",
 "when_offset": 12600,
-"q_when_offset": 10290
+"q_when_offset": 83076
 },
 {
 "text": "can you set a reminder at one thirty to go to bed",
@@ -16875,13 +16875,13 @@
 "",
 "to go to bed",
 0,
-"2026-12-05T13:30:00-05:00"
+"2026-12-06T01:30:00-05:00"
 ],
 "f": null,
 "lead": "set a reminder at one thirty to go to bed",
 "spoken": "can you set a reminder at one thirty to go to bed",
 "when_offset": 12600,
-"q_when_offset": 10290
+"q_when_offset": 39876
 },
 {
 "text": "can you set a reminder for one forty one",
@@ -16890,13 +16890,13 @@
 "",
 "Reminder",
 0,
-"2026-12-05T13:41:00-05:00"
+"2026-12-06T01:41:00-05:00"
 ],
 "f": null,
 "lead": "set a reminder for one forty one",
 "spoken": "can you set a reminder for one forty one",
 "when_offset": null,
-"q_when_offset": 10950
+"q_when_offset": 40536
 },
 {
 "text": "can you set a timer for 10 minutes",
@@ -16956,7 +16956,7 @@
 "lead": "set an alarm for quarter to seven in the morning",
 "spoken": "can you set an alarm for quarter to seven in the morning",
 "when_offset": 74700,
-"q_when_offset": 72390
+"q_when_offset": 58776
 },
 {
 "text": "can you speak up",
@@ -17073,7 +17073,7 @@
 "lead": "wake me up at 7 am",
 "spoken": "can you wake me up at 7 am",
 "when_offset": 75600,
-"q_when_offset": 73290
+"q_when_offset": 59676
 },
 {
 "text": "can you weekly review",
@@ -18042,7 +18042,7 @@
 "",
 "to check the oven",
 0,
-"2026-12-05T10:58:29-05:00"
+"2026-12-05T14:45:23-05:00"
 ],
 "f": null,
 "lead": "check the oven in 20 minutes remind me",
@@ -19356,7 +19356,7 @@
 "lead": "remind me at 6 pm to stretch",
 "spoken": "could you remind me at 6 pm to stretch",
 "when_offset": 28800,
-"q_when_offset": 26490
+"q_when_offset": 12876
 },
 {
 "text": "could you repeat that",
@@ -20784,7 +20784,7 @@
 "lead": "don't let me forget the dry cleaning at 4:30 pm",
 "spoken": "don't let me forget the dry cleaning at 4:30 pm",
 "when_offset": 23400,
-"q_when_offset": 21090
+"q_when_offset": 7476
 },
 {
 "text": "don't let me forget to feed the dog at 7:15 pm",
@@ -20799,7 +20799,7 @@
 "lead": "don't let me forget to feed the dog at 7:15 pm",
 "spoken": "don't let me forget to feed the dog at 7:15 pm",
 "when_offset": 33300,
-"q_when_offset": 30990
+"q_when_offset": 17376
 },
 {
 "text": "don't let me forget to stretch at 6 pm",
@@ -20814,7 +20814,7 @@
 "lead": "don't let me forget to stretch at 6 pm",
 "spoken": "don't let me forget to stretch at 6 pm",
 "when_offset": 28800,
-"q_when_offset": 26490
+"q_when_offset": 12876
 },
 {
 "text": "don't let me forget to take the chicken out at 5",
@@ -20829,7 +20829,7 @@
 "lead": "don't let me forget to take the chicken out at 5",
 "spoken": "don't let me forget to take the chicken out at 5",
 "when_offset": 25200,
-"q_when_offset": 22890
+"q_when_offset": 9276
 },
 {
 "text": "don't mention this text",
@@ -21075,7 +21075,7 @@
 "lead": "dry cleaning at 4:30 pm remind me",
 "spoken": "dry cleaning at 4:30 pm remind me",
 "when_offset": 23400,
-"q_when_offset": 21090
+"q_when_offset": 7476
 },
 {
 "text": "duckduckgo.exe",
@@ -21264,7 +21264,7 @@
 "lead": "email my tutor tomorrow remind me",
 "spoken": "email my tutor tomorrow remind me",
 "when_offset": 82800,
-"q_when_offset": 80490
+"q_when_offset": 66876
 },
 {
 "text": "emailAddress",
@@ -21888,7 +21888,7 @@
 "lead": "feed the dog at 7:15 pm remind me",
 "spoken": "feed the dog at 7:15 pm remind me",
 "when_offset": 33300,
-"q_when_offset": 30990
+"q_when_offset": 17376
 },
 {
 "text": "feedback on my draft",
@@ -23307,7 +23307,7 @@
 "lead": "get me up at 6:45 am",
 "spoken": "get me up at 6:45 am",
 "when_offset": 74700,
-"q_when_offset": 72390
+"q_when_offset": 58776
 },
 {
 "text": "get me up at 7 am",
@@ -23322,7 +23322,7 @@
 "lead": "get me up at 7 am",
 "spoken": "get me up at 7 am",
 "when_offset": 75600,
-"q_when_offset": 73290
+"q_when_offset": 59676
 },
 {
 "text": "get rid of the reminder",
@@ -23559,7 +23559,7 @@
 "lead": "give me a shout at 6 pm to stretch",
 "spoken": "give me a shout at 6 pm to stretch",
 "when_offset": 28800,
-"q_when_offset": 26490
+"q_when_offset": 12876
 },
 {
 "text": "give me an APA citation",
@@ -27147,7 +27147,7 @@
 "lead": "i need an alarm for 7 am",
 "spoken": "i need an alarm for 7 am",
 "when_offset": 75600,
-"q_when_offset": 73290
+"q_when_offset": 59675
 },
 {
 "text": "i need to be up at 6:45 am",
@@ -27162,7 +27162,7 @@
 "lead": "i need to be up at 6:45 am",
 "spoken": "i need to be up at 6:45 am",
 "when_offset": 74700,
-"q_when_offset": 72390
+"q_when_offset": 58775
 },
 {
 "text": "i need to call the vet",
@@ -27231,7 +27231,7 @@
 "lead": "i want an alarm at 6:30 am",
 "spoken": "i want an alarm at 6:30 am",
 "when_offset": 73800,
-"q_when_offset": 71490
+"q_when_offset": 57875
 },
 {
 "text": "i watched a short film on my laptop",
@@ -27669,7 +27669,7 @@
 "",
 "to check the oven",
 0,
-"2026-12-05T10:48:29-05:00"
+"2026-12-05T14:35:24-05:00"
 ],
 "f": null,
 "lead": "in 10 minutes remind me to check the oven",
@@ -27702,7 +27702,7 @@
 "",
 "to move the laundry",
 0,
-"2026-12-05T10:53:29-05:00"
+"2026-12-05T14:40:24-05:00"
 ],
 "f": null,
 "lead": "in 15 minutes remind me to move the laundry",
@@ -27717,7 +27717,7 @@
 "",
 "to stand up",
 0,
-"2026-12-05T10:53:29-05:00"
+"2026-12-05T14:40:24-05:00"
 ],
 "f": null,
 "lead": "in 15 minutes remind me to stand up",
@@ -27768,7 +27768,7 @@
 "",
 "to check the oven",
 0,
-"2026-12-05T10:58:29-05:00"
+"2026-12-05T14:45:24-05:00"
 ],
 "f": null,
 "lead": "in 20 minutes remind me to check the oven",
@@ -27819,7 +27819,7 @@
 "",
 "to take the bread out",
 0,
-"2026-12-05T11:18:29-05:00"
+"2026-12-05T15:05:24-05:00"
 ],
 "f": null,
 "lead": "in forty minutes remind me to take the bread out",
@@ -27843,7 +27843,7 @@
 "",
 "to check the oven",
 0,
-"2026-12-05T10:58:29-05:00"
+"2026-12-05T14:45:24-05:00"
 ],
 "f": null,
 "lead": "in twenty minutes remind me to check the oven",
@@ -27858,7 +27858,7 @@
 "",
 "to call the vet",
 0,
-"2026-12-05T12:38:29-05:00"
+"2026-12-05T16:25:24-05:00"
 ],
 "f": null,
 "lead": "in two hours remind me to call the vet",
@@ -29187,7 +29187,7 @@
 "",
 "to laundry",
 0,
-"2026-12-05T10:53:29-05:00"
+"2026-12-05T14:40:24-05:00"
 ],
 "f": null,
 "lead": "laundry in 15 minutes remind me",
@@ -29328,7 +29328,7 @@
 "",
 "to move the laundry",
 0,
-"2026-12-05T10:53:29-05:00"
+"2026-12-05T14:40:24-05:00"
 ],
 "f": null,
 "lead": "let me know in 15 minutes to move the laundry",
@@ -29343,7 +29343,7 @@
 "",
 "to check the oven",
 0,
-"2026-12-05T10:58:29-05:00"
+"2026-12-05T14:45:24-05:00"
 ],
 "f": null,
 "lead": "let me know in 20 minutes to check the oven",
@@ -30423,7 +30423,7 @@
 "lead": "make sure i pick up the dry cleaning at 4:30 pm",
 "spoken": "make sure i pick up the dry cleaning at 4:30 pm",
 "when_offset": 23400,
-"q_when_offset": 21090
+"q_when_offset": 7475
 },
 {
 "text": "make sure i stretch at 6 pm",
@@ -30438,7 +30438,7 @@
 "lead": "make sure i stretch at 6 pm",
 "spoken": "make sure i stretch at 6 pm",
 "when_offset": 28800,
-"q_when_offset": 26490
+"q_when_offset": 12875
 },
 {
 "text": "make your answers longer",
@@ -33030,7 +33030,7 @@
 "lead": "nudge me at 6 pm to stretch",
 "spoken": "nudge me at 6 pm to stretch",
 "when_offset": 28800,
-"q_when_offset": 26490
+"q_when_offset": 12875
 },
 {
 "text": "nudge me in 15 minutes about the laundry",
@@ -33039,7 +33039,7 @@
 "",
 "about the laundry",
 0,
-"2026-12-05T10:53:29-05:00"
+"2026-12-05T14:40:24-05:00"
 ],
 "f": null,
 "lead": "nudge me in 15 minutes about the laundry",
@@ -34299,7 +34299,7 @@
 "",
 "to oven",
 0,
-"2026-12-05T10:58:29-05:00"
+"2026-12-05T14:45:24-05:00"
 ],
 "f": null,
 "lead": "oven in 20 minutes remind me",
@@ -34869,7 +34869,7 @@
 "lead": "ping me at 4:30 pm about the dry cleaning",
 "spoken": "ping me at 4:30 pm about the dry cleaning",
 "when_offset": 23400,
-"q_when_offset": 21090
+"q_when_offset": 7475
 },
 {
 "text": "ping me at 6 pm to stretch",
@@ -34884,7 +34884,7 @@
 "lead": "ping me at 6 pm to stretch",
 "spoken": "ping me at 6 pm to stretch",
 "when_offset": 28800,
-"q_when_offset": 26490
+"q_when_offset": 12875
 },
 {
 "text": "ping me in 20 minutes about the oven",
@@ -34893,7 +34893,7 @@
 "",
 "about the oven",
 0,
-"2026-12-05T10:58:29-05:00"
+"2026-12-05T14:45:24-05:00"
 ],
 "f": null,
 "lead": "ping me in 20 minutes about the oven",
@@ -34908,7 +34908,7 @@
 "",
 "to take the bread out",
 0,
-"2026-12-05T11:18:29-05:00"
+"2026-12-05T15:05:24-05:00"
 ],
 "f": null,
 "lead": "ping me in 40 minutes to take the bread out",
@@ -34923,7 +34923,7 @@
 "",
 "to check the oven",
 0,
-"2026-12-05T10:43:29-05:00"
+"2026-12-05T14:30:24-05:00"
 ],
 "f": null,
 "lead": "ping me in 5 minutes to check the oven",
@@ -34938,7 +34938,7 @@
 "",
 "to move the laundry",
 0,
-"2026-12-05T10:53:29-05:00"
+"2026-12-05T14:40:24-05:00"
 ],
 "f": null,
 "lead": "ping me in fifteen minutes to move the laundry",
@@ -35235,13 +35235,13 @@
 "",
 "to email professor",
 0,
-"2026-12-05T11:00:00-05:00"
+"2026-12-06T11:00:00-05:00"
 ],
 "f": null,
 "lead": "remind me at 11 am to email professor",
 "spoken": "please remind me at 11 am to email professor",
 "when_offset": 3600,
-"q_when_offset": 1290
+"q_when_offset": 74075
 },
 {
 "text": "please remind me at 6 in the evening to stretch",
@@ -35256,7 +35256,7 @@
 "lead": "remind me at 6 in the evening to stretch",
 "spoken": "please remind me at 6 in the evening to stretch",
 "when_offset": 28800,
-"q_when_offset": 26490
+"q_when_offset": 12875
 },
 {
 "text": "please remind me to pick up the dry cleaning at 4:30 pm",
@@ -35271,7 +35271,7 @@
 "lead": "remind me to pick up the dry cleaning at 4:30 pm",
 "spoken": "please remind me to pick up the dry cleaning at 4:30 pm",
 "when_offset": 23400,
-"q_when_offset": 21090
+"q_when_offset": 7475
 },
 {
 "text": "please remind me to water the plant",
@@ -37254,7 +37254,7 @@
 "lead": "remind me 4:30 pm dry cleaning",
 "spoken": "remind me 4:30 pm dry cleaning",
 "when_offset": 23400,
-"q_when_offset": 21089
+"q_when_offset": 7475
 },
 {
 "text": "remind me 6 pm stretch",
@@ -37269,7 +37269,7 @@
 "lead": "remind me 6 pm stretch",
 "spoken": "remind me 6 pm stretch",
 "when_offset": 28800,
-"q_when_offset": 26489
+"q_when_offset": 12875
 },
 {
 "text": "remind me about the dentist tomorrow at 10 am",
@@ -37284,7 +37284,7 @@
 "lead": "remind me about the dentist tomorrow at 10 am",
 "spoken": "remind me about the dentist tomorrow at 10 am",
 "when_offset": 86400,
-"q_when_offset": 84089
+"q_when_offset": 70475
 },
 {
 "text": "remind me about the oven in 20 minutes",
@@ -37293,7 +37293,7 @@
 "",
 "about the oven",
 0,
-"2026-12-05T10:58:30-05:00"
+"2026-12-05T14:45:24-05:00"
 ],
 "f": null,
 "lead": "remind me about the oven in 20 minutes",
@@ -37329,7 +37329,7 @@
 "lead": "remind me at 10 tomorrow morning to work out",
 "spoken": "remind me at 10 tomorrow morning to work out",
 "when_offset": 86400,
-"q_when_offset": 84089
+"q_when_offset": 70475
 },
 {
 "text": "remind me at 10:15 pm to lock the door",
@@ -37344,7 +37344,7 @@
 "lead": "remind me at 10:15 pm to lock the door",
 "spoken": "remind me at 10:15 pm to lock the door",
 "when_offset": 44100,
-"q_when_offset": 41789
+"q_when_offset": 28175
 },
 {
 "text": "remind me at 11:30pm to go to bed",
@@ -37359,7 +37359,7 @@
 "lead": "remind me at 11:30pm to go to bed",
 "spoken": "remind me at 11:30pm to go to bed",
 "when_offset": 48600,
-"q_when_offset": 46289
+"q_when_offset": 32675
 },
 {
 "text": "remind me at 12:45 to eat",
@@ -37368,13 +37368,13 @@
 "",
 "to eat",
 0,
-"2026-12-05T12:45:00-05:00"
+"2026-12-06T12:45:00-05:00"
 ],
 "f": null,
 "lead": "remind me at 12:45 to eat",
 "spoken": "remind me at 12:45 to eat",
 "when_offset": 9900,
-"q_when_offset": 7589
+"q_when_offset": 80375
 },
 {
 "text": "remind me at 2pm tomorrow to go to the gym",
@@ -37389,7 +37389,7 @@
 "lead": "remind me at 2pm tomorrow to go to the gym",
 "spoken": "remind me at 2pm tomorrow to go to the gym",
 "when_offset": 100800,
-"q_when_offset": 98489
+"q_when_offset": 84875
 },
 {
 "text": "remind me at 3:15 pm to pick up the parcel",
@@ -37404,7 +37404,7 @@
 "lead": "remind me at 3:15 pm to pick up the parcel",
 "spoken": "remind me at 3:15 pm to pick up the parcel",
 "when_offset": 18900,
-"q_when_offset": 16589
+"q_when_offset": 2975
 },
 {
 "text": "remind me at 4:00 pm to go to the dentist",
@@ -37419,7 +37419,7 @@
 "lead": "remind me at 4:00 pm to go to the dentist",
 "spoken": "remind me at 4:00 pm to go to the dentist",
 "when_offset": 21600,
-"q_when_offset": 19289
+"q_when_offset": 5675
 },
 {
 "text": "remind me at 4:00 pm to study",
@@ -37434,7 +37434,7 @@
 "lead": "remind me at 4:00 pm to study",
 "spoken": "remind me at 4:00 pm to study",
 "when_offset": 21600,
-"q_when_offset": 19289
+"q_when_offset": 5675
 },
 {
 "text": "remind me at 4:30 pm to pick up the dry cleaning",
@@ -37449,7 +37449,7 @@
 "lead": "remind me at 4:30 pm to pick up the dry cleaning",
 "spoken": "remind me at 4:30 pm to pick up the dry cleaning",
 "when_offset": 23400,
-"q_when_offset": 21089
+"q_when_offset": 7475
 },
 {
 "text": "remind me at 4:45 to pick up the kids",
@@ -37464,7 +37464,7 @@
 "lead": "remind me at 4:45 to pick up the kids",
 "spoken": "remind me at 4:45 to pick up the kids",
 "when_offset": 24300,
-"q_when_offset": 21989
+"q_when_offset": 8375
 },
 {
 "text": "remind me at 5 to call mom",
@@ -37479,7 +37479,7 @@
 "lead": "remind me at 5 to call mom",
 "spoken": "remind me at 5 to call mom",
 "when_offset": 25200,
-"q_when_offset": 22889
+"q_when_offset": 9275
 },
 {
 "text": "remind me at 6 in the evening to stretch",
@@ -37494,7 +37494,7 @@
 "lead": "remind me at 6 in the evening to stretch",
 "spoken": "remind me at 6 in the evening to stretch",
 "when_offset": 28800,
-"q_when_offset": 26489
+"q_when_offset": 12875
 },
 {
 "text": "remind me at 6 pm to stretch",
@@ -37509,7 +37509,7 @@
 "lead": "remind me at 6 pm to stretch",
 "spoken": "remind me at 6 pm to stretch",
 "when_offset": 28800,
-"q_when_offset": 26489
+"q_when_offset": 12875
 },
 {
 "text": "remind me at 6.30 that pi is 3.14",
@@ -37524,7 +37524,7 @@
 "lead": "remind me at 6.30 that pi is 3.14",
 "spoken": "remind me at 6.30 that pi is 3.14",
 "when_offset": 28800,
-"q_when_offset": 26489
+"q_when_offset": 12875
 },
 {
 "text": "remind me at 6:30 that pi is 3.14",
@@ -37539,7 +37539,7 @@
 "lead": "remind me at 6:30 that pi is 3.14",
 "spoken": "remind me at 6:30 that pi is 3.14",
 "when_offset": 30600,
-"q_when_offset": 28289
+"q_when_offset": 14675
 },
 {
 "text": "remind me at 6pm to stretch",
@@ -37554,7 +37554,7 @@
 "lead": "remind me at 6pm to stretch",
 "spoken": "remind me at 6pm to stretch",
 "when_offset": 28800,
-"q_when_offset": 26489
+"q_when_offset": 12875
 },
 {
 "text": "remind me at 7 in the morning to study",
@@ -37569,7 +37569,7 @@
 "lead": "remind me at 7 in the morning to study",
 "spoken": "remind me at 7 in the morning to study",
 "when_offset": 75600,
-"q_when_offset": 73289
+"q_when_offset": 59675
 },
 {
 "text": "remind me at 7:15 pm to feed the dog",
@@ -37584,7 +37584,7 @@
 "lead": "remind me at 7:15 pm to feed the dog",
 "spoken": "remind me at 7:15 pm to feed the dog",
 "when_offset": 33300,
-"q_when_offset": 30989
+"q_when_offset": 17375
 },
 {
 "text": "remind me at 7:30 am to take my pills",
@@ -37599,7 +37599,7 @@
 "lead": "remind me at 7:30 am to take my pills",
 "spoken": "remind me at 7:30 am to take my pills",
 "when_offset": 77400,
-"q_when_offset": 75089
+"q_when_offset": 61475
 },
 {
 "text": "remind me at 7AM to run",
@@ -37614,7 +37614,7 @@
 "lead": "remind me at 7AM to run",
 "spoken": "remind me at 7AM to run",
 "when_offset": 75600,
-"q_when_offset": 73289
+"q_when_offset": 59675
 },
 {
 "text": "remind me at 8 o'clock to feed the cat",
@@ -37629,7 +37629,7 @@
 "lead": "remind me at 8 o'clock to feed the cat",
 "spoken": "remind me at 8 o'clock to feed the cat",
 "when_offset": 36000,
-"q_when_offset": 33689
+"q_when_offset": 20075
 },
 {
 "text": "remind me at 8 p.m. to call",
@@ -37644,7 +37644,7 @@
 "lead": "remind me at 8 p.m. to call",
 "spoken": "remind me at 8 pm to call",
 "when_offset": 36000,
-"q_when_offset": 33689
+"q_when_offset": 20075
 },
 {
 "text": "remind me at 8 pm to take my vitamins",
@@ -37659,7 +37659,7 @@
 "lead": "remind me at 8 pm to take my vitamins",
 "spoken": "remind me at 8 pm to take my vitamins",
 "when_offset": 36000,
-"q_when_offset": 33689
+"q_when_offset": 20075
 },
 {
 "text": "remind me at 8p.m. to call",
@@ -37674,7 +37674,7 @@
 "lead": "remind me at 8p.m. to call",
 "spoken": "remind me at 8 pm to call",
 "when_offset": 36000,
-"q_when_offset": 33689
+"q_when_offset": 20075
 },
 {
 "text": "remind me at 9 tomorrow morning to call the bank",
@@ -37689,7 +37689,7 @@
 "lead": "remind me at 9 tomorrow morning to call the bank",
 "spoken": "remind me at 9 tomorrow morning to call the bank",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "remind me at 9am tomorrow to call the doctor",
@@ -37704,7 +37704,7 @@
 "lead": "remind me at 9am tomorrow to call the doctor",
 "spoken": "remind me at 9am tomorrow to call the doctor",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "remind me at half past 6 to cook",
@@ -37719,7 +37719,7 @@
 "lead": "remind me at half past 6 to cook",
 "spoken": "remind me at half past 6 to cook",
 "when_offset": 30600,
-"q_when_offset": 28289
+"q_when_offset": 14675
 },
 {
 "text": "remind me at half six in the evening to stretch",
@@ -37734,7 +37734,7 @@
 "lead": "remind me at half six in the evening to stretch",
 "spoken": "remind me at half past six in the evening to stretch",
 "when_offset": null,
-"q_when_offset": 28289
+"q_when_offset": 14675
 },
 {
 "text": "remind me at midnight to sleep",
@@ -37749,7 +37749,7 @@
 "lead": "remind me at midnight to sleep",
 "spoken": "remind me at midnight to sleep",
 "when_offset": 50400,
-"q_when_offset": 48089
+"q_when_offset": 34475
 },
 {
 "text": "remind me at midnight to take my pills",
@@ -37764,7 +37764,7 @@
 "lead": "remind me at midnight to take my pills",
 "spoken": "remind me at midnight to take my pills",
 "when_offset": 50400,
-"q_when_offset": 48089
+"q_when_offset": 34475
 },
 {
 "text": "remind me at noon to eat lunch",
@@ -37773,13 +37773,13 @@
 "",
 "to eat lunch",
 0,
-"2026-12-05T12:00:00-05:00"
+"2026-12-06T12:00:00-05:00"
 ],
 "f": null,
 "lead": "remind me at noon to eat lunch",
 "spoken": "remind me at noon to eat lunch",
 "when_offset": 7200,
-"q_when_offset": 4889
+"q_when_offset": 77675
 },
 {
 "text": "remind me at quarter to 9 to leave",
@@ -37794,7 +37794,7 @@
 "lead": "remind me at quarter to 9 to leave",
 "spoken": "remind me at quarter to 9 to leave",
 "when_offset": 38700,
-"q_when_offset": 36389
+"q_when_offset": 22775
 },
 {
 "text": "remind me at six p.m. to stretch",
@@ -37809,7 +37809,7 @@
 "lead": "remind me at six p.m. to stretch",
 "spoken": "remind me at six pm to stretch",
 "when_offset": 28800,
-"q_when_offset": 26489
+"q_when_offset": 12875
 },
 {
 "text": "remind me at ten tomorrow morning to email my tutor",
@@ -37824,7 +37824,7 @@
 "lead": "remind me at ten tomorrow morning to email my tutor",
 "spoken": "remind me at ten tomorrow morning to email my tutor",
 "when_offset": 86400,
-"q_when_offset": 84089
+"q_when_offset": 70475
 },
 {
 "text": "remind me first thing tomorrow at 9 to call the bank",
@@ -37839,7 +37839,7 @@
 "lead": "remind me first thing tomorrow at 9 to call the bank",
 "spoken": "remind me first thing tomorrow at 9 to call the bank",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "remind me for dinner",
@@ -37887,7 +37887,7 @@
 "",
 "to stretch",
 0,
-"2026-12-05T12:08:30-05:00"
+"2026-12-05T15:55:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 1 hour 30 minutes to stretch",
@@ -37902,7 +37902,7 @@
 "",
 "to check the mail",
 0,
-"2026-12-05T11:38:30-05:00"
+"2026-12-05T15:25:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 1 hour to check the mail",
@@ -37917,7 +37917,7 @@
 "",
 "to check the laundry",
 0,
-"2026-12-05T10:48:30-05:00"
+"2026-12-05T14:35:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 10 minutes to check the laundry",
@@ -37932,7 +37932,7 @@
 "",
 "to stretch",
 0,
-"2026-12-05T10:38:40-05:00"
+"2026-12-05T14:25:34-05:00"
 ],
 "f": null,
 "lead": "remind me in 10 seconds to stretch",
@@ -37947,7 +37947,7 @@
 "",
 "to move the laundry",
 0,
-"2026-12-05T10:53:30-05:00"
+"2026-12-05T14:40:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 15 minutes to move the laundry",
@@ -37962,7 +37962,7 @@
 "",
 "to stand up",
 0,
-"2026-12-05T10:53:30-05:00"
+"2026-12-05T14:40:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 15 minutes to stand up",
@@ -37977,7 +37977,7 @@
 "",
 "to move the laundry",
 0,
-"2026-12-05T10:53:30-05:00"
+"2026-12-05T14:40:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 15 to move the laundry",
@@ -37998,7 +37998,7 @@
 "lead": "remind me in 2 days at 3 pm to call",
 "spoken": "remind me in 2 days at 3 pm to call",
 "when_offset": 190800,
-"q_when_offset": 188489
+"q_when_offset": 174875
 },
 {
 "text": "remind me in 2 hours and 15 minutes to leave",
@@ -38007,7 +38007,7 @@
 "",
 "to leave",
 0,
-"2026-12-05T12:53:30-05:00"
+"2026-12-05T16:40:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 2 hours and 15 minutes to leave",
@@ -38022,7 +38022,7 @@
 "",
 "to call 5 friends",
 0,
-"2026-12-05T12:38:30-05:00"
+"2026-12-05T16:25:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 2 hours to call 5 friends",
@@ -38037,7 +38037,7 @@
 "",
 "to call the vet",
 0,
-"2026-12-05T12:38:30-05:00"
+"2026-12-05T16:25:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 2 hours to call the vet",
@@ -38052,7 +38052,7 @@
 "",
 "to move the car",
 0,
-"2026-12-05T12:38:30-05:00"
+"2026-12-05T16:25:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 2 hours to move the car",
@@ -38067,7 +38067,7 @@
 "",
 "to check the oven",
 0,
-"2026-12-05T10:58:30-05:00"
+"2026-12-05T14:45:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 20 minutes to check the oven",
@@ -38082,7 +38082,7 @@
 "",
 "to check the oven",
 0,
-"2026-12-05T10:58:30-05:00"
+"2026-12-05T14:45:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 20 to check the oven",
@@ -38103,7 +38103,7 @@
 "lead": "remind me in 3 days to renew my license",
 "spoken": "remind me in 3 days to renew my license",
 "when_offset": 255600,
-"q_when_offset": 253289
+"q_when_offset": 239675
 },
 {
 "text": "remind me in 3 hours to take medicine",
@@ -38112,7 +38112,7 @@
 "",
 "to take medicine",
 0,
-"2026-12-05T13:38:30-05:00"
+"2026-12-05T17:25:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 3 hours to take medicine",
@@ -38127,7 +38127,7 @@
 "",
 "to stretch",
 0,
-"2026-12-05T11:08:30-05:00"
+"2026-12-05T14:55:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 30 minutes to stretch",
@@ -38142,7 +38142,7 @@
 "",
 "to take the bread out",
 0,
-"2026-12-05T11:18:30-05:00"
+"2026-12-05T15:05:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 40 minutes to take the bread out",
@@ -38157,7 +38157,7 @@
 "",
 "about the meeting",
 0,
-"2026-12-05T11:23:30-05:00"
+"2026-12-05T15:10:24-05:00"
 ],
 "f": null,
 "lead": "remind me in 45 minutes about the meeting",
@@ -38172,7 +38172,7 @@
 "",
 "to check",
 0,
-"2026-12-05T10:39:30-05:00"
+"2026-12-05T14:26:24-05:00"
 ],
 "f": null,
 "lead": "remind me in a minute to check",
@@ -38187,7 +38187,7 @@
 "",
 "to move the laundry",
 0,
-"2026-12-05T10:53:30-05:00"
+"2026-12-05T14:40:24-05:00"
 ],
 "f": null,
 "lead": "remind me in about 15 minutes to move the laundry",
@@ -38202,7 +38202,7 @@
 "",
 "to move",
 0,
-"2026-12-05T11:53:30-05:00"
+"2026-12-05T15:40:24-05:00"
 ],
 "f": null,
 "lead": "remind me in an hour and 15 minutes to move",
@@ -38217,7 +38217,7 @@
 "",
 "to eat",
 0,
-"2026-12-05T12:08:30-05:00"
+"2026-12-05T15:55:24-05:00"
 ],
 "f": null,
 "lead": "remind me in an hour and a half to eat",
@@ -38232,7 +38232,7 @@
 "",
 "to stretch",
 0,
-"2026-12-05T12:08:30-05:00"
+"2026-12-05T15:55:24-05:00"
 ],
 "f": null,
 "lead": "remind me in an hour and a half to stretch",
@@ -38247,7 +38247,7 @@
 "",
 "to call back",
 0,
-"2026-12-05T11:38:30-05:00"
+"2026-12-05T15:25:24-05:00"
 ],
 "f": null,
 "lead": "remind me in an hour to call back",
@@ -38262,7 +38262,7 @@
 "",
 "to turn off the stove",
 0,
-"2026-12-05T10:43:30-05:00"
+"2026-12-05T14:30:24-05:00"
 ],
 "f": null,
 "lead": "remind me in five minutes to turn off the stove",
@@ -38277,7 +38277,7 @@
 "",
 "to stretch",
 0,
-"2026-12-05T11:08:30-05:00"
+"2026-12-05T14:55:24-05:00"
 ],
 "f": null,
 "lead": "remind me in half an hour to stretch",
@@ -38292,7 +38292,7 @@
 "",
 "to check the oven",
 0,
-"2026-12-05T10:58:30-05:00"
+"2026-12-05T14:45:24-05:00"
 ],
 "f": null,
 "lead": "remind me in like 20 minutes to check the oven",
@@ -38307,7 +38307,7 @@
 "",
 "to take the cake out",
 0,
-"2026-12-05T10:58:30-05:00"
+"2026-12-05T14:45:24-05:00"
 ],
 "f": null,
 "lead": "remind me in twenty minutes to take the cake out",
@@ -38328,7 +38328,7 @@
 "lead": "remind me next tuesday at 10 to pay rent",
 "spoken": "remind me next tuesday at 10 to pay rent",
 "when_offset": 518400,
-"q_when_offset": 256889
+"q_when_offset": 243275
 },
 {
 "text": "remind me next week to clean the car",
@@ -38373,7 +38373,7 @@
 "lead": "remind me on Friday at 3 pm to go to the dentist",
 "spoken": "remind me on Friday at 3 pm to go to the dentist",
 "when_offset": 190800,
-"q_when_offset": 534089
+"q_when_offset": 520475
 },
 {
 "text": "remind me on Friday at 3:00 pm to go to the dentist",
@@ -38388,7 +38388,7 @@
 "lead": "remind me on Friday at 3:00 pm to go to the dentist",
 "spoken": "remind me on Friday at 3:00 pm to go to the dentist",
 "when_offset": 190800,
-"q_when_offset": 534089
+"q_when_offset": 520475
 },
 {
 "text": "remind me on Friday at 9:00 am to get a haircut",
@@ -38403,7 +38403,7 @@
 "lead": "remind me on Friday at 9:00 am to get a haircut",
 "spoken": "remind me on Friday at 9:00 am to get a haircut",
 "when_offset": 169200,
-"q_when_offset": 512489
+"q_when_offset": 498875
 },
 {
 "text": "remind me on december 3 at 9 am about the exam",
@@ -38418,7 +38418,7 @@
 "lead": "remind me on december 3 at 9 am about the exam",
 "spoken": "remind me on december 3 at 9 am about the exam",
 "when_offset": 15206400,
-"q_when_offset": 31357289
+"q_when_offset": 31343675
 },
 {
 "text": "remind me on friday at 2 pm to submit the form",
@@ -38433,7 +38433,7 @@
 "lead": "remind me on friday at 2 pm to submit the form",
 "spoken": "remind me on friday at 2 pm to submit the form",
 "when_offset": 187200,
-"q_when_offset": 530489
+"q_when_offset": 516875
 },
 {
 "text": "remind me on friday at 3 pm to submit the essay",
@@ -38448,7 +38448,7 @@
 "lead": "remind me on friday at 3 pm to submit the essay",
 "spoken": "remind me on friday at 3 pm to submit the essay",
 "when_offset": 190800,
-"q_when_offset": 534089
+"q_when_offset": 520475
 },
 {
 "text": "remind me on the 0th",
@@ -38478,7 +38478,7 @@
 "lead": "remind me on the 1st at 9am to pay rent",
 "spoken": "remind me on the 1st at 9am to pay rent",
 "when_offset": 1810800,
-"q_when_offset": 2326889
+"q_when_offset": 2313275
 },
 {
 "text": "remind me on the 32nd",
@@ -38508,7 +38508,7 @@
 "lead": "remind me on the fifteenth to renew",
 "spoken": "remind me on the fifteenth to renew",
 "when_offset": 428400,
-"q_when_offset": 858089
+"q_when_offset": 844475
 },
 {
 "text": "remind me the day after tomorrow to return the book",
@@ -38523,7 +38523,7 @@
 "lead": "remind me the day after tomorrow to return the book",
 "spoken": "remind me the day after tomorrow to return the book",
 "when_offset": 169200,
-"q_when_offset": 166889
+"q_when_offset": 153275
 },
 {
 "text": "remind me this afternoon at 4:30 to pick up the dry cleaning",
@@ -38538,7 +38538,7 @@
 "lead": "remind me this afternoon at 4:30 to pick up the dry cleaning",
 "spoken": "remind me this afternoon at 4:30 to pick up the dry cleaning",
 "when_offset": 23400,
-"q_when_offset": 21089
+"q_when_offset": 7475
 },
 {
 "text": "remind me this evening at 6 to stretch",
@@ -38553,7 +38553,7 @@
 "lead": "remind me this evening at 6 to stretch",
 "spoken": "remind me this evening at 6 to stretch",
 "when_offset": 28800,
-"q_when_offset": 26489
+"q_when_offset": 12875
 },
 {
 "text": "remind me this evening at 7 to call dad",
@@ -38568,7 +38568,7 @@
 "lead": "remind me this evening at 7 to call dad",
 "spoken": "remind me this evening at 7 to call dad",
 "when_offset": 32400,
-"q_when_offset": 30089
+"q_when_offset": 16475
 },
 {
 "text": "remind me this evening at 7 to cook",
@@ -38583,7 +38583,7 @@
 "lead": "remind me this evening at 7 to cook",
 "spoken": "remind me this evening at 7 to cook",
 "when_offset": 32400,
-"q_when_offset": 30089
+"q_when_offset": 16475
 },
 {
 "text": "remind me to buy milk",
@@ -38613,7 +38613,7 @@
 "lead": "remind me to buy milk at 8 tomorrow morning",
 "spoken": "remind me to buy milk at 8 tomorrow morning",
 "when_offset": 79200,
-"q_when_offset": 76889
+"q_when_offset": 63275
 },
 {
 "text": "remind me to call Min",
@@ -38658,7 +38658,7 @@
 "lead": "remind me to call grandma tomorrow",
 "spoken": "remind me to call grandma tomorrow",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "remind me to call mom",
@@ -38688,7 +38688,7 @@
 "lead": "remind me to call the bank in the morning",
 "spoken": "remind me to call the bank in the morning",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "remind me to call the bank tomorrow at 9 am",
@@ -38703,7 +38703,7 @@
 "lead": "remind me to call the bank tomorrow at 9 am",
 "spoken": "remind me to call the bank tomorrow at 9 am",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "remind me to call the vet in two hours",
@@ -38712,7 +38712,7 @@
 "",
 "to call the vet",
 0,
-"2026-12-05T12:38:30-05:00"
+"2026-12-05T16:25:24-05:00"
 ],
 "f": null,
 "lead": "remind me to call the vet in two hours",
@@ -38742,7 +38742,7 @@
 "",
 "to check on the oven",
 0,
-"2026-12-05T10:58:30-05:00"
+"2026-12-05T14:45:24-05:00"
 ],
 "f": null,
 "lead": "remind me to check on the oven in 20 minutes",
@@ -38757,7 +38757,7 @@
 "",
 "to check the oven",
 0,
-"2026-12-05T10:58:30-05:00"
+"2026-12-05T14:45:24-05:00"
 ],
 "f": null,
 "lead": "remind me to check the oven in 20 minutes",
@@ -38772,7 +38772,7 @@
 "",
 "to drink water",
 0,
-"2026-12-05T10:58:30-05:00"
+"2026-12-05T14:45:24-05:00"
 ],
 "f": null,
 "lead": "remind me to drink water in 20 minutes",
@@ -38793,7 +38793,7 @@
 "lead": "remind me to email my tutor tomorrow at 10 am",
 "spoken": "remind me to email my tutor tomorrow at 10 am",
 "when_offset": 86400,
-"q_when_offset": 84089
+"q_when_offset": 70475
 },
 {
 "text": "remind me to feed the dog at 7:15 this evening",
@@ -38808,7 +38808,7 @@
 "lead": "remind me to feed the dog at 7:15 this evening",
 "spoken": "remind me to feed the dog at 7:15 this evening",
 "when_offset": 33300,
-"q_when_offset": 30989
+"q_when_offset": 17375
 },
 {
 "text": "remind me to move the laundry in 15 minutes",
@@ -38817,7 +38817,7 @@
 "",
 "to move the laundry",
 0,
-"2026-12-05T10:53:30-05:00"
+"2026-12-05T14:40:24-05:00"
 ],
 "f": null,
 "lead": "remind me to move the laundry in 15 minutes",
@@ -38832,7 +38832,7 @@
 "",
 "to move the laundry",
 0,
-"2026-12-05T10:53:30-05:00"
+"2026-12-05T14:40:24-05:00"
 ],
 "f": null,
 "lead": "remind me to move the laundry in like fifteen minutes",
@@ -38853,7 +38853,7 @@
 "lead": "remind me to pay rent on the 1st",
 "spoken": "remind me to pay rent on the 1st",
 "when_offset": 1810800,
-"q_when_offset": 2326889
+"q_when_offset": 2313275
 },
 {
 "text": "remind me to pick up the dry cleaning at 4:30 pm",
@@ -38868,7 +38868,7 @@
 "lead": "remind me to pick up the dry cleaning at 4:30 pm",
 "spoken": "remind me to pick up the dry cleaning at 4:30 pm",
 "when_offset": 23400,
-"q_when_offset": 21089
+"q_when_offset": 7475
 },
 {
 "text": "remind me to stretch",
@@ -38898,7 +38898,7 @@
 "lead": "remind me to stretch at 6 pm",
 "spoken": "remind me to stretch at 6 pm",
 "when_offset": 28800,
-"q_when_offset": 26489
+"q_when_offset": 12875
 },
 {
 "text": "remind me to stretch at 6pm",
@@ -38913,7 +38913,7 @@
 "lead": "remind me to stretch at 6pm",
 "spoken": "remind me to stretch at 6pm",
 "when_offset": 28800,
-"q_when_offset": 26489
+"q_when_offset": 12875
 },
 {
 "text": "remind me to stretch at noon",
@@ -38922,13 +38922,13 @@
 "",
 "to stretch",
 0,
-"2026-12-05T12:00:00-05:00"
+"2026-12-06T12:00:00-05:00"
 ],
 "f": null,
 "lead": "remind me to stretch at noon",
 "spoken": "remind me to stretch at noon",
 "when_offset": 7200,
-"q_when_offset": 4889
+"q_when_offset": 77675
 },
 {
 "text": "remind me to stretch tonight at 6",
@@ -38943,7 +38943,7 @@
 "lead": "remind me to stretch tonight at 6",
 "spoken": "remind me to stretch tonight at 6",
 "when_offset": 28800,
-"q_when_offset": 26489
+"q_when_offset": 12875
 },
 {
 "text": "remind me to submit the form on friday at 2 pm",
@@ -38958,7 +38958,7 @@
 "lead": "remind me to submit the form on friday at 2 pm",
 "spoken": "remind me to submit the form on friday at 2 pm",
 "when_offset": 187200,
-"q_when_offset": 530489
+"q_when_offset": 516875
 },
 {
 "text": "remind me to take my vitamins at 8 tonight",
@@ -38973,7 +38973,7 @@
 "lead": "remind me to take my vitamins at 8 tonight",
 "spoken": "remind me to take my vitamins at 8 tonight",
 "when_offset": 36000,
-"q_when_offset": 33689
+"q_when_offset": 20075
 },
 {
 "text": "remind me to take the bins out tomorrow at 7 am",
@@ -38988,7 +38988,7 @@
 "lead": "remind me to take the bins out tomorrow at 7 am",
 "spoken": "remind me to take the bins out tomorrow at 7 am",
 "when_offset": 75600,
-"q_when_offset": 73289
+"q_when_offset": 59675
 },
 {
 "text": "remind me to take the bread out in about forty minutes",
@@ -38997,7 +38997,7 @@
 "",
 "to take the bread out",
 0,
-"2026-12-05T11:18:30-05:00"
+"2026-12-05T15:05:24-05:00"
 ],
 "f": null,
 "lead": "remind me to take the bread out in about forty minutes",
@@ -39018,7 +39018,7 @@
 "lead": "remind me tomorrow",
 "spoken": "remind me tomorrow",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "remind me tomorrow afternoon at 2 to go shopping",
@@ -39033,7 +39033,7 @@
 "lead": "remind me tomorrow afternoon at 2 to go shopping",
 "spoken": "remind me tomorrow afternoon at 2 to go shopping",
 "when_offset": 100800,
-"q_when_offset": 98489
+"q_when_offset": 84875
 },
 {
 "text": "remind me tomorrow at 10 am to email my tutor",
@@ -39048,7 +39048,7 @@
 "lead": "remind me tomorrow at 10 am to email my tutor",
 "spoken": "remind me tomorrow at 10 am to email my tutor",
 "when_offset": 86400,
-"q_when_offset": 84089
+"q_when_offset": 70475
 },
 {
 "text": "remind me tomorrow at 3:00 pm to go to the dentist",
@@ -39063,7 +39063,7 @@
 "lead": "remind me tomorrow at 3:00 pm to go to the dentist",
 "spoken": "remind me tomorrow at 3:00 pm to go to the dentist",
 "when_offset": 104400,
-"q_when_offset": 102089
+"q_when_offset": 88475
 },
 {
 "text": "remind me tomorrow at 6",
@@ -39078,7 +39078,7 @@
 "lead": "remind me tomorrow at 6",
 "spoken": "remind me tomorrow at 6",
 "when_offset": 72000,
-"q_when_offset": 69689
+"q_when_offset": 56075
 },
 {
 "text": "remind me tomorrow at 6 to call",
@@ -39093,7 +39093,7 @@
 "lead": "remind me tomorrow at 6 to call",
 "spoken": "remind me tomorrow at 6 to call",
 "when_offset": 72000,
-"q_when_offset": 69689
+"q_when_offset": 56075
 },
 {
 "text": "remind me tomorrow at 6:00 pm to wake up",
@@ -39108,7 +39108,7 @@
 "lead": "remind me tomorrow at 6:00 pm to wake up",
 "spoken": "remind me tomorrow at 6:00 pm to wake up",
 "when_offset": 115200,
-"q_when_offset": 112889
+"q_when_offset": 99275
 },
 {
 "text": "remind me tomorrow at 6:30 pm to wake up",
@@ -39123,7 +39123,7 @@
 "lead": "remind me tomorrow at 6:30 pm to wake up",
 "spoken": "remind me tomorrow at 6:30 pm to wake up",
 "when_offset": 117000,
-"q_when_offset": 114689
+"q_when_offset": 101075
 },
 {
 "text": "remind me tomorrow at 8 am to buy milk",
@@ -39138,7 +39138,7 @@
 "lead": "remind me tomorrow at 8 am to buy milk",
 "spoken": "remind me tomorrow at 8 am to buy milk",
 "when_offset": 79200,
-"q_when_offset": 76889
+"q_when_offset": 63275
 },
 {
 "text": "remind me tomorrow at 9 am to call the bank",
@@ -39153,7 +39153,7 @@
 "lead": "remind me tomorrow at 9 am to call the bank",
 "spoken": "remind me tomorrow at 9 am to call the bank",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "remind me tomorrow morning at 8 to go running",
@@ -39168,7 +39168,7 @@
 "lead": "remind me tomorrow morning at 8 to go running",
 "spoken": "remind me tomorrow morning at 8 to go running",
 "when_offset": 79200,
-"q_when_offset": 76889
+"q_when_offset": 63275
 },
 {
 "text": "remind me tomorrow morning at 9 to call the bank",
@@ -39183,7 +39183,7 @@
 "lead": "remind me tomorrow morning at 9 to call the bank",
 "spoken": "remind me tomorrow morning at 9 to call the bank",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "remind me tomorrow to buy milk",
@@ -39198,7 +39198,7 @@
 "lead": "remind me tomorrow to buy milk",
 "spoken": "remind me tomorrow to buy milk",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "remind me tomorrow to call the bank",
@@ -39213,7 +39213,7 @@
 "lead": "remind me tomorrow to call the bank",
 "spoken": "remind me tomorrow to call the bank",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "remind me tomorrow to email my tutor",
@@ -39228,7 +39228,7 @@
 "lead": "remind me tomorrow to email my tutor",
 "spoken": "remind me tomorrow to email my tutor",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "remind me tonight at 8 to take my vitamins",
@@ -39243,7 +39243,7 @@
 "lead": "remind me tonight at 8 to take my vitamins",
 "spoken": "remind me tonight at 8 to take my vitamins",
 "when_offset": 36000,
-"q_when_offset": 33689
+"q_when_offset": 20075
 },
 {
 "text": "remind me tonight at 9 to water the plants",
@@ -39258,7 +39258,7 @@
 "lead": "remind me tonight at 9 to water the plants",
 "spoken": "remind me tonight at 9 to water the plants",
 "when_offset": 39600,
-"q_when_offset": 37289
+"q_when_offset": 23675
 },
 {
 "text": "remind me what a noun is",
@@ -39399,7 +39399,7 @@
 "lead": "reminder 4:30 pm dry cleaning",
 "spoken": "reminder 4:30 pm dry cleaning",
 "when_offset": 23400,
-"q_when_offset": 21089
+"q_when_offset": 7475
 },
 {
 "text": "reminder 6 p.m. stretch",
@@ -39414,7 +39414,7 @@
 "lead": "reminder 6 p.m. stretch",
 "spoken": "reminder 6 pm stretch",
 "when_offset": 28800,
-"q_when_offset": 26489
+"q_when_offset": 12875
 },
 {
 "text": "reminder 6 pm stretch",
@@ -39429,7 +39429,7 @@
 "lead": "reminder 6 pm stretch",
 "spoken": "reminder 6 pm stretch",
 "when_offset": 28800,
-"q_when_offset": 26489
+"q_when_offset": 12875
 },
 {
 "text": "reminder names task",
@@ -39924,7 +39924,7 @@
 "",
 "to stretch",
 0,
-"2026-12-05T10:38:40-05:00"
+"2026-12-05T14:25:34-05:00"
 ],
 "f": null,
 "lead": "rewind me in 10 seconds to stretch",
@@ -41346,13 +41346,13 @@
 "",
 "Reminder",
 0,
-"2026-12-05T13:30:00-05:00"
+"2026-12-06T01:30:00-05:00"
 ],
 "f": null,
 "lead": "set a reminder at one thirty",
 "spoken": "set a reminder at one thirty",
 "when_offset": 12600,
-"q_when_offset": 10289
+"q_when_offset": 39875
 },
 {
 "text": "set a reminder for 10 am tomorrow to email my tutor",
@@ -41367,7 +41367,7 @@
 "lead": "set a reminder for 10 am tomorrow to email my tutor",
 "spoken": "set a reminder for 10 am tomorrow to email my tutor",
 "when_offset": 86400,
-"q_when_offset": 84089
+"q_when_offset": 70475
 },
 {
 "text": "set a reminder for 3 pm to check the oven",
@@ -41382,7 +41382,7 @@
 "lead": "set a reminder for 3 pm to check the oven",
 "spoken": "set a reminder for 3 pm to check the oven",
 "when_offset": 18000,
-"q_when_offset": 15689
+"q_when_offset": 2075
 },
 {
 "text": "set a reminder for 4:30 pm to pick up the dry cleaning",
@@ -41397,7 +41397,7 @@
 "lead": "set a reminder for 4:30 pm to pick up the dry cleaning",
 "spoken": "set a reminder for 4:30 pm to pick up the dry cleaning",
 "when_offset": 23400,
-"q_when_offset": 21089
+"q_when_offset": 7475
 },
 {
 "text": "set a reminder for 5 minutes to stretch",
@@ -41406,7 +41406,7 @@
 "",
 "to stretch",
 0,
-"2026-12-05T10:43:30-05:00"
+"2026-12-05T14:30:24-05:00"
 ],
 "f": null,
 "lead": "set a reminder for 5 minutes to stretch",
@@ -41427,7 +41427,7 @@
 "lead": "set a reminder for 5 to call mom",
 "spoken": "set a reminder for 5 to call mom",
 "when_offset": null,
-"q_when_offset": 22889
+"q_when_offset": 9275
 },
 {
 "text": "set a reminder for 6 pm to stretch",
@@ -41442,7 +41442,7 @@
 "lead": "set a reminder for 6 pm to stretch",
 "spoken": "set a reminder for 6 pm to stretch",
 "when_offset": 28800,
-"q_when_offset": 26489
+"q_when_offset": 12875
 },
 {
 "text": "set a reminder for 8 am tomorrow",
@@ -41457,7 +41457,7 @@
 "lead": "set a reminder for 8 am tomorrow",
 "spoken": "set a reminder for 8 am tomorrow",
 "when_offset": 79200,
-"q_when_offset": 76889
+"q_when_offset": 63275
 },
 {
 "text": "set a reminder for tomorrow at 10 am dentist",
@@ -41472,7 +41472,7 @@
 "lead": "set a reminder for tomorrow at 10 am dentist",
 "spoken": "set a reminder for tomorrow at 10 am dentist",
 "when_offset": 86400,
-"q_when_offset": 84089
+"q_when_offset": 70475
 },
 {
 "text": "set a reminder for tomorrow at 9 am to call the bank",
@@ -41487,7 +41487,7 @@
 "lead": "set a reminder for tomorrow at 9 am to call the bank",
 "spoken": "set a reminder for tomorrow at 9 am to call the bank",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "set a reminder for two thirty to call mom",
@@ -41502,7 +41502,7 @@
 "lead": "set a reminder for two thirty to call mom",
 "spoken": "set a reminder for two thirty to call mom",
 "when_offset": null,
-"q_when_offset": 13889
+"q_when_offset": 275
 },
 {
 "text": "set a reminder in 20 minutes to check the oven",
@@ -41511,7 +41511,7 @@
 "",
 "to check the oven",
 0,
-"2026-12-05T10:58:30-05:00"
+"2026-12-05T14:45:24-05:00"
 ],
 "f": null,
 "lead": "set a reminder in 20 minutes to check the oven",
@@ -41526,7 +41526,7 @@
 "",
 "to stretch",
 0,
-"2026-12-05T11:08:30-05:00"
+"2026-12-05T14:55:24-05:00"
 ],
 "f": null,
 "lead": "set a reminder in 30 minutes to stretch",
@@ -41562,7 +41562,7 @@
 "lead": "set a reminder to buy milk tomorrow at 8 am",
 "spoken": "set a reminder to buy milk tomorrow at 8 am",
 "when_offset": 79200,
-"q_when_offset": 76889
+"q_when_offset": 63275
 },
 {
 "text": "set a reminder to call john at 4 pm",
@@ -41577,7 +41577,7 @@
 "lead": "set a reminder to call john at 4 pm",
 "spoken": "set a reminder to call john at 4 pm",
 "when_offset": 21600,
-"q_when_offset": 19289
+"q_when_offset": 5675
 },
 {
 "text": "set a time for twenty minutes",
@@ -41601,7 +41601,7 @@
 "",
 "Timer",
 0,
-"2026-12-05T10:43:30-05:00"
+"2026-12-05T14:30:24-05:00"
 ],
 "f": null,
 "lead": "set a timer",
@@ -42357,7 +42357,7 @@
 "lead": "set a timer to call Mom at 6 pm",
 "spoken": "set a timer to call Mom at 6 pm",
 "when_offset": 28800,
-"q_when_offset": 26489
+"q_when_offset": 12875
 },
 {
 "text": "set a twelve minute timer please",
@@ -42441,7 +42441,7 @@
 "lead": "set an alarm for 3 pm to take my pills",
 "spoken": "set an alarm for 3 pm to take my pills",
 "when_offset": 18000,
-"q_when_offset": 15689
+"q_when_offset": 2075
 },
 {
 "text": "set an alarm for 5:30am",
@@ -42456,7 +42456,7 @@
 "lead": "set an alarm for 5:30am",
 "spoken": "set an alarm for 5:30am",
 "when_offset": 70200,
-"q_when_offset": 67889
+"q_when_offset": 54275
 },
 {
 "text": "set an alarm for 6:30 am",
@@ -42471,7 +42471,7 @@
 "lead": "set an alarm for 6:30 am",
 "spoken": "set an alarm for 6:30 am",
 "when_offset": 73800,
-"q_when_offset": 71489
+"q_when_offset": 57875
 },
 {
 "text": "set an alarm for 6:30 am tomorrow",
@@ -42486,7 +42486,7 @@
 "lead": "set an alarm for 6:30 am tomorrow",
 "spoken": "set an alarm for 6:30 am tomorrow",
 "when_offset": 73800,
-"q_when_offset": 71489
+"q_when_offset": 57875
 },
 {
 "text": "set an alarm for 6:45",
@@ -42501,7 +42501,7 @@
 "lead": "set an alarm for 6:45",
 "spoken": "set an alarm for 6:45",
 "when_offset": 31500,
-"q_when_offset": 29189
+"q_when_offset": 15575
 },
 {
 "text": "set an alarm for 6:45 am",
@@ -42516,7 +42516,7 @@
 "lead": "set an alarm for 6:45 am",
 "spoken": "set an alarm for 6:45 am",
 "when_offset": 74700,
-"q_when_offset": 72389
+"q_when_offset": 58775
 },
 {
 "text": "set an alarm for 7 a. m.",
@@ -42531,7 +42531,7 @@
 "lead": "set an alarm for 7 a. m.",
 "spoken": "set an alarm for 7 am",
 "when_offset": null,
-"q_when_offset": 73289
+"q_when_offset": 59675
 },
 {
 "text": "set an alarm for 7 am",
@@ -42546,7 +42546,7 @@
 "lead": "set an alarm for 7 am",
 "spoken": "set an alarm for 7 am",
 "when_offset": 75600,
-"q_when_offset": 73289
+"q_when_offset": 59675
 },
 {
 "text": "set an alarm for 7 am tomorrow",
@@ -42561,7 +42561,7 @@
 "lead": "set an alarm for 7 am tomorrow",
 "spoken": "set an alarm for 7 am tomorrow",
 "when_offset": 75600,
-"q_when_offset": 73289
+"q_when_offset": 59675
 },
 {
 "text": "set an alarm for 7 tomorrow morning",
@@ -42576,7 +42576,7 @@
 "lead": "set an alarm for 7 tomorrow morning",
 "spoken": "set an alarm for 7 tomorrow morning",
 "when_offset": 82800,
-"q_when_offset": 73289
+"q_when_offset": 59675
 },
 {
 "text": "set an alarm for half past six in the morning",
@@ -42591,7 +42591,7 @@
 "lead": "set an alarm for half past six in the morning",
 "spoken": "set an alarm for half past six in the morning",
 "when_offset": 73800,
-"q_when_offset": 71489
+"q_when_offset": 57875
 },
 {
 "text": "set an alarm for seven",
@@ -42606,7 +42606,7 @@
 "lead": "set an alarm for seven",
 "spoken": "set an alarm for seven",
 "when_offset": null,
-"q_when_offset": 30089
+"q_when_offset": 16475
 },
 {
 "text": "set an alarm for seven a m",
@@ -42621,7 +42621,7 @@
 "lead": "set an alarm for seven a m",
 "spoken": "set an alarm for seven am",
 "when_offset": null,
-"q_when_offset": 73289
+"q_when_offset": 59675
 },
 {
 "text": "set an egg timer for 7 minutes",
@@ -42690,7 +42690,7 @@
 "lead": "set my alarm for 6:45 am",
 "spoken": "set my alarm for 6:45 am",
 "when_offset": 74700,
-"q_when_offset": 72389
+"q_when_offset": 58775
 },
 {
 "text": "set my alarm for 7 am",
@@ -42705,7 +42705,7 @@
 "lead": "set my alarm for 7 am",
 "spoken": "set my alarm for 7 am",
 "when_offset": 75600,
-"q_when_offset": 73289
+"q_when_offset": 59675
 },
 {
 "text": "set my town to leeds",
@@ -45162,7 +45162,7 @@
 "lead": "stretch at 6 pm remind me",
 "spoken": "stretch at 6 pm remind me",
 "when_offset": 28800,
-"q_when_offset": 26489
+"q_when_offset": 12875
 },
 {
 "text": "stretch before the long meeting down the hall and bring the notes",
@@ -46107,7 +46107,7 @@
 "",
 "to check the oven",
 0,
-"2026-12-05T10:58:30-05:00"
+"2026-12-05T14:45:24-05:00"
 ],
 "f": null,
 "lead": "tell me to check the oven in 20 minutes",
@@ -46122,7 +46122,7 @@
 "",
 "to move the laundry",
 0,
-"2026-12-05T10:53:30-05:00"
+"2026-12-05T14:40:24-05:00"
 ],
 "f": null,
 "lead": "tell me to move the laundry in 15 minutes",
@@ -48447,7 +48447,7 @@
 "lead": "tomorrow at 10 in the morning remind me to email my tutor",
 "spoken": "tomorrow at 10 in the morning remind me to email my tutor",
 "when_offset": 86400,
-"q_when_offset": 84089
+"q_when_offset": 70475
 },
 {
 "text": "tomorrow at 3",
@@ -48498,7 +48498,7 @@
 "lead": "tomorrow at 9 am remind me to call mom",
 "spoken": "tomorrow at 9 am remind me to call mom",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "tomorrow at 9 am remind me to call the bank",
@@ -48513,7 +48513,7 @@
 "lead": "tomorrow at 9 am remind me to call the bank",
 "spoken": "tomorrow at 9 am remind me to call the bank",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "tomorrow morning at 8",
@@ -48537,7 +48537,7 @@
 "lead": "tomorrow morning at 8 remind me to buy milk",
 "spoken": "tomorrow morning at 8 remind me to buy milk",
 "when_offset": 79200,
-"q_when_offset": 76889
+"q_when_offset": 63275
 },
 {
 "text": "tomorrow remind me call the bank",
@@ -48552,7 +48552,7 @@
 "lead": "tomorrow remind me call the bank",
 "spoken": "tomorrow remind me call the bank",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "tomorrow remind me email my tutor",
@@ -48567,7 +48567,7 @@
 "lead": "tomorrow remind me email my tutor",
 "spoken": "tomorrow remind me email my tutor",
 "when_offset": 82800,
-"q_when_offset": 80489
+"q_when_offset": 66875
 },
 {
 "text": "tonight",
@@ -50385,7 +50385,7 @@
 "lead": "wake me 7 am",
 "spoken": "wake me 7 am",
 "when_offset": 75600,
-"q_when_offset": 73289
+"q_when_offset": 59675
 },
 {
 "text": "wake me at 6 pm tomorrow",
@@ -50400,7 +50400,7 @@
 "lead": "wake me at 6 pm tomorrow",
 "spoken": "wake me at 6 pm tomorrow",
 "when_offset": 115200,
-"q_when_offset": 112889
+"q_when_offset": 99275
 },
 {
 "text": "wake me at 6:30 tomorrow morning",
@@ -50415,7 +50415,7 @@
 "lead": "wake me at 6:30 tomorrow morning",
 "spoken": "wake me at 6:30 tomorrow morning",
 "when_offset": 73800,
-"q_when_offset": 71489
+"q_when_offset": 57875
 },
 {
 "text": "wake me at 7 am",
@@ -50430,7 +50430,7 @@
 "lead": "wake me at 7 am",
 "spoken": "wake me at 7 am",
 "when_offset": 75600,
-"q_when_offset": 73289
+"q_when_offset": 59675
 },
 {
 "text": "wake me at half past six tomorrow",
@@ -50445,7 +50445,7 @@
 "lead": "wake me at half past six tomorrow",
 "spoken": "wake me at half past six tomorrow",
 "when_offset": 73800,
-"q_when_offset": 71489
+"q_when_offset": 57875
 },
 {
 "text": "wake me at seven a m",
@@ -50460,7 +50460,7 @@
 "lead": "wake me at seven a m",
 "spoken": "wake me at seven am",
 "when_offset": 32400,
-"q_when_offset": 73289
+"q_when_offset": 59675
 },
 {
 "text": "wake me up",
@@ -50484,7 +50484,7 @@
 "lead": "wake me up at 6:45 am",
 "spoken": "wake me up at 6:45 am",
 "when_offset": 74700,
-"q_when_offset": 72389
+"q_when_offset": 58775
 },
 {
 "text": "wake me up at 7",
@@ -50499,7 +50499,7 @@
 "lead": "wake me up at 7",
 "spoken": "wake me up at 7",
 "when_offset": 32400,
-"q_when_offset": 73289
+"q_when_offset": 59675
 },
 {
 "text": "wake me up at 7 am",
@@ -50514,7 +50514,7 @@
 "lead": "wake me up at 7 am",
 "spoken": "wake me up at 7 am",
 "when_offset": 75600,
-"q_when_offset": 73289
+"q_when_offset": 59675
 },
 {
 "text": "wake me up at 7 pm",
@@ -50529,7 +50529,7 @@
 "lead": "wake me up at 7 pm",
 "spoken": "wake me up at 7 pm",
 "when_offset": 32400,
-"q_when_offset": 30089
+"q_when_offset": 16475
 },
 {
 "text": "wake me up inside lyrics",
@@ -50553,7 +50553,7 @@
 "lead": "wake me up tomorrow at 6:45",
 "spoken": "wake me up tomorrow at 6:45",
 "when_offset": 74700,
-"q_when_offset": 72389
+"q_when_offset": 58775
 },
 {
 "text": "wake up",
@@ -50583,7 +50583,7 @@
 "lead": "wake up 6:45 am",
 "spoken": "wake up 6:45 am",
 "when_offset": 74700,
-"q_when_offset": 72389
+"q_when_offset": 58775
 },
 {
 "text": "wake up song by arcade fire",
