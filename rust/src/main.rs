@@ -17,6 +17,7 @@ mod gpu;
 mod hearing;
 mod intents;
 mod keyword;
+mod weather;
 mod phonemes;
 mod kokoro;
 mod hotkeys;

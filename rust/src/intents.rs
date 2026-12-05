@@ -230,3 +230,27 @@ mod tests {
         assert_eq!(bad, 0);
     }
 }
+
+/// Yes or no to one offer (pcscan.suggestion_answer). "Tell me more" is not a yes.
+pub fn suggestion_answer(text: &str) -> Option<&'static str> {
+    static W: Lazy<regex::Regex> = Lazy::new(|| regex::Regex::new(r"[a-z']+").unwrap());
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = W.find_iter(&lower).map(|m| m.as_str()).collect();
+    let first = *words.first()?;
+    let phrase = words.join(" ");
+    const NO: &[&str] = &[
+        "leave it", "no thanks", "no thank you", "not now", "not right now", "maybe later", "leave it alone", "don't", "dont",
+        "don't do that", "dont do that", "forget it", "never mind", "nevermind", "keep it", "pass",
+    ];
+    if (["no", "nope", "nah", "naw", "deny", "skip"].contains(&first) && words.len() <= 4) || NO.contains(&phrase.as_str()) {
+        return Some("no");
+    }
+    const YES: &[&str] = &["go ahead", "do it", "go for it", "please do", "yes please", "sure thing", "of course", "sounds good", "let's do it", "lets do it"];
+    if YES.contains(&phrase.as_str()) {
+        return Some("yes");
+    }
+    if ["yes", "yeah", "yep", "yup", "yea", "sure", "ok", "okay", "absolutely", "definitely", "alright"].contains(&first) && words.len() <= 4 {
+        return Some("yes");
+    }
+    None
+}

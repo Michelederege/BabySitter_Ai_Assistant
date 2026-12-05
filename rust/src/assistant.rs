@@ -51,6 +51,7 @@ struct State {
     weekly_offered: bool,
     running_line: String,
     reply: (String, String, String),
+    pending_tool: Option<crate::intents::ToolIntent>,
 }
 
 pub struct Assistant {
@@ -82,6 +83,22 @@ fn nudge(level: i64, has_rest: bool, fact: &str, weekly: bool) -> String {
         parts.push("The weekly review is ready. Say weekly review.".into());
     }
     parts.join(" ")
+}
+
+/// Python's str.title().
+fn title_case(s: &str) -> String {
+    let mut out = String::new();
+    let mut prev = false;
+    for c in s.chars() {
+        if c.is_alphabetic() {
+            if prev { out.extend(c.to_lowercase()) } else { out.extend(c.to_uppercase()) }
+            prev = true;
+        } else {
+            out.push(c);
+            prev = false;
+        }
+    }
+    out
 }
 
 pub fn weekly_review(memories: &[String], notes: &[String]) -> String {
@@ -167,7 +184,8 @@ impl Assistant {
                     // For a few seconds a normal sentence counts without the keyword; after an offer of more, a yes or no does.
                     let secs = me.ctl.settings.lock().followup_seconds;
                     crate::keyword::expect_followup(secs);
-                    crate::keyword::expect_yes_no(me.st.lock().awaiting_more);
+                    let st = me.st.lock();
+                    crate::keyword::expect_yes_no(st.awaiting_more || st.pending_tool.is_some());
                 }
             }
         });
@@ -259,6 +277,14 @@ impl Assistant {
         if match_quick_command(&text).is_some_and(|q| q.kind == "undo") {
             self.undo();
             return;
+        }
+        // An offered tool waits for one yes or no; anything else drops the offer.
+        let pending = self.st.lock().pending_tool.take();
+        if let Some(intent) = pending {
+            if let Some(answer) = crate::intents::suggestion_answer(&text) {
+                self.answer_tool(intent, answer == "yes", &text);
+                return;
+            }
         }
         let awaiting = self.st.lock().awaiting_more;
         if awaiting {
@@ -636,8 +662,103 @@ impl Assistant {
             Some(q) => self.do_quick(&q, text),
             None => {
                 self.st.lock().goals_open = false;
-                false
+                match crate::intents::match_tool(text) {
+                    Some(intent) => {
+                        self.offer_tool(intent, text);
+                        true
+                    }
+                    None => false,
+                }
             }
+        }
+    }
+
+    // ---- tools: offered, then done after one yes ------------------------------
+
+    fn offer_tool(self: &Arc<Self>, mut intent: crate::intents::ToolIntent, text: &str) {
+        match intent.kind.as_str() {
+            "refuse" => {
+                self.set_reply(text, &intent.ask, "Nothing was sent.");
+                self.speak(&intent.ask);
+                return;
+            }
+            "set_town" => {
+                let place = match crate::weather::clean_place(&intent.query) {
+                    Ok(p) => title_case(&p),
+                    Err(e) => {
+                        self.local(text, &e, "Nothing was saved.");
+                        return;
+                    }
+                };
+                self.ctl.settings.lock().weather_place = place.clone();
+                self.ctl.save();
+                let speech = format!("Got it, {place}. Ask me for the weather any time.");
+                self.set_reply("town", &speech, "Saved on this PC. It is sent only when you ask for the weather and say yes.");
+                self.speak(&speech);
+                return;
+            }
+            "weather" if intent.query.is_empty() => {
+                let place = self.ctl.settings.lock().weather_place.clone();
+                if place.is_empty() {
+                    let speech = "Which town? Say, my town is, and the name. I'll remember it.";
+                    self.set_reply("weather", speech, "Nothing was sent.");
+                    self.speak(speech);
+                    return;
+                }
+                intent.ask = format!("Check the weather for {place}? The town name goes to Open-Meteo.");
+                intent.query = place;
+            }
+            "social" => {
+                self.local(text, "I can't do that in this version of BabySitter yet.", "Public social searches come in a later version of the Rust app. Nothing was sent.");
+                return;
+            }
+            _ => {}
+        }
+        let ask = intent.ask.clone();
+        let shown = if intent.query.is_empty() { "tool".to_string() } else { intent.query.clone() };
+        self.st.lock().pending_tool = Some(intent);
+        crate::keyword::expect_yes_no(true);
+        self.set_reply(&shown, &ask, "Nothing is sent until you say yes.");
+        self.speak(&ask);
+    }
+
+    fn answer_tool(self: &Arc<Self>, intent: crate::intents::ToolIntent, yes: bool, text: &str) {
+        crate::keyword::expect_yes_no(false);
+        if !yes {
+            self.local(text, "Leaving it. Nothing was sent.", "Nothing was sent.");
+            return;
+        }
+        match intent.kind.as_str() {
+            "weather" => {
+                let (place, tomorrow) = (intent.query.clone(), intent.action_id == "tomorrow");
+                self.set_reply("weather", &format!("Checking the weather for {place}…"), "Only the town name was sent, to Open-Meteo.");
+                let said = crate::weather::check(&place, tomorrow).unwrap_or_else(|e| e);
+                self.set_reply("weather", &said, "From Open-Meteo. Only the town name was sent.");
+                self.speak(&said);
+            }
+            "web" => {
+                let (on, port) = {
+                    let s = self.ctl.settings.lock();
+                    (s.searx_enabled, s.searx_port)
+                };
+                if !on {
+                    self.local(text, "Web search is off. Turn on SearXNG in Settings. Nothing was sent.", "Settings, Connections: SearXNG on this PC.");
+                    return;
+                }
+                match crate::weather::searx(port, &intent.query) {
+                    Err(e) => self.local(text, &e, ""),
+                    Ok(detail) => {
+                        if !intent.summary.is_empty() && self.ctl.state() == "on" {
+                            let cut: String = detail.chars().take(2000).collect();
+                            self.send_heard(&crate::intents::guarded_prompt(&intent.summary, &cut), true);
+                        } else {
+                            self.set_reply(&intent.query, "The results are below.", &detail);
+                            self.speak("The results are below.");
+                        }
+                    }
+                }
+            }
+            _ => self.local(text, "I can't do that in this version of BabySitter yet.", "Nothing was sent."),
         }
     }
 
@@ -1392,6 +1513,12 @@ mod tests {
         assert!(say("set a timer for 5 minutes").contains("5 minutes"));
         assert_eq!(load_list("schedule.json").len(), 1);
         assert_eq!(say("undo"), "Cancelled the timer.");
+        // Tools: the town is saved here; the weather is only offered, and "no" sends nothing.
+        assert_eq!(say("my town is leeds"), "Got it, Leeds. Ask me for the weather any time.");
+        assert_eq!(say("what's the weather"), "Check the weather for Leeds? The town name goes to Open-Meteo.");
+        assert_eq!(say("no thanks"), "Leaving it. Nothing was sent.");
+        assert_eq!(say("search the web for rust books"), "Search your own SearXNG on this PC for rust books?");
+        assert_eq!(say("yes"), "Web search is off. Turn on SearXNG in Settings. Nothing was sent.");
         assert!(load_list("schedule.json").is_empty());
         // A reminder two seconds out rings by itself.
         let spoken = say("remind me in 2 seconds to stretch");
