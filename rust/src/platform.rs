@@ -284,3 +284,54 @@ pub fn set_clipboard(text: &str) -> bool {
     #[allow(unreachable_code)]
     { let _ = text; false }
 }
+
+/// Plain text and HTML together on the clipboard, so italics survive a paste into Word or Google Docs.
+pub fn set_clipboard_rich(plain: &str, html: &str) -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows::core::PCWSTR;
+        use windows::Win32::Foundation::{HANDLE, HGLOBAL};
+        use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatW, SetClipboardData};
+        use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+        // The CF_HTML header gives byte offsets into the UTF-8 text that follows it.
+        let frag = format!("<html><body><!--StartFragment-->{html}<!--EndFragment--></body></html>");
+        let head_len = "Version:0.9\r\nStartHTML:0000000000\r\nEndHTML:0000000000\r\nStartFragment:0000000000\r\nEndFragment:0000000000\r\n".len();
+        let start_frag = head_len + frag.find("<!--StartFragment-->").unwrap() + "<!--StartFragment-->".len();
+        let end_frag = head_len + frag.find("<!--EndFragment-->").unwrap();
+        let doc = format!(
+            "Version:0.9\r\nStartHTML:{:010}\r\nEndHTML:{:010}\r\nStartFragment:{:010}\r\nEndFragment:{:010}\r\n{frag}",
+            head_len, head_len + frag.len(), start_frag, end_frag
+        );
+        let put = |format: u32, bytes: &[u8]| -> bool {
+            (|| -> Option<()> {
+                let h: HGLOBAL = GlobalAlloc(GMEM_MOVEABLE, bytes.len()).ok()?;
+                let p = GlobalLock(h) as *mut u8;
+                if p.is_null() { return None; }
+                std::ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len());
+                let _ = GlobalUnlock(h);
+                SetClipboardData(format, HANDLE(h.0)).ok()?;
+                Some(())
+            })().is_some()
+        };
+        let mut opened = false;
+        for _ in 0..10 {
+            if OpenClipboard(None).is_ok() { opened = true; break; }
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+        if !opened { return false; }
+        let _ = EmptyClipboard();
+        let w: Vec<u8> = plain.encode_utf16().chain(std::iter::once(0)).flat_map(|u| u.to_le_bytes()).collect();
+        let ok = put(13, &w);
+        let name: Vec<u16> = "HTML Format".encode_utf16().chain(std::iter::once(0)).collect();
+        let cf_html = RegisterClipboardFormatW(PCWSTR(name.as_ptr()));
+        if cf_html != 0 {
+            let mut bytes = doc.into_bytes();
+            bytes.push(0);
+            let _ = put(cf_html, &bytes);
+        }
+        let _ = CloseClipboard();
+        return ok;
+    }
+    #[allow(unreachable_code)]
+    { let _ = (plain, html); false }
+}

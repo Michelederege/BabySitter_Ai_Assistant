@@ -75,6 +75,10 @@ struct State {
     latest_line: String,
     /// A Home Assistant command, planned here, waiting for a yes.
     house_command: Option<crate::home::HomeCommand>,
+    /// Citations: the usual style, the page waiting for a yes, and the last source (for "now in APA").
+    cite_style: String,
+    pending_cite: Option<(crate::screen::BrowserPage, String)>,
+    last_source: Option<crate::citations::Source>,
 }
 
 pub struct Assistant {
@@ -737,6 +741,15 @@ impl Assistant {
             Some(q) => self.do_quick(&q, text),
             None => {
                 self.st.lock().goals_open = false;
+                if self.st.lock().last_source.is_some() {
+                    let lower = crate::commands::strip_lead(text).to_lowercase();
+                    let words: Vec<&str> = lower.split(|c: char| !(c.is_ascii_alphanumeric() || c == '\'')).filter(|w| !w.is_empty()).collect();
+                    let style = crate::citations::restyle_command(&words.join(" "));
+                    if !style.is_empty() {
+                        self.restyle(&style);
+                        return true;
+                    }
+                }
                 match crate::intents::match_tool(text) {
                     Some(intent) => {
                         self.offer_tool(intent, text);
@@ -866,6 +879,10 @@ impl Assistant {
 
     fn answer_tool(self: &Arc<Self>, intent: crate::intents::ToolIntent, yes: bool, text: &str) {
         crate::keyword::expect_yes_no(false);
+        if intent.kind == "cite" {
+            self.cite_answer(yes);
+            return;
+        }
         if !yes {
             if intent.kind == "command" {
                 self.st.lock().suggested = None;
@@ -1194,6 +1211,7 @@ impl Assistant {
             }
             "screen_text" => self.look_at_screen(true),
             "game_load" => self.say_game_load(),
+            "cite" => self.cite(&q.detail),
             "scan" => self.begin_scan(),
             "screen_read" | "screen_copy" => self.read_screen(&q.detail, k == "screen_copy"),
             "monitors" => {
@@ -1712,6 +1730,101 @@ impl Assistant {
                 self.local(text, &format!("{result} That's everything I would change."), "Nothing else was changed.");
             }
         }
+    }
+
+    // ---- citations of the page in the browser -----------------------------------
+
+    fn style_label(style: &str) -> String {
+        crate::citations::style_name(style)
+    }
+
+    /// Find the page, ask before fetching it, then format, show and copy the citation.
+    fn cite(self: &Arc<Self>, style: &str) {
+        let style = if style.is_empty() { self.st.lock().cite_style.clone() } else { style.to_string() };
+        let style = if style.is_empty() { "mla".to_string() } else { style };
+        let watching = !self.st.lock().watching.is_empty();
+        // Not watching: the front browser on any monitor.
+        let monitors = if watching { self.pick_monitors("").0 } else { crate::screen::monitors() };
+        let Some(page) = crate::screen::browser_page(&monitors) else {
+            self.local("citation", "I don't see a browser window. Open the page in DuckDuckGo and ask again.", "");
+            return;
+        };
+        if page.url.is_empty() {
+            self.local("citation", "I found the browser, but I couldn't read its address. Click the page once, then ask again.", &page.title);
+            return;
+        }
+        let host = url::Url::parse(&page.url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+        {
+            let mut st = self.st.lock();
+            if style != "all" {
+                st.cite_style = style.clone();
+            }
+            st.pending_cite = Some((page.clone(), style.clone()));
+        }
+        let label = if style == "all" { "every style".to_string() } else { Self::style_label(&style) };
+        let title = if page.title.is_empty() { host.clone() } else { page.title.clone() };
+        let short: String = title.chars().take(80).collect();
+        let intent = crate::intents::ToolIntent {
+            kind: "cite".into(),
+            action_id: style,
+            query: page.url.clone(),
+            ask: format!("Cite “{short}” in {label}? I'll load that one page from {host} to read its author and date."),
+            summary: String::new(),
+        };
+        self.offer_tool(intent, "citation");
+    }
+
+    fn cite_answer(self: &Arc<Self>, agreed: bool) {
+        let Some((page, style)) = self.st.lock().pending_cite.take() else { return };
+        let today = crate::citations::today();
+        if !agreed {
+            // Nothing goes online: the tab's title and address are enough for a start.
+            let s = crate::citations::source_from_title(&page.title, &page.url, today);
+            self.show_citation(s, &style, "Made from the tab's title only, because nothing was loaded. Check the author and date.");
+            return;
+        }
+        self.set_reply("citation", "Reading the page's details…", "Only that page was loaded.");
+        let (source, note) = match crate::citations::fetch_page(&page.url) {
+            Ok(html) => (crate::citations::source_from_html(&html, &page.url, today), String::new()),
+            Err(e) => (crate::citations::source_from_title(&page.title, &page.url, today), format!("{e} Check the author and date.")),
+        };
+        self.show_citation(source, &style, &note);
+    }
+
+    fn show_citation(self: &Arc<Self>, source: crate::citations::Source, style: &str, note: &str) {
+        use crate::citations as c;
+        let gaps = c::missing_note(&source);
+        let note = [note, gaps.as_str()].iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join(" ");
+        let clip = if style == "all" { c::every_style(&source) } else { c::cite(&source, style) };
+        let shown = if style == "all" { c::every_style(&source) } else { c::block(&source, style) };
+        let html = clip.split("\n\n").map(|part| c::rich(part).replace('\n', "<br>")).collect::<Vec<_>>().join("<br><br>");
+        let copied = crate::platform::set_clipboard_rich(&c::plain(&clip), &html);
+        {
+            let mut st = self.st.lock();
+            st.last_copy = c::plain(&clip);
+            st.last_source = Some(source);
+        }
+        let label = if style == "all" { "Every style is".to_string() } else { format!("The {} citation is", Self::style_label(style)) };
+        let mut speech = if copied { format!("{label} on your clipboard and on the screen.") } else { format!("{label} on the screen. I couldn't reach the clipboard.") };
+        if !gaps.is_empty() {
+            speech.push(' ');
+            speech.push_str(&gaps);
+        }
+        let detail = if note.is_empty() { c::plain(&shown) } else { format!("{}\n\n{note}", c::plain(&shown)) };
+        self.local("citation", &speech, &detail);
+    }
+
+    /// "Now in APA": the same source, another style, nothing loaded again.
+    fn restyle(self: &Arc<Self>, style: &str) {
+        let source = self.st.lock().last_source.clone();
+        let Some(source) = source else {
+            self.cite(style);
+            return;
+        };
+        if style != "all" {
+            self.st.lock().cite_style = style.to_string();
+        }
+        self.show_citation(source, style, "");
     }
 
     /// "How much is the game using": the game's share of the card, and what that means for the AI.

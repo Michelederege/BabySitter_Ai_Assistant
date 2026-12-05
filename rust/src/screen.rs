@@ -447,3 +447,136 @@ mod tests {
         assert!((clean_share("File Edit View x9#k ICONS $4.50 qz") - c["c"].as_f64().unwrap()).abs() < 1e-9);
     }
 }
+
+// ---- the browser on a monitor ----------------------------------------------------------
+
+const BROWSERS: &[&str] = &["duckduckgo.exe", "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "arc.exe"];
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BrowserPage {
+    pub url: String,
+    pub title: String,
+    pub browser: String,
+}
+
+/// "Climate - Wikipedia - Google Chrome" is "Climate - Wikipedia".
+pub fn page_title(window_title: &str) -> String {
+    static TAIL: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| {
+        regex::Regex::new(r"(?i)\s+[-—–]\s+(?:DuckDuckGo|Google Chrome|Microsoft\u{200b}?\s*Edge|Mozilla Firefox|Brave|Opera|Vivaldi|Arc)$|\s+and \d+ more pages?$").unwrap()
+    });
+    let mut title = window_title.to_string();
+    for _ in 0..2 {
+        title = TAIL.replace(&title, "").trim().to_string();
+    }
+    title.replace("Personal - Microsoft", "").trim_matches(|c| " -—–".contains(c)).to_string()
+}
+
+/// The address bar's text as a full address. "en.wikipedia.org/wiki/X" gets the https scheme back.
+pub fn clean_address(value: &str) -> String {
+    static SCHEME: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"(?i)^[a-z][a-z0-9+.-]*://").unwrap());
+    static HTTP: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"(?i)^https?:/").unwrap());
+    static BARE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"(?i)^[\w.-]+\.[a-z]{2,}(?:[:/?#].*)?$").unwrap());
+    let text = value.trim();
+    if text.is_empty() || text.contains(' ') {
+        return String::new();
+    }
+    if SCHEME.is_match(text) {
+        return if HTTP.is_match(text) { text.to_string() } else { String::new() };
+    }
+    if BARE.is_match(text) {
+        return format!("https://{text}");
+    }
+    String::new()
+}
+
+/// (hwnd, exe, title, rect), front-most first.
+#[cfg(windows)]
+fn browser_windows() -> Vec<(isize, String, String, (i32, i32, i32, i32))> {
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    let names: std::collections::HashMap<u32, String> = crate::procs::list(false).into_iter().map(|p| (p.pid, p.name.to_lowercase())).collect();
+    struct Ctx {
+        names: std::collections::HashMap<u32, String>,
+        found: Vec<(isize, String, String, (i32, i32, i32, i32))>,
+    }
+    unsafe extern "system" fn each(hwnd: HWND, data: LPARAM) -> BOOL {
+        let ctx = &mut *(data.0 as *mut Ctx);
+        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            return BOOL(1);
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        let Some(exe) = ctx.names.get(&pid).cloned() else { return BOOL(1) };
+        if !BROWSERS.contains(&exe.as_str()) {
+            return BOOL(1);
+        }
+        let len = GetWindowTextLengthW(hwnd);
+        if len == 0 {
+            return BOOL(1);
+        }
+        let mut buf = vec![0u16; len as usize + 1];
+        let n = GetWindowTextW(hwnd, &mut buf);
+        let mut r = RECT::default();
+        let _ = GetWindowRect(hwnd, &mut r);
+        ctx.found.push((hwnd.0 as isize, exe, String::from_utf16_lossy(&buf[..n as usize]), (r.left, r.top, r.right, r.bottom)));
+        BOOL(1)
+    }
+    let mut ctx = Ctx { names, found: vec![] };
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut ctx as *mut Ctx as isize));
+    }
+    ctx.found
+}
+
+fn overlap(r: (i32, i32, i32, i32), m: &Monitor) -> i64 {
+    let w = r.2.min(m.x + m.width) - r.0.max(m.x);
+    let h = r.3.min(m.y + m.height) - r.1.max(m.y);
+    (w.max(0) as i64) * (h.max(0) as i64)
+}
+
+const ADDRESS_SCRIPT: &str = r#"
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$A = [System.Windows.Automation.AutomationElement]
+$el = $A::FromHandle([IntPtr]__HWND__)
+$cond = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
+$e = $el.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+if ($e) { $p = $null; if ($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$p)) { $p.Current.Value } }
+"#;
+
+/// The front-most browser window on these monitors, and the address it shows. Only reads.
+pub fn browser_page(monitors: &[Monitor]) -> Option<BrowserPage> {
+    #[cfg(windows)]
+    {
+        for (hwnd, exe, title, rect) in browser_windows() {
+            if !monitors.iter().any(|m| overlap(rect, m) > 0) {
+                continue;
+            }
+            let script: Vec<u8> = ADDRESS_SCRIPT.replace("__HWND__", &hwnd.to_string()).encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+            let encoded = base64::engine::general_purpose::STANDARD.encode(script);
+            let value = crate::platform::run_hidden(
+                &["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &encoded],
+                Duration::from_secs(15),
+            )
+            .ok()
+            .filter(|o| o.code == 0)
+            .map(|o| o.stdout.trim().lines().next().unwrap_or("").to_string())
+            .unwrap_or_default();
+            return Some(BrowserPage { url: clean_address(&value), title: page_title(&title), browser: exe });
+        }
+    }
+    let _ = monitors;
+    None
+}
+
+#[cfg(test)]
+mod browser_tests {
+    #[test]
+    fn titles_and_addresses() {
+        assert_eq!(super::page_title("Climate - Wikipedia - Google Chrome"), "Climate - Wikipedia");
+        assert_eq!(super::page_title("Bees and 3 more pages - Personal - Microsoft\u{200b} Edge"), "Bees and 3 more pages - Personal");
+        assert_eq!(super::clean_address("en.wikipedia.org/wiki/X"), "https://en.wikipedia.org/wiki/X");
+        assert_eq!(super::clean_address("file:///C:/x.html"), "");
+        assert_eq!(super::clean_address("search words here"), "");
+    }
+}
