@@ -9,6 +9,7 @@ mod commands;
 mod controller;
 mod deskstore;
 mod filefind;
+mod filetext;
 mod fmt;
 mod gamebudget;
 mod games;

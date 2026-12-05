@@ -52,6 +52,8 @@ struct State {
     running_line: String,
     reply: (String, String, String),
     pending_tool: Option<crate::intents::ToolIntent>,
+    found_files: Vec<String>,
+    found_at: Option<Instant>,
 }
 
 pub struct Assistant {
@@ -1023,7 +1025,8 @@ impl Assistant {
                 self.local(text, s, "The journal lives in your BabySitter folder.");
             }
             "find" => self.find_files(text, &q.detail),
-            "open_number" | "summarize_number" => self.local(text, "I can't open or summarize found files in this version yet.", NOT_YET),
+            "open_number" => self.open_numbered(text, q.seconds),
+            "summarize_number" => self.summarize_numbered(text, q.seconds),
             _ => {
                 // Screen reading and watching, citations, accounts, updates, PC scans, drafts.
                 self.local(text, "I can't do that in this version of BabySitter yet.", NOT_YET);
@@ -1397,6 +1400,71 @@ impl Assistant {
 
     // ---- files ---------------------------------------------------------------------
 
+    /// The numbered search result, or None after saying why not.
+    fn numbered_found(self: &Arc<Self>, text: &str, number: i64, stale: &str, range_hint: &str) -> Option<String> {
+        let (files, at) = {
+            let st = self.st.lock();
+            (st.found_files.clone(), st.found_at)
+        };
+        if files.is_empty() {
+            self.local(text, "Nothing is on the list. Say find and a file name first.", "The search looks only in your chosen folders.");
+            return None;
+        }
+        if at.map(|t| t.elapsed() > Duration::from_secs(600)).unwrap_or(true) {
+            self.st.lock().found_files.clear();
+            self.local(text, stale, "A numbered list is good for 10 minutes.");
+            return None;
+        }
+        if number < 1 || number as usize > files.len() {
+            self.local(text, &format!("The list goes from 1 to {}.", files.len()), range_hint);
+            return None;
+        }
+        Some(files[number as usize - 1].clone())
+    }
+
+    /// Open one listed file like a double-click. A program or script is never started this way.
+    fn open_numbered(self: &Arc<Self>, text: &str, number: i64) {
+        let Some(path) = self.numbered_found(text, number, "That list is from a while ago, so nothing was opened. Say find again for a fresh one.", "Say open number and one of those.") else { return };
+        let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let speech = if crate::filetext::runs_as_program(&name) {
+            format!("{name} is a program, not a document, so it was not started. Its place is on the screen if you want it.")
+        } else if crate::paths::opening_blocked() {
+            format!("Opened {name}.") // a test run: said as usual, nothing is opened
+        } else {
+            match crate::platform::open_path(&path) {
+                Ok(()) => format!("Opened {name}."),
+                Err(e) => format!("Windows could not open {name} ({e})."),
+            }
+        };
+        self.local(text, &speech, &path);
+    }
+
+    /// Read a found Word or text file here and have the model sum it up (never uploaded).
+    fn summarize_numbered(self: &Arc<Self>, text: &str, number: i64) {
+        let Some(path) = self.numbered_found(text, number, "That list is from a while ago. Say find again for a fresh one.", "Say a number from the list.") else { return };
+        let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let body = match crate::filetext::read_file_text(std::path::Path::new(&path)) {
+            Ok(b) => b,
+            Err(e) => {
+                self.local(text, &e, &path);
+                return;
+            }
+        };
+        if body.trim().is_empty() {
+            self.local(text, &format!("{name} has no words in it that I can read."), &path);
+            return;
+        }
+        if self.ctl.state() != "on" {
+            let shown: String = body.chars().take(1200).collect();
+            self.local(text, &format!("I read {name}. Turn the AI on and ask again, and I'll sum it up."), &shown);
+            return;
+        }
+        let limit = if self.ctl.reply_mode().num_ctx <= 4096 { 6000 } else { 20000 };
+        let summary = format!("Sum up the file {name} in two or three plain sentences, then say the one thing worth acting on, if any.");
+        let cut: String = body.chars().take(limit).collect();
+        self.send_heard(&crate::intents::guarded_prompt(&summary, &cut), true);
+    }
+
     fn find_files(self: &Arc<Self>, text: &str, detail: &str) {
         let (words, exts) = crate::filefind::parse_query(detail);
         if words.is_empty() && exts.is_empty() {
@@ -1436,6 +1504,11 @@ impl Assistant {
         let first = std::path::Path::new(&found[0].1).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let s = if found.len() == 1 { format!("I found one: {first}.") } else { format!("I found {} files. The newest is {first}.", found.len()) };
         let d: Vec<String> = found.iter().enumerate().map(|(i, f)| format!("{}. {}", i + 1, f.1)).collect();
+        {
+            let mut st = self.st.lock();
+            st.found_files = found.iter().map(|f| f.1.clone()).collect();
+            st.found_at = Some(Instant::now());
+        }
         self.local(text, &s, &format!("{}\nNothing was opened.", d.join("\n")));
     }
 }
@@ -1519,6 +1592,23 @@ mod tests {
         assert_eq!(say("no thanks"), "Leaving it. Nothing was sent.");
         assert_eq!(say("search the web for rust books"), "Search your own SearXNG on this PC for rust books?");
         assert_eq!(say("yes"), "Web search is off. Turn on SearXNG in Settings. Nothing was sent.");
+        // Found files: a numbered list for 10 minutes; programs are never started; nothing opens in tests.
+        let folder = crate::paths::data_dir().join("find-test");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("chemlab notes.txt"), "Titration on Thursday.
+Bring goggles.").unwrap();
+        std::fs::write(folder.join("chemlab setup.exe"), "not a real program").unwrap();
+        a.ctl.settings.lock().search_folders = vec![folder.to_string_lossy().to_string()];
+        assert_eq!(say("open number 1"), "Nothing is on the list. Say find and a file name first.");
+        assert!(say("find chemlab").starts_with("I found 2 files."));
+        assert_eq!(say("open number 7"), "The list goes from 1 to 2.");
+        let listed = a.st.lock().found_files.clone();
+        let exe = listed.iter().position(|f| f.ends_with(".exe")).unwrap() + 1;
+        let txt = listed.iter().position(|f| f.ends_with(".txt")).unwrap() + 1;
+        assert!(say(&format!("open number {exe}")).contains("is a program, not a document, so it was not started"));
+        assert_eq!(say(&format!("open number {txt}")), "Opened chemlab notes.txt.");
+        assert_eq!(say(&format!("summarize number {txt}")), "I read chemlab notes.txt. Turn the AI on and ask again, and I'll sum it up.");
+        let _ = std::fs::remove_dir_all(&folder);
         assert!(load_list("schedule.json").is_empty());
         // A reminder two seconds out rings by itself.
         let spoken = say("remind me in 2 seconds to stretch");
