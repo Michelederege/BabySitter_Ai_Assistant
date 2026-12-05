@@ -79,3 +79,48 @@ char *bs_recognize(const void *rec, const float *samples, int n) {
 
 void bs_recognizer_free(const void *rec) { if (lib && rec) p_destroy_rec((const SherpaOnnxOfflineRecognizer *)rec); }
 void bs_free(char *p) { free(p); }
+
+/* ---- Silero voice detector (sherpa-onnx's VAD) ---- */
+typedef const SherpaOnnxVoiceActivityDetector *(*create_vad_t)(const SherpaOnnxVadModelConfig *, float);
+typedef void (*destroy_vad_t)(const SherpaOnnxVoiceActivityDetector *);
+typedef void (*vad_accept_t)(const SherpaOnnxVoiceActivityDetector *, const float *, int32_t);
+typedef int32_t (*vad_detected_t)(const SherpaOnnxVoiceActivityDetector *);
+typedef void (*vad_clear_t)(const SherpaOnnxVoiceActivityDetector *);
+
+/* A detector for 16 kHz audio, or NULL. */
+const void *bs_vad_create(const char *model) {
+    if (!lib) return NULL;
+    create_vad_t create = (create_vad_t)GetProcAddress(lib, "SherpaOnnxCreateVoiceActivityDetector");
+    if (!create) return NULL;
+    SherpaOnnxVadModelConfig c;
+    memset(&c, 0, sizeof c);
+    c.silero_vad.model = model;
+    c.silero_vad.threshold = 0.5f;
+    c.silero_vad.min_silence_duration = 0.1f;
+    c.silero_vad.min_speech_duration = 0.05f;
+    c.silero_vad.window_size = 512;
+    c.silero_vad.max_speech_duration = 20.0f;
+    c.sample_rate = 16000;
+    c.num_threads = 1;
+    c.provider = "cpu";
+    return create(&c, 30.0f);
+}
+
+/* Feed 16 kHz samples; 1 when the detector hears speech now. Finished segments are dropped. */
+int bs_vad_speech(const void *vad, const float *samples, int n) {
+    if (!lib || !vad) return 0;
+    vad_accept_t accept = (vad_accept_t)GetProcAddress(lib, "SherpaOnnxVoiceActivityDetectorAcceptWaveform");
+    vad_detected_t detected = (vad_detected_t)GetProcAddress(lib, "SherpaOnnxVoiceActivityDetectorDetected");
+    vad_clear_t clear = (vad_clear_t)GetProcAddress(lib, "SherpaOnnxVoiceActivityDetectorClear");
+    if (!accept || !detected) return 0;
+    accept((const SherpaOnnxVoiceActivityDetector *)vad, samples, n);
+    int on = detected((const SherpaOnnxVoiceActivityDetector *)vad) != 0;
+    if (!on && clear) clear((const SherpaOnnxVoiceActivityDetector *)vad);
+    return on;
+}
+
+void bs_vad_free(const void *vad) {
+    if (!lib || !vad) return;
+    destroy_vad_t destroy = (destroy_vad_t)GetProcAddress(lib, "SherpaOnnxDestroyVoiceActivityDetector");
+    if (destroy) destroy((const SherpaOnnxVoiceActivityDetector *)vad);
+}

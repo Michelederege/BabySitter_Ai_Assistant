@@ -371,9 +371,9 @@ impl Assistant {
 
     /// Start or stop listening for the keyword, by the setting (only while the AI is on).
     pub fn sync_keyword(self: &Arc<Self>) {
-        let (on, keyword, mic) = {
+        let (on, keyword, mic, extras) = {
             let s = self.ctl.settings.lock();
-            (s.keyword_listening, s.keyword.clone(), s.microphone.clone())
+            (s.keyword_listening, s.keyword.clone(), s.microphone.clone(), crate::keyword::Extras::from_settings(&s))
         };
         if !on || self.ctl.state() != "on" {
             crate::keyword::stop();
@@ -385,8 +385,15 @@ impl Assistant {
             std::thread::spawn(move || me.on_voice_phrase(&vosk, clip, keyword));
         });
         let me2 = self.clone();
-        let on_status: crate::keyword::OnStatus = Arc::new(move |status| me2.emit("keyword", json!(status)));
-        if let Err(e) = crate::keyword::start(&keyword, &mic, on_phrase, on_status) {
+        let on_status: crate::keyword::OnStatus = Arc::new(move |status| {
+            if status == "talk_over" {
+                // Heard over the voice (echo subtraction and talk-over both on): stop talking.
+                crate::voice::speaker().stop();
+                me2.phase("Stopped. I heard you over the voice.");
+            }
+            me2.emit("keyword", json!(status));
+        });
+        if let Err(e) = crate::keyword::start(&keyword, &mic, extras, on_phrase, on_status) {
             self.emit("keyword", json!("error"));
             self.phase(&format!("Keyword listening is off: {e}"));
         }

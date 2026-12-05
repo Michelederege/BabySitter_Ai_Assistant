@@ -40,6 +40,8 @@ pub fn library_folder() -> Option<PathBuf> {
     places.into_iter().find(|p| p.join("sherpa-onnx-c-api.dll").is_file())
 }
 
+pub fn find_file(folder: &Path, prefix: &str, ext: &str) -> Option<PathBuf> { find(folder, prefix, ext) }
+
 fn find(folder: &Path, prefix: &str, ext: &str) -> Option<PathBuf> {
     let mut stack = vec![folder.to_path_buf()];
     while let Some(d) = stack.pop() {
@@ -107,10 +109,11 @@ fn threads() -> i32 {
     (n / 2).clamp(1, 4) as i32
 }
 
-fn load() -> Result<(), String> { load_from(&models_root()) }
-
-fn load_from(data: &Path) -> Result<(), String> {
-    if ENGINE.lock().is_some() {
+/// Load sherpa-onnx itself (once). Parakeet, Moonshine, the voices and the detector all use it.
+pub fn library() -> Result<(), String> {
+    static LOADED: Mutex<bool> = Mutex::new(false);
+    let mut done = LOADED.lock();
+    if *done {
         return Ok(());
     }
     let folder = library_folder().ok_or("The speech recognition library isn't on this PC yet.")?;
@@ -118,6 +121,17 @@ fn load_from(data: &Path) -> Result<(), String> {
     if r != 0 {
         return Err(format!("The speech recognition library could not be loaded from {} (code {r}).", folder.display()));
     }
+    *done = true;
+    Ok(())
+}
+
+fn load() -> Result<(), String> { load_from(&models_root()) }
+
+fn load_from(data: &Path) -> Result<(), String> {
+    if ENGINE.lock().is_some() {
+        return Ok(());
+    }
+    library()?;
     let files = parakeet_files_in(data).ok_or("The Parakeet hearing pack isn't downloaded yet.")?;
     let c: Vec<std::ffi::CString> = files.iter().map(|p| std::ffi::CString::new(p.to_string_lossy().as_bytes()).unwrap_or_default()).collect();
     let rec = unsafe { bs_parakeet_create(c[0].as_ptr(), c[1].as_ptr(), c[2].as_ptr(), c[3].as_ptr(), threads()) };

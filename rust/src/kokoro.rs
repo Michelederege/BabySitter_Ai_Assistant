@@ -527,6 +527,7 @@ impl Player {
                 }
                 std::thread::sleep(Duration::from_millis(3));
             }
+            crate::turntaking::publish_playback(chunk);
             let mut q = self.queue.lock();
             for s in chunk {
                 for _ in 0..self.channels {

@@ -364,6 +364,12 @@ impl Rec {
         let v = vosk().unwrap();
         unsafe { (v.accept)(self.0, pcm.as_ptr() as *const c_char, (pcm.len() * 2) as c_int) != 0 }
     }
+    /// Smart Turn's endpointer delays.
+    fn tune(&self, d: (f32, f32, f32)) {
+        if let Some(f) = vosk().unwrap().delays {
+            unsafe { f(self.0, d.0, d.1, d.2) };
+        }
+    }
     fn text(&self, which: u8) -> String {
         let v = vosk().unwrap();
         let p = unsafe {
@@ -393,6 +399,37 @@ static FOLLOWUP_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
 static YES_NO: AtomicBool = AtomicBool::new(false);
 static PAUSED: AtomicBool = AtomicBool::new(false);
 
+/// The listening extras (Settings, Voice), read when listening starts.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Extras {
+    pub vad: bool,
+    pub smart_turn: bool,
+    pub echo_cancel: bool,
+    /// Talk-over: only with echo subtraction on (shell.py).
+    pub talk_over: bool,
+}
+
+impl Extras {
+    pub fn from_settings(s: &crate::settings::Settings) -> Extras {
+        Extras { vad: s.vad_enabled, smart_turn: s.smart_turn, echo_cancel: s.echo_cancel, talk_over: s.talk_over && s.echo_cancel }
+    }
+}
+
+/// The chunk to recognize, and whether echo subtraction ran (KeywordListener._hear).
+fn hear(chunk: &[i16], x: Extras) -> (Vec<i16>, bool) {
+    if !x.echo_cancel && !x.talk_over && !x.vad {
+        return (chunk.to_vec(), false);
+    }
+    crate::turntaking::prepare_chunk(chunk, x.echo_cancel, &crate::turntaking::latest_playback())
+}
+
+fn is_speech(vad: &mut Option<crate::turntaking::Vad>, chunk: &[i16]) -> bool {
+    match vad {
+        Some(v) => v.speech(chunk),
+        None => crate::turntaking::is_speech(chunk),
+    }
+}
+
 pub fn running() -> bool { STOP.lock().as_ref().map(|s| !s.load(Ordering::SeqCst)).unwrap_or(false) }
 
 /// For a few seconds after an answer, a normal sentence counts without the keyword.
@@ -414,7 +451,7 @@ pub fn stop() {
 }
 
 /// Start listening for the keyword (a fresh listener replaces an old one).
-pub fn start(keyword: &str, mic: &str, on_phrase: OnPhrase, on_status: OnStatus) -> Result<(), String> {
+pub fn start(keyword: &str, mic: &str, extras: Extras, on_phrase: OnPhrase, on_status: OnStatus) -> Result<(), String> {
     if let Some(why) = missing() {
         return Err(why);
     }
@@ -428,7 +465,7 @@ pub fn start(keyword: &str, mic: &str, on_phrase: OnPhrase, on_status: OnStatus)
         .spawn(move || {
             let mut deaths = 0;
             while !flag.load(Ordering::SeqCst) {
-                match listen(&keyword, &mic, &flag, &on_phrase, &on_status) {
+                match listen(&keyword, &mic, extras, &flag, &on_phrase, &on_status) {
                     Ok(()) => break,
                     Err(e) => {
                         crate::logsetup::error(format!("Keyword listening: {e}"));
@@ -555,6 +592,7 @@ struct Window {
     echo_until: Instant,
     heard_voice: bool,
     started_in_window_at: Option<Instant>,
+    barged_at: Option<Instant>,
 }
 
 impl Window {
@@ -562,11 +600,14 @@ impl Window {
         let now = Instant::now();
         if self.was_speaking && !speaking {
             self.was_speaking = false;
-            // It finished by itself: what the recognizer holds is its own voice.
-            self.echo_until = now + Duration::from_millis(400);
-            self.heard_voice = false;
-            self.started_in_window_at = None;
-            return "reset";
+            // Cut off by talking over it: the words that interrupted it are kept.
+            if self.barged_at.map(|t| t.elapsed() > Duration::from_secs(2)).unwrap_or(true) {
+                // It finished by itself: what the recognizer holds is its own voice.
+                self.echo_until = now + Duration::from_millis(400);
+                self.heard_voice = false;
+                self.started_in_window_at = None;
+                return "reset";
+            }
         }
         if speaking {
             self.was_speaking = true;
@@ -580,6 +621,9 @@ impl Window {
         }
         "feed"
     }
+    fn barged(&mut self) {
+        self.barged_at = Some(Instant::now());
+    }
     fn finish(&mut self, followup: bool) -> (bool, bool) {
         let late = self.started_in_window_at.map(|t| t.elapsed() <= Duration::from_secs(10)).unwrap_or(false);
         let clean = !self.heard_voice;
@@ -589,7 +633,7 @@ impl Window {
     }
 }
 
-fn listen(keyword: &str, mic: &str, stop: &AtomicBool, on_phrase: &OnPhrase, on_status: &OnStatus) -> Result<(), String> {
+fn listen(keyword: &str, mic: &str, extras: Extras, stop: &AtomicBool, on_phrase: &OnPhrase, on_status: &OnStatus) -> Result<(), String> {
     vosk()?;
     let path = CString::new(model_dir().to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
     let started = Instant::now();
@@ -601,7 +645,12 @@ fn listen(keyword: &str, mic: &str, stop: &AtomicBool, on_phrase: &OnPhrase, on_
     let (_stream, audio, died) = open_mic(mic)?;
     let mut rec = Rec::new(&model);
     let mut utterance: Vec<i16> = Vec::new();
-    let mut window = Window { was_speaking: false, echo_until: Instant::now(), heard_voice: false, started_in_window_at: None };
+    let mut window = Window { was_speaking: false, echo_until: Instant::now(), heard_voice: false, started_in_window_at: None, barged_at: None };
+    let mut vad = crate::turntaking::open_vad(extras.vad);
+    if let Some(v) = &vad {
+        crate::logsetup::info(format!("Voice detector: {}", v.id()));
+    }
+    let mut hot = 0u32;
     let (mut silent_seen, mut silence_done) = (0usize, false);
     let mut quiet_gaps = 0;
     on_status("armed");
@@ -636,12 +685,24 @@ fn listen(keyword: &str, mic: &str, stop: &AtomicBool, on_phrase: &OnPhrase, on_
             let cut = utterance.len() - 16000 * 20;
             utterance.drain(..cut);
         }
+        let (chunk, echoed) = hear(&chunk, extras);
         let speaking = crate::voice::speaker().speaking();
         let followup = followup_open();
-        match window.chunk(speaking, followup, followup && rms(&chunk) >= 500.0) {
+        let speech_now = followup && if extras.vad { is_speech(&mut vad, &chunk) } else { rms(&chunk) >= 500.0 };
+        match window.chunk(speaking, followup, speech_now) {
             "reset" => { rec = Rec::new(&model); utterance.clear(); continue; }
             "skip" => { utterance.clear(); continue; }
             _ => {}
+        }
+        if echoed {
+            let tripped;
+            (tripped, hot) = crate::turntaking::barge_in(crate::turntaking::rms(&chunk), true, extras.talk_over, hot);
+            if tripped {
+                // Once per interruption; the words that interrupted still go to the recognizer.
+                hot = 0;
+                window.barged();
+                on_status("talk_over");
+            }
         }
         if !rec.accept(&chunk) {
             continue;
@@ -666,7 +727,7 @@ fn listen(keyword: &str, mic: &str, stop: &AtomicBool, on_phrase: &OnPhrase, on_
         let mut clip = clip;
         if command.is_empty() {
             on_status("capturing");
-            let (c, more) = capture_question(&model, &audio, stop);
+            let (c, more) = capture_question(&model, &audio, stop, extras, &mut vad);
             command = c;
             clip.extend(more);
         }
@@ -682,18 +743,39 @@ fn listen(keyword: &str, mic: &str, stop: &AtomicBool, on_phrase: &OnPhrase, on_
 }
 
 /// Only the keyword was heard: the question follows within 8 seconds.
-fn capture_question(model: &Model, audio: &std::sync::mpsc::Receiver<Vec<i16>>, stop: &AtomicBool) -> (String, Vec<i16>) {
+fn capture_question(model: &Model, audio: &std::sync::mpsc::Receiver<Vec<i16>>, stop: &AtomicBool, x: Extras, vad: &mut Option<crate::turntaking::Vad>) -> (String, Vec<i16>) {
+    use crate::turntaking::{endpoint_delays, finished_by_silence};
     let rec = Rec::new(model);
+    if let Some(d) = endpoint_delays(x.smart_turn, 0) {
+        rec.tune(d);
+    }
     let deadline = Instant::now() + Duration::from_secs(8);
     let mut captured = Vec::new();
+    let mut quiet = 0u32;
     while Instant::now() < deadline && !stop.load(Ordering::SeqCst) {
         let Ok(chunk) = audio.recv_timeout(Duration::from_millis(200)) else { continue };
         captured.extend_from_slice(&chunk);
+        let (chunk, _) = hear(&chunk, x);
+        if x.vad || x.smart_turn {
+            if is_speech(vad, &chunk) { quiet = 0 } else { quiet += 1 }
+        }
         if rec.accept(&chunk) {
             let text = rec.text(0);
             if !text.is_empty() && text != "[unk]" {
                 return (text, captured);
             }
+        }
+        if !x.vad && !x.smart_turn {
+            continue;
+        }
+        let heard_words = rec.text(1).split_whitespace().count();
+        if x.smart_turn && heard_words > 0 {
+            if let Some(d) = endpoint_delays(true, heard_words) {
+                rec.tune(d);
+            }
+        }
+        if finished_by_silence(quiet, heard_words, x.smart_turn, x.vad) {
+            break;
         }
     }
     let last = rec.text(2);
@@ -729,5 +811,28 @@ mod tests {
         assert!((super::ratio("kari", "kori") - 0.75).abs() < 1e-9);
         assert!((super::ratio("abcd", "bcde") - 0.75).abs() < 1e-9);
         assert_eq!(super::ratio("", "abc"), 0.0);
+    }
+}
+
+/// The real listener on a test recording, with every extra on. Run by hand:
+/// BABYSITTER_FAKE_MIC=<wav> cargo test listens_with_extras -- --ignored --nocapture
+#[cfg(test)]
+mod live {
+    #[test]
+    #[ignore]
+    fn listens_with_extras() {
+        use std::sync::{Arc, Mutex};
+        let got: Arc<Mutex<Vec<String>>> = Arc::default();
+        let g = got.clone();
+        let on_phrase: super::OnPhrase = Arc::new(move |t, _clip, kw| g.lock().unwrap().push(format!("{t} (keyword {kw})")));
+        let statuses: Arc<Mutex<Vec<String>>> = Arc::default();
+        let s2 = statuses.clone();
+        let on_status: super::OnStatus = Arc::new(move |s| s2.lock().unwrap().push(s.to_string()));
+        let extras = super::Extras { vad: true, smart_turn: true, echo_cancel: true, talk_over: true };
+        super::start("baby sitter", "", extras, on_phrase, on_status).expect("start");
+        std::thread::sleep(std::time::Duration::from_secs(10));
+        super::stop();
+        eprintln!("phrases: {:?}\nstatuses: {:?}", got.lock().unwrap(), statuses.lock().unwrap());
+        assert!(!got.lock().unwrap().is_empty());
     }
 }

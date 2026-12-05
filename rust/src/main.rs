@@ -53,6 +53,7 @@ mod timeutil;
 mod voice;
 mod fillers;
 mod social;
+mod turntaking;
 mod packs;
 mod winhotkey;
 mod wishlist;
@@ -395,7 +396,7 @@ fn set_setting(app: AppHandle, s: State<Shared>, key: String, value: Value) -> R
             let next = settings::settings_from_map(&map);
             *ctl.settings.lock() = next;
             ctl.save();
-            if key == "keyword_listening" || key == "keyword" || key == "microphone" {
+            if ["keyword_listening", "keyword", "microphone", "vad_enabled", "smart_turn", "echo_cancel", "talk_over"].contains(&key.as_str()) {
                 let a = s.a.clone();
                 std::thread::spawn(move || a.sync_keyword());
             }

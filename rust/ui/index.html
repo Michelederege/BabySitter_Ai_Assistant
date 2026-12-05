@@ -192,6 +192,12 @@
             <label class="check"><input type="checkbox" data-set="keyword_listening">Listen for the keyword while the AI is on</label>
             <div class="field"><label>Keyword</label><input data-set-text="keyword" placeholder="baby sitter"></div>
             <p class="hint" id="keyword-note">Say it, then your question, without touching anything. The name you gave BabySitter works too. Everything is heard on this PC.</p>
+            <h3>LISTENING EXTRAS</h3>
+            <p class="hint">These stay off until you turn them on. Silero is used only when its file is already in your BabySitter folder. Otherwise a quiet-versus-loud check on the processor is used. None of this uses the graphics card.</p>
+            <label class="check" title="Off by default. Put silero_vad.onnx in models/silero to use Silero."><input type="checkbox" data-set="vad_enabled">Use Silero, or the processor check, to notice speech</label>
+            <label class="check" title="Off by default. A short question still waits a little longer."><input type="checkbox" data-set="smart_turn">Smart Turn: end the question sooner after a longer sentence</label>
+            <label class="check" title="Off by default. This is a simple subtract, not a studio canceller."><input type="checkbox" data-set="echo_cancel">Subtract BabySitter's own voice from the microphone</label>
+            <label class="check" title="Off by default. It only works while echo cancellation is also on."><input type="checkbox" data-set="talk_over">Let me talk over a reply</label>
           </section>
           <section data-s="brain">
             <h2>Brain</h2>
