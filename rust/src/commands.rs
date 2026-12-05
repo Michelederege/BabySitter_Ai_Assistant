@@ -1674,7 +1674,10 @@ mod parity {
                             // A clock time ("at 3 pm") is the same moment; a span ("in 20 minutes") is the same
                             // distance from the moment each side was asked.
                             let (pa, pb) = (crate::timeutil::parse_iso(a), crate::timeutil::parse_iso(b));
-                            let same_moment = matches!((pa, pb), (Some(x), Some(y)) if (x - y).num_seconds().abs() <= 120);
+                            // A clock time that had not passed when the reference was made, but has now,
+                            // rolls to tomorrow on both sides: the same time of day a day later.
+                            let same_moment = matches!((pa, pb), (Some(x), Some(y)) if (x - y).num_seconds().abs() <= 120
+                                || ((y - x).num_seconds() - 86_400).abs() <= 120 && y > Local::now() && x < Local::now());
                             let same_span = match (case["q_when_offset"].as_i64(), pb) {
                                 (Some(off), Some(y)) => ((y - Local::now()).num_seconds() - off).abs() <= 120,
                                 _ => false,
