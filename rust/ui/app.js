@@ -556,3 +556,16 @@ document.addEventListener("keydown", (e) => {
   if (st.settings.orb_always_on_top) invoke("show_orb", { show: true });
   $("typed").focus();
 })();
+
+// ---- Home Assistant token: encrypted on this PC, never shown again ----
+async function homeTokenNote(r) {
+  const res = r || (await invoke("home_token", { token: null }));
+  $("home-note").textContent = res.saved ? "A token is saved, encrypted for your Windows user." : "No token saved.";
+}
+$("b-home-token").onclick = async () => {
+  const box = $("home-token");
+  try { await homeTokenNote(await invoke("home_token", { token: box.value.trim() || "x" })); box.value = ""; toast("Saved."); }
+  catch (e) { toast(String(e)); }
+};
+$("b-home-forget").onclick = async () => { await homeTokenNote(await invoke("home_token", { token: "" })); toast("The token was removed."); };
+homeTokenNote();

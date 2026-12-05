@@ -16,6 +16,7 @@ mod games;
 mod goals;
 mod gpu;
 mod hearing;
+mod home;
 mod intents;
 mod keyword;
 mod weather;
@@ -183,6 +184,16 @@ fn listen_stop(s: State<Shared>) {
 }
 
 #[tauri::command]
+fn home_token(token: Option<String>) -> Result<Value, String> {
+    match token {
+        Some(t) if t.is_empty() => home::forget_token(),
+        Some(t) => home::save_token(&t)?,
+        None => {}
+    }
+    Ok(json!({"saved": home::has_token()}))
+}
+
+#[tauri::command]
 fn microphones() -> Vec<String> { hearing::microphones() }
 
 #[tauri::command]
@@ -323,6 +334,13 @@ fn set_setting(app: AppHandle, s: State<Shared>, key: String, value: Value) -> R
         "start_with_windows" => ctl.set_autostart(value.as_bool().unwrap_or(false)),
         "keep_off_game_cores" => ctl.set_core_avoidance(value.as_bool().unwrap_or(false)),
         "context_tokens" => ctl.set_context(value.as_u64().unwrap_or(0) as u32),
+        "home_url" => {
+            let raw = value.as_str().unwrap_or("").trim().to_string();
+            let clean = if raw.is_empty() { String::new() } else { home::clean_base_url(&raw)? };
+            ctl.settings.lock().home_url = clean.clone();
+            ctl.save();
+            if clean.is_empty() { String::new() } else { format!("Saved: {clean}.") }
+        }
         _ => {
             let mut map = match serde_json::to_value(&*ctl.settings.lock()) {
                 Ok(Value::Object(m)) => m,
@@ -469,7 +487,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .manage(Shared { a: a.clone() })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(tauri::generate_handler![home_token, 
             listen_start, listen_stop, microphones,
             app_state, send_line, power, stop, pin_reply, fresh_start, copy_text, speak_text, briefing, start_timer,
             list_items, list_add, list_update, list_remove, reminder_lines, goal_rows, request_lines, request_remove,

@@ -1,0 +1,170 @@
+{
+ "states": [
+  {
+   "entity_id": "light.kitchen",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Kitchen Light"
+   }
+  },
+  {
+   "entity_id": "light.bedroom_lamp",
+   "state": "on",
+   "attributes": {
+    "friendly_name": "Bedroom Lamp"
+   }
+  },
+  {
+   "entity_id": "switch.desk_fan_plug",
+   "state": "off",
+   "attributes": {
+    "friendly_name": "Desk fan plug"
+   }
+  },
+  {
+   "entity_id": "fan.living_room",
+   "state": "off",
+   "attributes": {}
+  },
+  {
+   "entity_id": "cover.garage_door",
+   "state": "closed",
+   "attributes": {
+    "friendly_name": "Garage Door"
+   }
+  },
+  {
+   "entity_id": "media_player.spotify",
+   "state": "paused",
+   "attributes": {
+    "friendly_name": "Spotify"
+   }
+  },
+  {
+   "entity_id": "media_player.kitchen_speaker",
+   "state": "playing",
+   "attributes": {
+    "friendly_name": "Kitchen speaker"
+   }
+  },
+  {
+   "entity_id": "sensor.temp",
+   "state": "21",
+   "attributes": {
+    "friendly_name": "Temp"
+   }
+  }
+ ],
+ "plans": [
+  [
+   "turn on the kitchen light",
+   "light|turn_on|light.kitchen|Turn on Kitchen Light?"
+  ],
+  [
+   "turn off the lights in the bedroom",
+   "light|turn_off|light.bedroom_lamp|Turn off Bedroom Lamp?"
+  ],
+  [
+   "switch the desk fan on",
+   "switch|turn_on|switch.desk_fan_plug|Turn on Desk fan plug?"
+  ],
+  [
+   "turn on the living room fan",
+   "fan|turn_on|fan.living_room|Turn on living room?"
+  ],
+  [
+   "turn on the garage",
+   "cover|open_cover|cover.garage_door|Open cover Garage Door?"
+  ],
+  [
+   "turn off the garage door",
+   "cover|close_cover|cover.garage_door|Close cover Garage Door?"
+  ],
+  [
+   "play music",
+   "media_player|media_play|media_player.kitchen_speaker|Play Kitchen speaker?"
+  ],
+  [
+   "next song",
+   "media_player|media_next_track|media_player.kitchen_speaker|Skip to the next song on Kitchen speaker?"
+  ],
+  [
+   "turn the music down",
+   "media_player|volume_down|media_player.kitchen_speaker|Turn down Kitchen speaker?"
+  ],
+  [
+   "turn on the ai",
+   ""
+  ],
+  [
+   "turn off it",
+   ""
+  ],
+  [
+   "turn on the porch",
+   ""
+  ],
+  [
+   "switch on my bedroom lamp",
+   "light|turn_on|light.bedroom_lamp|Turn on Bedroom Lamp?"
+  ],
+  [
+   "turn the kitchen on",
+   "light|turn_on|light.kitchen|Turn on Kitchen Light?"
+  ],
+  [
+   "pause the music",
+   "media_player|media_pause|media_player.kitchen_speaker|Pause Kitchen speaker?"
+  ]
+ ],
+ "urls": [
+  [
+   "homeassistant.local:8123",
+   "http://homeassistant.local:8123"
+  ],
+  [
+   "http://192.168.1.10:8123/",
+   "http://192.168.1.10:8123"
+  ],
+  [
+   "https://10.0.0.2",
+   "https://10.0.0.2"
+  ],
+  [
+   "homeassistant",
+   "http://homeassistant"
+  ],
+  [
+   "http://user:pw@192.168.1.2",
+   "ERR Use an address like homeassistant.local:8123, with no name or password in it."
+  ],
+  [
+   "8.8.8.8",
+   "ERR That address is not on your home network, so BabySitter will not talk to it."
+  ],
+  [
+   "http://172.20.1.1:8123",
+   "http://172.20.1.1:8123"
+  ],
+  [
+   "http://172.40.1.1",
+   "ERR That address is not on your home network, so BabySitter will not talk to it."
+  ],
+  [
+   "ftp://192.168.1.1",
+   "ERR Use an address like homeassistant.local:8123, with no name or password in it."
+  ],
+  [
+   "",
+   "ERR Type the Home Assistant address, such as homeassistant.local:8123."
+  ],
+  [
+   "http://[fe80::1]:8123",
+   "http://fe80::1:8123"
+  ],
+  [
+   "127.0.0.1:8123",
+   "http://127.0.0.1:8123"
+  ]
+ ]
+}

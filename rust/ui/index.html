@@ -220,8 +220,15 @@
           </section>
           <section data-s="accounts">
             <h2>Accounts and home</h2>
-            <p class="hint">Google, Microsoft, Blackboard, weather and Home Assistant come in a later version of the Rust app. Your saved choices stay as they are.</p>
-            <div class="field"><label>Weather place</label><input data-set-text="weather_place" placeholder="City"></div>
+            <p class="hint">Google, Microsoft and Blackboard come in a later version of the Rust app. Your saved choices stay as they are.</p>
+            <div class="field"><label>Weather place</label><input data-set-text="weather_place" placeholder="City"><p class="hint">Sent to Open-Meteo only when you ask for the weather and say yes.</p></div>
+            <label class="check"><input type="checkbox" data-set="searx_enabled">Web search through my own SearXNG</label>
+            <div class="row"><span>Port on this PC</span><input data-set-text="searx_port" style="width:90px" placeholder="8080"></div>
+            <div class="field"><label>Home Assistant address</label><input data-set-text="home_url" placeholder="homeassistant.local:8123"><p class="hint">Only an address on your home network is accepted.</p></div>
+            <div class="field"><label>Home Assistant token</label>
+              <div class="row" style="flex-wrap:nowrap"><input id="home-token" type="password" placeholder="Long-lived access token"><button class="btn" id="b-home-token">Save</button><button class="btn" id="b-home-forget">Forget</button></div>
+              <p class="hint" id="home-note"></p></div>
+            <div class="field"><label>Music player (optional)</label><input data-set-text="home_music_entity" placeholder="media_player.kitchen"></div>
           </section>
           <section data-s="alerts">
             <h2>Alerts and quiet hours</h2>

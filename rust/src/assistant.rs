@@ -73,6 +73,8 @@ struct State {
     suggested: Option<(QuickCommand, String)>,
     /// The newest line sent; a slow suggestion for an older line is dropped.
     latest_line: String,
+    /// A Home Assistant command, planned here, waiting for a yes.
+    house_command: Option<crate::home::HomeCommand>,
 }
 
 pub struct Assistant {
@@ -740,10 +742,41 @@ impl Assistant {
                         self.offer_tool(intent, text);
                         true
                     }
-                    None => self.maybe_suggest(text),
+                    None => self.maybe_house(text) || self.maybe_suggest(text),
                 }
             }
         }
+    }
+
+    /// A switch or music command, said by you. Planned here, done only after your yes.
+    fn maybe_house(self: &Arc<Self>, text: &str) -> bool {
+        if crate::home::parse_house(text).is_none() {
+            return false;
+        }
+        let (base, music) = {
+            let s = self.ctl.settings.lock();
+            (s.home_url.clone(), s.home_music_entity.clone())
+        };
+        if base.is_empty() || !crate::home::has_token() {
+            return false; // no house set up: the words go to the model as an ordinary question
+        }
+        self.set_reply(text, "Looking in Home Assistant…", "Only your own network. Nothing changes until you say yes.");
+        let me = self.clone();
+        let heard = text.to_string();
+        std::thread::spawn(move || {
+            let token = crate::home::load_token();
+            let planned = crate::home::list_entities(&base, &token).map(|e| crate::home::plan(&heard, &e, &music));
+            match planned {
+                Err(e) => me.local(&heard, &e, ""),
+                Ok(None) => me.local(&heard, "I couldn't find that in Home Assistant. Nothing was changed.", ""),
+                Ok(Some(c)) => {
+                    let intent = crate::intents::ToolIntent { kind: "home".into(), action_id: String::new(), query: c.entity_id.clone(), ask: c.ask(), summary: String::new() };
+                    me.st.lock().house_command = Some(c);
+                    me.offer_tool(intent, &heard);
+                }
+            }
+        });
+        true
     }
 
     /// No command matched, but it sounds like one: the model on this PC says which command
@@ -843,6 +876,12 @@ impl Assistant {
             return;
         }
         match intent.kind.as_str() {
+            "home" => {
+                let Some(c) = self.st.lock().house_command.take() else { return };
+                let base = self.ctl.settings.lock().home_url.clone();
+                let said = crate::home::run(&c, &base, &crate::home::load_token()).unwrap_or_else(|e| e);
+                self.local(&c.name, &said, "Home Assistant on your own network.");
+            }
             "command" => {
                 let held = self.st.lock().suggested.take();
                 if let Some((parsed, command)) = held {
