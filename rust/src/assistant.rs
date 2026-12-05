@@ -1296,6 +1296,20 @@ impl Assistant {
             "open_number" => self.open_numbered(text, q.seconds),
             "mail" | "calendar" | "drive" | "school_mail" | "blackboard" => self.refresh_inbox(text, k),
             "drive_text" => self.read_drive_file(text, &q.detail),
+            "check_update" => {
+                self.set_reply(text, "Checking for updates…", "Checking Origin main / GitHub Releases.");
+                let (me, text) = (self.clone(), text.to_string());
+                std::thread::spawn(move || {
+                    let s = match crate::updates::check() { Ok(p) => p.summary, Err(e) => e };
+                    me.local(&text, &s, "Nothing was changed.");
+                });
+            }
+            "apply_update" => {
+                // The window shows what would change and asks first; nothing is installed by voice alone.
+                self.emit("show_window", json!("settings"));
+                self.emit("update_offer", json!(null));
+                self.local(text, "I'll check for an update and show you what would change before anything is installed.", "");
+            }
             "summarize_number" => self.summarize_numbered(text, q.seconds),
             _ => {
                 // Screen reading and watching, citations, accounts, updates, PC scans, drafts.

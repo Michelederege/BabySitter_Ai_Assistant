@@ -746,3 +746,30 @@ listen("inbox", (rows) => showInbox(rows));
 listen("accounts_note", (t) => { $("acct-note").textContent = t; });
 listen("changed", (w) => { if (w === "accounts" || w === "settings") loadAccounts(); });
 loadAccounts();
+
+// ---- updates ---------------------------------------------------------------------------
+let UPDATE = null;
+async function checkUpdates() {
+  $("upd-note").textContent = "Checking for updates…";
+  $("b-upd-go").style.display = "none";
+  try {
+    UPDATE = await invoke("update_check");
+    $("upd-note").textContent = UPDATE.summary;
+    $("b-upd-go").style.display = UPDATE.can_install ? "" : "none";
+  } catch (e) { $("upd-note").textContent = String(e); }
+  return UPDATE;
+}
+async function installUpdate() {
+  if (!UPDATE || !UPDATE.can_install) return;
+  const ok = await dialog(`Update to ${UPDATE.target}?`, UPDATE.confirm, [["Not now", false], ["Update and restart", true, true]]);
+  if (!ok) { $("upd-note").textContent = "Nothing was changed."; return; }
+  try { await invoke("update_install"); $("upd-note").textContent = "Updating…"; } catch (e) { $("upd-note").textContent = String(e); }
+}
+$("b-upd-check").onclick = () => checkUpdates();
+$("b-upd-go").onclick = () => installUpdate();
+listen("update_progress", (t) => { $("upd-note").textContent = t; });
+listen("update_offer", async () => {
+  go("settings"); document.querySelector('#snav [data-s=updates]').click();
+  const plan = await checkUpdates();
+  if (plan && plan.can_install) installUpdate();
+});

@@ -6,6 +6,12 @@ fn main() {
     println!("cargo:rerun-if-changed=native/hear_shim.c");
     println!("cargo:rerun-if-changed=native/sherpa-c-api.h");
     copy_speech_libraries();
+    // The commit this exe is built from, so the updater knows how far behind it is.
+    let commit = std::process::Command::new("git").args(["rev-parse", "HEAD"]).output().ok()
+        .filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    println!("cargo:rustc-env=BABYSITTER_COMMIT={commit}");
+    println!("cargo:rerun-if-changed=../.git/HEAD");
+    println!("cargo:rerun-if-changed=../.git/refs/heads");
     tauri_build::build()
 }
 

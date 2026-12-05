@@ -59,6 +59,7 @@ mod piper;
 mod supertonic;
 mod natural;
 mod accounts;
+mod updates;
 mod packs;
 mod winhotkey;
 mod wishlist;
@@ -607,6 +608,46 @@ fn blackboard_delete(app: AppHandle, s: State<Shared>) -> String {
 #[tauri::command]
 fn inbox_check(s: State<Shared>) { s.a.refresh_inbox("Check now", "mail"); }
 
+// ---- updates ----------------------------------------------------------------------------
+
+static UPDATE_PLAN: parking_lot::Mutex<Option<updates::Plan>> = parking_lot::Mutex::new(None);
+static UPDATE_JOB: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Check Origin main (or GitHub Releases). Reads only; nothing is changed.
+#[tauri::command]
+async fn update_check() -> Result<Value, String> {
+    let plan = tauri::async_runtime::spawn_blocking(updates::check).await.map_err(|e| e.to_string())??;
+    let v = plan.to_json();
+    *UPDATE_PLAN.lock() = Some(plan);
+    Ok(v)
+}
+
+/// Install the plan that was checked and shown (the page asked first), then restart.
+#[tauri::command]
+fn update_install(app: AppHandle) -> Result<(), String> {
+    let plan = UPDATE_PLAN.lock().clone().ok_or("Check for updates first.")?;
+    if UPDATE_JOB.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return Err("The update is already being installed.".into());
+    }
+    std::thread::spawn(move || {
+        let a2 = app.clone();
+        let r = updates::install(&plan, &move |line: &str| { let _ = a2.emit("update_progress", line); });
+        UPDATE_JOB.store(false, std::sync::atomic::Ordering::SeqCst);
+        match r {
+            Ok(()) => {
+                log_info!("Update handed to the helper; closing for the restart.");
+                if let Some(a) = ASSISTANT.get() {
+                    a.ctl.quit_after_stopping();
+                } else {
+                    app.exit(0);
+                }
+            }
+            Err(e) => { let _ = app.emit("update_progress", e); }
+        }
+    });
+    Ok(())
+}
+
 static NATURAL_JOB: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Set up the natural voices (the page has asked): the helper's Python, Chatterbox, the narrators.
@@ -722,6 +763,11 @@ fn finish(app: &AppHandle) {
 // ---- start ---------------------------------------------------------------------------
 
 fn main() {
+    // The update helper: a copy of the new exe that swaps it in once this window has closed.
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() == 3 && args[1] == "--finish-update" {
+        std::process::exit(updates::finish(&args[2]));
+    }
     let settings = match settings::load_settings() {
         Ok(s) => s,
         Err(e) => {
@@ -733,6 +779,11 @@ fn main() {
         if ev == "state" {
             if let (Some(a), Some(st)) = (ASSISTANT.get(), v.get("state").and_then(Value::as_str)) {
                 a.on_state(st);
+            }
+        }
+        if ev == "show_window" {
+            if let Some(app) = APP.get() {
+                show_main(app);
             }
         }
         if ev == "quit_ready" {
@@ -768,10 +819,18 @@ fn main() {
             sessions_list, session_load, session_delete, journal_day, set_setting, voices, set_voice, rate_tone,
             open_data_folder, wipe_history, quit, quit_leave_running, show_orb, show_window,
             natural_setup, record_own, record_own_stop, delete_own,
-            accounts_status, google_client_file, account_sign_in, account_sign_out, blackboard_save, blackboard_delete, inbox_check
+            accounts_status, google_client_file, account_sign_in, account_sign_out, blackboard_save, blackboard_delete, inbox_check,
+            update_check, update_install
         ])
         .setup(move |app| {
             let _ = APP.set(app.handle().clone());
+            // A finished update says so once, after the window is up.
+            let note = updates::consume_note();
+            if !note.is_empty() {
+                log_info!("{note}");
+                let h = app.handle().clone();
+                std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(3)); let _ = h.emit("notice", note); });
+            }
             // Tray: open, turn on or off, quit.
             let open = MenuItem::with_id(app, "open", "Open BabySitter", true, None::<&str>)?;
             let on = MenuItem::with_id(app, "on", "Turn the AI on", true, None::<&str>)?;

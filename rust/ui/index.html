@@ -308,7 +308,10 @@
           <section data-s="updates">
             <h2>Updates and setup</h2>
             <p>BabySitter <span id="ver"></span>, the Rust version.</p>
-            <p class="hint">Updating from GitHub comes in a later version. Ollama is checked each time BabySitter opens.</p>
+            <div class="row"><button class="btn" id="b-upd-check" title="Reads Origin main (or GitHub Releases). Nothing is changed.">Check for updates</button>
+              <button class="btn primary" id="b-upd-go" style="display:none">Update BabySitter</button></div>
+            <p class="hint" id="upd-note">With the BabySitter folder on this PC, updates come from Origin main and are built here. Otherwise GitHub Releases is checked, and a download is kept only if its SHA-256 fingerprint matches.</p>
+            <p class="hint">Ollama is checked each time BabySitter opens.</p>
             <p class="hint" id="ollama-ver"></p>
             <div class="row"><button class="btn danger" id="b-quit">Quit BabySitter</button></div>
           </section>

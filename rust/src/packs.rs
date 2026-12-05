@@ -148,7 +148,7 @@ fn folder(id: &str) -> PathBuf {
     }
 }
 
-fn allowed(url: &str) -> bool { [KOKORO_BASE, SHERPA, SUPERTONIC, CHATTERBOX, crate::security::SILERO_MODEL_URL].iter().any(|b| url.starts_with(b)) }
+fn allowed(url: &str) -> bool { [KOKORO_BASE, SHERPA, SUPERTONIC, CHATTERBOX, crate::security::SILERO_MODEL_URL, crate::security::RELEASE_DOWNLOAD_PREFIX].iter().any(|b| url.starts_with(b)) }
 
 pub fn sha256_file(path: &Path) -> std::io::Result<String> {
     let mut f = std::fs::File::open(path)?;
@@ -165,6 +165,8 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
 }
 
 /// One file, kept only when its hash matches. `progress(bytes so far)`.
+pub fn fetch_checked(url: &str, expected: &str, dest: &Path, progress: &mut dyn FnMut(u64)) -> Result<(), String> { fetch(url, expected, dest, progress) }
+
 fn fetch(url: &str, expected: &str, dest: &Path, progress: &mut dyn FnMut(u64)) -> Result<(), String> {
     if !allowed(url) {
         return Err("That model address is not allowed.".into());
