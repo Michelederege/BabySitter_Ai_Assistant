@@ -246,3 +246,35 @@ pub fn message_box(text: &str) {
     #[cfg(not(windows))]
     eprintln!("{text}");
 }
+
+/// Put plain text on the clipboard. False when the clipboard was busy.
+pub fn set_clipboard(text: &str) -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::Foundation::{HANDLE, HGLOBAL};
+        use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
+        use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+        const CF_UNICODETEXT: u32 = 13;
+        let w: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+        let mut opened = false;
+        for _ in 0..10 {
+            if OpenClipboard(None).is_ok() { opened = true; break; }
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+        if !opened { return false; }
+        let _ = EmptyClipboard();
+        let ok = (|| -> Option<()> {
+            let h: HGLOBAL = GlobalAlloc(GMEM_MOVEABLE, w.len() * 2).ok()?;
+            let p = GlobalLock(h) as *mut u16;
+            if p.is_null() { return None; }
+            std::ptr::copy_nonoverlapping(w.as_ptr(), p, w.len());
+            let _ = GlobalUnlock(h);
+            SetClipboardData(CF_UNICODETEXT, HANDLE(h.0)).ok()?;
+            Some(())
+        })().is_some();
+        let _ = CloseClipboard();
+        return ok;
+    }
+    #[allow(unreachable_code)]
+    { let _ = text; false }
+}

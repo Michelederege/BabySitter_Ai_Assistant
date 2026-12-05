@@ -1660,7 +1660,7 @@ mod parity {
     fn matches_python() {
         let cases: Vec<Value> = serde_json::from_str(include_str!("../testdata/quick_cases.json")).unwrap();
         let mut bad = Vec::new();
-        let now = Local::now();
+        let now = Local.with_ymd_and_hms(2026, 6, 10, 10, 0, 0).unwrap();
         for case in &cases {
             let text = case["text"].as_str().unwrap();
             let want = &case["q"];

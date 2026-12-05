@@ -42,6 +42,8 @@ mod prompt;
 mod speech;
 mod techref;
 mod writing;
+mod assistant;
+mod phrasing;
 fn main() {
     tauri::Builder::default()
         .run(tauri::generate_context!())

@@ -1,0 +1,1264 @@
+//! The conversation: a typed or heard line in, a reply on screen and spoken.
+//! Local commands (the time, reminders, timers, goals, memories…) are answered
+//! here without the model. Everything else streams from Ollama on this PC.
+//! Port of the command path in shell.py.
+
+use crate::commands::{match_quick_command, spoken_clock, spoken_when, strip_typed_name, timer_label, QuickCommand};
+use crate::controller::{Controller, Emit};
+use crate::deskstore::{add_item, get, load_list, remove_item, save_list, Item};
+use crate::phrasing::{rank_texts, spoken_reading, PhraseBook};
+use crate::speech;
+use crate::timeutil::{iso_seconds, parse_iso};
+use chrono::{Duration as CDur, Local};
+use parking_lot::Mutex;
+use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const HISTORY_MAX: usize = 20;
+const HISTORY_KEEP: usize = 12;
+pub const PIN_LIMIT: usize = 12;
+const LOCAL: &str = "Read from this PC. The model was not asked.";
+const NOT_YET: &str = "That part of BabySitter isn't in this version yet.";
+
+struct SoftUndo {
+    file: String,
+    id: String,
+    until: Instant,
+}
+
+#[derive(Default)]
+struct State {
+    history: Vec<Value>,
+    session_id: String,
+    said: String,
+    last_reply: Option<(String, String)>,
+    full_reply: String,
+    more_text: String,
+    awaiting_more: bool,
+    goals_open: bool,
+    goal_last: String,
+    soft_undo: Option<SoftUndo>,
+    timer_id: String,
+    timer_undo_until: Option<Instant>,
+    queued_after_load: String,
+    queued_question: String,
+    rung: HashSet<String>,
+    personality: String,
+    last_copy: String,
+    weekly_offered: bool,
+    running_line: String,
+    reply: (String, String, String),
+}
+
+pub struct Assistant {
+    pub ctl: Arc<Controller>,
+    emit: Emit,
+    st: Mutex<State>,
+    phrases: Mutex<PhraseBook>,
+    ask_cancel: Mutex<Arc<AtomicBool>>,
+    asking: Arc<AtomicBool>,
+    speaking: Arc<AtomicBool>,
+}
+
+fn trim_history(h: &mut Vec<Value>) {
+    if h.len() > HISTORY_MAX {
+        let cut = h.len() - HISTORY_KEEP;
+        h.drain(..cut);
+    }
+}
+
+fn nudge(level: i64, has_rest: bool, fact: &str, weekly: bool) -> String {
+    let mut parts = Vec::new();
+    if level >= 1 && has_rest {
+        parts.push("Say yes to hear the rest.".to_string());
+    }
+    if level >= 2 && !fact.trim().is_empty() {
+        parts.push(format!("A saved fact may matter: {}", fact.trim()));
+    }
+    if weekly {
+        parts.push("The weekly review is ready. Say weekly review.".into());
+    }
+    parts.join(" ")
+}
+
+pub fn weekly_review(memories: &[String], notes: &[String]) -> String {
+    let kept: Vec<&str> = memories.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).take(8).collect();
+    let recent: Vec<&str> = notes.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).take(5).collect();
+    let mut lines = vec!["Here is the week on this PC. No model was loaded for this.".to_string()];
+    lines.push(if kept.is_empty() { "No saved facts.".into() } else { format!("Saved facts: {}.", kept.join("; ")) });
+    if !recent.is_empty() {
+        lines.push(format!("Recent notes: {}.", recent.join("; ")));
+    }
+    lines.join(" ")
+}
+
+fn or_text(s: String, other: &str) -> String {
+    if s.is_empty() { other.to_string() } else { s }
+}
+
+impl Assistant {
+    pub fn new(ctl: Arc<Controller>, emit: Emit) -> Arc<Self> {
+        let me = Arc::new(Assistant {
+            ctl,
+            emit,
+            st: Mutex::new(State::default()),
+            phrases: Mutex::new(PhraseBook::default()),
+            ask_cancel: Mutex::new(Arc::new(AtomicBool::new(false))),
+            asking: Arc::new(AtomicBool::new(false)),
+            speaking: Arc::new(AtomicBool::new(false)),
+        });
+        me.st.lock().personality = crate::personality::session_clause();
+        let tick = me.clone();
+        std::thread::Builder::new()
+            .name("reminders".into())
+            .spawn(move || loop {
+                std::thread::sleep(Duration::from_millis(1000));
+                tick.check_reminders();
+            })
+            .ok();
+        me
+    }
+
+    fn emit(&self, ev: &str, v: Value) { (self.emit)(ev, v) }
+    fn changed(&self, what: &str) { self.emit("changed", json!(what)); }
+    pub fn phase(&self, text: &str) { self.emit("phase", json!({"state": self.ctl.state(), "text": text})); }
+
+    pub fn set_reply(&self, heard: &str, spoken: &str, detail: &str) {
+        self.st.lock().reply = (heard.into(), spoken.into(), detail.into());
+        self.emit("reply", json!({"heard": heard, "spoken": spoken, "detail": detail}));
+    }
+
+    pub fn current_reply(&self) -> Value {
+        let s = self.st.lock();
+        json!({"heard": s.reply.0, "spoken": s.reply.1, "detail": s.reply.2})
+    }
+
+    pub fn busy(&self) -> bool { self.asking.load(Ordering::SeqCst) }
+    pub fn is_speaking(&self) -> bool { self.speaking.load(Ordering::SeqCst) }
+
+    // ---- speaking ---------------------------------------------------------
+
+    pub fn speak(self: &Arc<Self>, text: &str) { self.speak_with(text, false, true); }
+
+    fn speak_with(self: &Arc<Self>, text: &str, queue: bool, remember: bool) {
+        let t = text.trim();
+        if t.is_empty() {
+            return;
+        }
+        if remember {
+            self.st.lock().said = t.to_string();
+        }
+        let v = crate::voice::speaker();
+        if !queue {
+            v.stop();
+        }
+        let prefs = crate::voice::prefs();
+        self.speaking.store(true, Ordering::SeqCst);
+        self.emit("speaking", json!(true));
+        let me = self.clone();
+        let done: crate::voice::Done = Box::new(move |_finished| {
+            if !crate::voice::speaker().speaking() {
+                me.speaking.store(false, Ordering::SeqCst);
+                me.emit("speaking", json!(false));
+            }
+        });
+        // Natural voices are not in this version yet: the Windows voice speaks for every choice.
+        v.say(t, &prefs.windows_voice, prefs.rate, !queue, None, Some(done));
+    }
+
+    /// Stop talking and stop the reply being written.
+    pub fn stop(&self) {
+        crate::voice::speaker().stop();
+        self.ask_cancel.lock().store(true, Ordering::SeqCst);
+        self.speaking.store(false, Ordering::SeqCst);
+        self.emit("speaking", json!(false));
+    }
+
+    // ---- the conversation record -------------------------------------------
+
+    fn note_local(&self, user: &str, assistant: &str) { self.remember_exchange(user, assistant); }
+
+    fn remember_exchange(&self, user: &str, assistant: &str) {
+        if user.is_empty() && assistant.is_empty() {
+            return;
+        }
+        let save = self.ctl.settings.lock().save_conversations;
+        let mut s = self.st.lock();
+        if !user.is_empty() {
+            s.history.push(json!({"role": "user", "content": user}));
+        }
+        if !assistant.is_empty() {
+            s.history.push(json!({"role": "assistant", "content": assistant}));
+        }
+        trim_history(&mut s.history);
+        if !save {
+            return;
+        }
+        if s.session_id.is_empty() {
+            s.session_id = crate::sessions::begin_session();
+        }
+        let id = s.session_id.clone();
+        drop(s);
+        crate::sessions::append_turn(&id, user, assistant);
+        self.changed("history");
+    }
+
+    fn local(self: &Arc<Self>, heard: &str, speech: &str, detail: &str) {
+        self.set_reply(heard, speech, detail);
+        self.note_local(heard, speech);
+        self.speak(speech);
+    }
+
+    fn last_role(&self, role: &str) -> String {
+        self.st
+            .lock()
+            .history
+            .iter()
+            .rev()
+            .find(|i| i.get("role").and_then(Value::as_str) == Some(role))
+            .and_then(|i| i.get("content").and_then(Value::as_str))
+            .unwrap_or("")
+            .to_string()
+    }
+
+    pub fn fresh_start(&self) {
+        let mut s = self.st.lock();
+        s.history.clear();
+        s.full_reply.clear();
+        s.more_text.clear();
+        s.queued_question.clear();
+        s.awaiting_more = false;
+        s.session_id.clear();
+        drop(s);
+        self.ctl.remember("Fresh start. The conversation context was cleared.");
+    }
+
+    // ---- a line in -----------------------------------------------------------
+
+    /// A typed (or heard) line.
+    pub fn on_line(self: &Arc<Self>, raw: &str) {
+        let mut text = raw.trim().to_string();
+        if text.is_empty() {
+            self.set_reply("nothing", "Type something first.", "Nothing was sent.");
+            return;
+        }
+        let keyword = self.ctl.settings.lock().keyword.clone();
+        text = strip_typed_name(&text, &keyword);
+        let nick = crate::personality::persona_name();
+        if !nick.is_empty() {
+            text = strip_typed_name(&text, &nick);
+        }
+        if match_quick_command(&text).is_some_and(|q| q.kind == "undo") {
+            self.undo();
+            return;
+        }
+        let awaiting = self.st.lock().awaiting_more;
+        if awaiting {
+            match speech::more_answer(&text) {
+                Some("yes") => {
+                    self.read_the_rest();
+                    return;
+                }
+                Some("no") => {
+                    self.clear_more();
+                    self.phase("Okay. I'll stop there.");
+                    return;
+                }
+                _ => self.clear_more(),
+            }
+        }
+        self.send_heard(&text, false);
+    }
+
+    fn clear_more(&self) {
+        let mut s = self.st.lock();
+        s.awaiting_more = false;
+        s.more_text.clear();
+    }
+
+    fn read_the_rest(self: &Arc<Self>) {
+        let (rest, full, heard) = {
+            let s = self.st.lock();
+            (s.more_text.clone(), s.full_reply.clone(), s.running_line.clone())
+        };
+        self.clear_more();
+        if rest.is_empty() {
+            self.phase("There isn't any more to read.");
+            return;
+        }
+        self.set_reply(&heard, &rest, &full);
+        self.speak(&rest);
+    }
+
+    fn send_heard(self: &Arc<Self>, text: &str, skip_quick: bool) {
+        if !skip_quick && self.run_quick(text) {
+            return;
+        }
+        let state = self.ctl.state();
+        if state == "game" {
+            self.st.lock().queued_after_load = text.to_string();
+            let mode = self.ctl.reply_mode();
+            let gb = ((mode.vram_mib as f64) / 1024.0).round().max(1.0);
+            self.set_reply(
+                text,
+                "Loading the model again. I'll send this when it says On.",
+                &format!("Game mode is ending. It needs about {gb} GB of video memory."),
+            );
+            self.ctl.wake();
+            return;
+        }
+        if state != "on" {
+            if state == "off" || state == "starting" || self.ctl.busy() {
+                self.st.lock().queued_after_load = text.to_string();
+                self.set_reply(text, "Loading the model. I'll send this when it says On.", "Nothing was sent yet.");
+                if state == "off" && !self.ctl.busy() {
+                    self.ctl.turn_on(false, "");
+                }
+                return;
+            }
+            self.set_reply(text, "The AI is off.", "Turn it on first. Nothing was sent.");
+            return;
+        }
+        if self.asking.load(Ordering::SeqCst) {
+            self.st.lock().queued_question = text.to_string();
+            self.phase(&format!("I'll ask this next: {}", text.chars().take(80).collect::<String>()));
+            return;
+        }
+        self.ask(text);
+    }
+
+    /// The AI's state changed. A line that waited for the model is sent now.
+    pub fn on_state(self: &Arc<Self>, state: &str) {
+        if state == "on" {
+            let queued = std::mem::take(&mut self.st.lock().queued_after_load);
+            if !queued.is_empty() {
+                let me = self.clone();
+                std::thread::spawn(move || me.send_heard(&queued, true));
+            }
+        } else if state == "off" || state == "game" {
+            self.ask_cancel.lock().store(true, Ordering::SeqCst);
+            let q = std::mem::take(&mut self.st.lock().queued_question);
+            if !q.is_empty() {
+                self.phase(&format!("Not sent, because the AI isn't on now: {}", q.chars().take(80).collect::<String>()));
+            }
+        }
+    }
+
+    fn send_queued(self: &Arc<Self>) -> bool {
+        let q = std::mem::take(&mut self.st.lock().queued_question);
+        if q.is_empty() {
+            return false;
+        }
+        if self.ctl.state() != "on" {
+            self.phase(&format!("Not sent, because the AI isn't on now: {}", q.chars().take(80).collect::<String>()));
+            return false;
+        }
+        self.clear_more();
+        self.set_reply(&q, "Sending it to the model on this PC.", "");
+        self.ask(&q);
+        true
+    }
+
+    // ---- the model -------------------------------------------------------------
+
+    fn facts_for(&self, text: &str) -> Vec<String> {
+        let items: Vec<String> = load_list("memory.json").iter().map(|i| get(i, "text")).collect();
+        rank_texts(text, &items, 2)
+    }
+
+    fn ask(self: &Arc<Self>, heard: &str) {
+        let previous = self.last_role("assistant");
+        let previous_q = self.last_role("user");
+        let prompt = speech::go_on_prompt(heard, &previous);
+        let history = self.st.lock().history.clone();
+        let tech = crate::techref::is_technician(&prompt, &history);
+        let facts = self.facts_for(&prompt);
+        let mode = self.ctl.reply_mode();
+        let personality = {
+            let p = self.st.lock().personality.clone();
+            let persona = crate::personality::persona_clause();
+            if persona.is_empty() { p } else { format!("{p} {persona}").trim().to_string() }
+        };
+        let copy_wanted = crate::writing::wants_copy_text(&prompt);
+        let note = if copy_wanted { crate::writing::copy_format().to_string() } else { String::new() };
+        let body = crate::prompt::chat_body(
+            mode.model,
+            &prompt,
+            mode.num_ctx as i64,
+            &history,
+            self.ctl.ollama.on_keep_alive(),
+            Some(mode.num_batch as i64),
+            &facts,
+            &personality,
+            &note,
+        );
+        let cancel = Arc::new(AtomicBool::new(false));
+        *self.ask_cancel.lock() = cancel.clone();
+        self.asking.store(true, Ordering::SeqCst);
+        self.st.lock().running_line = heard.to_string();
+        crate::voice::speaker().stop();
+        self.set_reply(heard, "", "Thinking on this PC…");
+        self.emit("thinking", json!(true));
+        let me = self.clone();
+        let heard = heard.to_string();
+        std::thread::Builder::new()
+            .name("ask".into())
+            .spawn(move || {
+                let mut text = String::new();
+                let mut lead: Option<String> = None;
+                let ollama = me.ctl.ollama.clone();
+                let res = ollama.stream_chat(&body, &cancel, |piece| {
+                    text.push_str(piece);
+                    let shown = speech::strip_thinking(&text);
+                    me.emit("piece", json!({"heard": heard, "text": shown}));
+                    if lead.is_none() && !tech {
+                        if let Some(l) = speech::closed_lead(&shown) {
+                            if speech::lead_allowed(&l, &previous) {
+                                me.speak(&l);
+                                lead = Some(l);
+                            }
+                        }
+                    }
+                    !cancel.load(Ordering::SeqCst)
+                });
+                me.asking.store(false, Ordering::SeqCst);
+                me.emit("thinking", json!(false));
+                if cancel.load(Ordering::SeqCst) {
+                    if let Some(said) = &lead {
+                        me.remember_exchange(&heard, said);
+                    }
+                    me.phase("Stopped.");
+                    return;
+                }
+                match res {
+                    Err(e) => {
+                        me.set_reply(&heard, "The model did not answer.", &e.0);
+                        me.send_queued();
+                    }
+                    Ok(()) => {
+                        let reply = speech::unrepeated(&speech::strip_thinking(&text), &previous, &prompt, &previous_q);
+                        me.asked(&heard, &reply, lead, tech, copy_wanted);
+                    }
+                }
+            })
+            .ok();
+    }
+
+    fn asked(self: &Arc<Self>, heard: &str, reply: &str, early: Option<String>, tech: bool, copy_wanted: bool) {
+        let had_marks = reply.to_lowercase().contains("<copy>");
+        let (mut copy_text, mut reply) = crate::writing::split_copy(reply);
+        if !copy_wanted && !had_marks {
+            copy_text.clear();
+        }
+        let (level, copy_on, last_weekly) = {
+            let s = self.ctl.settings.lock();
+            (s.proactivity, s.copy_suggestions, s.last_weekly_review.clone())
+        };
+        if level < 3 {
+            reply = speech::trim_closing_question(&speech::trim_closing_offer(&reply));
+        }
+        let (spoken, rest) = speech::voice_and_rest(&reply, tech);
+        let mut spoken = if !spoken.is_empty() {
+            spoken
+        } else {
+            early.clone().unwrap_or_else(|| "I don't have an answer for that.".into())
+        };
+        self.st.lock().last_copy = copy_text.clone();
+        if !copy_text.is_empty() && copy_on && crate::platform::set_clipboard(&copy_text) {
+            spoken = format!("{spoken} It's copied.");
+        }
+        if !heard.is_empty()
+            && crate::wishlist::looks_like_request(heard)
+            && crate::wishlist::reply_says_cannot(&reply)
+            && self.save_request(heard)
+        {
+            spoken = format!("{spoken} I've saved that to your requests.");
+        }
+        let remembered = or_text(speech::remembered_reply(&reply, 900), &spoken);
+        self.remember_exchange(heard, &remembered);
+        let fact = if level >= 2 { self.facts_for(heard).into_iter().next().unwrap_or_default() } else { String::new() };
+        let mut weekly = false;
+        {
+            let mut s = self.st.lock();
+            s.last_reply = Some((or_text(spoken.chars().take(80).collect(), "Reply"), reply.clone()));
+            s.full_reply = reply.clone();
+            s.more_text = rest.clone();
+            s.awaiting_more = level >= 1 && !rest.is_empty();
+            if level >= 3 && !s.weekly_offered {
+                let due = chrono::NaiveDate::parse_from_str(last_weekly.trim(), "%Y-%m-%d")
+                    .map(|d| (Local::now().date_naive() - d).num_days() >= 7)
+                    .unwrap_or(true);
+                if due {
+                    weekly = true;
+                    s.weekly_offered = true;
+                }
+            }
+        }
+        let note = nudge(level, !rest.is_empty(), &fact, weekly);
+        let mut detail = if tech { speech::strip_thinking(&reply).trim().to_string() } else { speech::unread_detail(&spoken, &reply) };
+        if !copy_text.is_empty() {
+            let wh = if copy_on { "On the clipboard, ready to paste with Ctrl+V:" } else { "Say copy that, or press Copy, to copy just this:" };
+            detail = format!("{wh}\n\n{copy_text}");
+        }
+        if !note.is_empty() {
+            detail = if detail.is_empty() { note } else { format!("{detail}\n\n{note}") };
+        }
+        self.set_reply(heard, &spoken, &detail);
+        match early {
+            Some(l) => {
+                let extra = speech::rest_after_lead(&l, &spoken);
+                self.st.lock().said = spoken.clone();
+                if !extra.trim().is_empty() {
+                    self.speak_with(&extra, true, false);
+                }
+            }
+            None => self.speak(&spoken),
+        }
+        self.send_queued();
+    }
+
+    // ---- local commands ----------------------------------------------------------
+
+    fn run_quick(self: &Arc<Self>, text: &str) -> bool {
+        if self.st.lock().goals_open {
+            if let Some(f) = crate::goals::goal_followup(text) {
+                self.apply_goal(&f, text);
+                return true;
+            }
+        }
+        match match_quick_command(text) {
+            Some(q) if q.kind == "undo" => false,
+            Some(q) => self.do_quick(&q, text),
+            None => {
+                self.st.lock().goals_open = false;
+                false
+            }
+        }
+    }
+
+    fn do_quick(self: &Arc<Self>, q: &QuickCommand, text: &str) -> bool {
+        let k = q.kind.as_str();
+        if ["goals", "goal_add", "goal_done", "goal_drop", "goal_show"].contains(&k) {
+            self.apply_goal(q, text);
+            return true;
+        }
+        if k != "repeat" && k != "hush" {
+            self.st.lock().goals_open = false;
+        }
+        match k {
+            "cancel_timer" => self.cancel_timer(text),
+            "thanks" => {
+                let s = self.phrases.lock().thanks_reply();
+                self.local(text, &s, "Said on this PC. The model was not asked.");
+            }
+            "bye" => {
+                let s = self.phrases.lock().bye_reply(q.detail == "night");
+                self.local(text, &s, "Said on this PC. The model was not asked.");
+            }
+            "fresh_start" => {
+                self.fresh_start();
+                let s = self.phrases.lock().fresh_start_reply();
+                self.set_reply(text, &s, "Pins and memory stay. The conversation so far is not sent with the next question.");
+                self.speak(&s);
+            }
+            "time" => {
+                let s = self.phrases.lock().time_reply(Local::now());
+                self.local(text, &s, LOCAL);
+            }
+            "vram" => {
+                let gpu = self.ctl.latest_status.lock().as_ref().and_then(|s| s.gpu.clone());
+                match gpu {
+                    Some(g) => {
+                        let s = self.phrases.lock().vram_reply(g.used_mib as i64, g.total_mib as i64);
+                        self.local(text, &s, LOCAL);
+                    }
+                    None => {
+                        let s = self.phrases.lock().vram_missing_reply();
+                        self.local(text, &s, "nvidia-smi did not report a card.");
+                    }
+                }
+            }
+            "health" => {
+                let s = match self.ctl.latest_status.lock().as_ref() {
+                    Some(sn) => spoken_reading(sn.ram_used_bytes, sn.ram_total_bytes, Some(sn.cpu_percent)),
+                    None => spoken_reading(0, 0, None),
+                };
+                self.local(text, &s, "Read from this PC. Nothing was changed.");
+            }
+            "requests" => {
+                let items = load_list(crate::wishlist::FILE);
+                let s = crate::wishlist::spoken_list(&items);
+                self.set_reply("requests", &s, &crate::wishlist::sheet_lines(&items).join("\n"));
+                self.speak(&s);
+            }
+            "request_remove" => {
+                let (items, gone) = crate::wishlist::remove_number(load_list(crate::wishlist::FILE), q.seconds);
+                let s = match gone {
+                    None => format!("There's no request number {}.", q.seconds),
+                    Some(g) => {
+                        let _ = save_list(crate::wishlist::FILE, &items);
+                        format!("Removed: {}.", get(&g, "text"))
+                    }
+                };
+                self.changed("requests");
+                self.set_reply("requests", &s, "");
+                self.speak(&s);
+            }
+            "request_add" => {
+                let added = self.save_request(&q.detail);
+                let s = if added { "Saved to your requests." } else { "That's already on your requests list; I counted it again." };
+                self.set_reply(&q.detail, s, "It's on the Board, under Requests.");
+                self.speak(s);
+            }
+            "copy" => {
+                let (copy, full) = {
+                    let s = self.st.lock();
+                    (s.last_copy.clone(), s.full_reply.clone())
+                };
+                let what = if !copy.is_empty() { copy } else { full };
+                if what.trim().is_empty() {
+                    self.local(text, "There's nothing to copy yet.", "Ask something first.");
+                } else if crate::platform::set_clipboard(&crate::writing::strip_copy_marks(&what)) {
+                    self.local(text, "Copied. Paste it with Control V.", "On the clipboard.");
+                } else {
+                    self.local(text, "I couldn't reach the clipboard.", "Nothing was copied.");
+                }
+            }
+            "why" => {
+                let query = or_text(self.last_role("user"), text);
+                let facts = self.facts_for(&query);
+                let hist = self.st.lock().history.clone();
+                let start = hist.len().saturating_sub(6);
+                let mut lines: Vec<String> = hist[start..]
+                    .iter()
+                    .map(|i| {
+                        let role = if i.get("role").and_then(Value::as_str) == Some("user") { "You" } else { "BabySitter" };
+                        let c: String = i.get("content").and_then(Value::as_str).unwrap_or("").chars().take(240).collect();
+                        format!("{role}: {c}")
+                    })
+                    .collect();
+                let s = if !facts.is_empty() {
+                    lines.push("Saved facts that matched:".into());
+                    lines.extend(facts);
+                    "I used the recent conversation and the saved facts that matched. Both are on the screen."
+                } else {
+                    "I used the recent conversation. No saved fact matched. It is on the screen."
+                };
+                let d = if lines.is_empty() { "Nothing from this conversation was kept.".to_string() } else { lines.join("\n") };
+                self.local(text, s, &d);
+            }
+            "weekly" => {
+                let mem: Vec<String> = load_list("memory.json").iter().rev().map(|i| get(i, "text")).collect();
+                let notes: Vec<String> = load_list("pins.json").iter().rev().map(|i| or_text(get(i, "title"), &get(i, "body"))).collect();
+                let s = weekly_review(&mem, &notes);
+                self.ctl.settings.lock().last_weekly_review = Local::now().date_naive().to_string();
+                self.ctl.save();
+                self.local(text, &s, "Made on this PC from your saved facts and pins.");
+            }
+            "rate" => {
+                if crate::personality::record(&q.detail).is_ok() {
+                    let s = "Saved. I'll use that the next time the AI turns on.";
+                    self.set_reply("rating", s, "The tone stays fixed until the next time you turn the AI on.");
+                    self.speak(s);
+                }
+            }
+            "persona" => {
+                let s = if q.detail.is_empty() {
+                    crate::personality::clear_persona();
+                    "Okay. I'm back to being BabySitter.".to_string()
+                } else {
+                    match crate::personality::save_persona(&q.detail) {
+                        Ok(shown) => format!("{shown} it is. I'll remember that, and I'll answer to it from now on."),
+                        Err(e) => e,
+                    }
+                };
+                self.st.lock().personality = crate::personality::session_clause();
+                self.local("persona", &s, "Only how I speak changes. The tools, and every confirm, stay the same.");
+            }
+            "briefing" => self.briefing(text),
+            "memories" => {
+                let facts: Vec<String> = load_list("memory.json")
+                    .iter()
+                    .map(|i| get(i, "text").trim().to_string())
+                    .filter(|f| !f.is_empty())
+                    .collect();
+                let s = if facts.is_empty() {
+                    "Nothing saved yet. Say remember that, and the fact, and I'll keep it on this PC.".to_string()
+                } else {
+                    let newest: Vec<String> = facts.iter().rev().take(3).map(|f| PhraseBook::said_back(f)).collect();
+                    let n = facts.len();
+                    if n > 1 {
+                        format!("I've saved {n} things. The newest: {}.", newest.join("; "))
+                    } else {
+                        format!("Just one thing: {}.", newest[0])
+                    }
+                };
+                let d: Vec<String> = facts.iter().rev().map(|f| format!("• {f}")).collect();
+                let d = if d.is_empty() { "Saved on this PC, encrypted.".to_string() } else { d.join("\n") };
+                self.set_reply(text, &s, &d);
+                self.note_local("memories", &s);
+                self.speak(&s);
+            }
+            "help" | "voice_speed" | "volume" | "power_off" | "game_mode" | "leave_game" => {
+                let (s, d) = self.local_control(q);
+                self.set_reply(text, &s, &d);
+                self.note_local(text, &s);
+                if !s.is_empty() {
+                    self.speak(&s);
+                }
+            }
+            "my_name" => {
+                let name = crate::personality::persona_name();
+                let s = if !name.is_empty() {
+                    format!("I'm {name}. You gave me that name, and I'll keep it until you say be yourself.")
+                } else {
+                    "I'm BabySitter. You can give me any name you like. Just say, call yourself, and the name.".into()
+                };
+                self.local("name", &s, "Answered on this PC.");
+            }
+            "timer" => self.begin_timer(q.seconds, &q.detail),
+            "history" => {
+                let all = crate::sessions::list_sessions();
+                let s = if all.is_empty() {
+                    "No conversations are saved yet.".to_string()
+                } else {
+                    let n = all.len();
+                    format!("{n} conversation{} saved on this PC. They're on the Memory page, under History.", if n == 1 { " is" } else { "s are" })
+                };
+                let d: Vec<String> = all.iter().take(8).map(|x| format!("{} — {}", x.started, x.preview)).collect();
+                self.local(text, &s, &d.join("\n"));
+            }
+            "next_reminder" => self.speak_next_reminder(text),
+            "cancel_reminder" => self.cancel_next_reminder(text),
+            "repeat" => {
+                let said = self.st.lock().said.clone();
+                if said.is_empty() {
+                    let s = self.phrases.lock().repeat_missing_reply();
+                    self.set_reply(text, &s, "A reply has to finish before it can be repeated.");
+                    self.speak(&s);
+                } else {
+                    self.set_reply(text, &said, "The same line, said again. Nothing was sent.");
+                    self.speak(&said);
+                }
+            }
+            "hush" => {
+                if self.is_speaking() || self.busy() {
+                    self.stop();
+                    self.phase("Stopped. Say carry on to hear the rest.");
+                } else {
+                    let s = self.phrases.lock().hush_reply();
+                    self.set_reply("quiet", &s, "Nothing was speaking.");
+                    self.speak(&s);
+                }
+            }
+            "pin" => {
+                let (ok, msg) = self.pin_reply();
+                if ok {
+                    let spoken = self.st.lock().reply.1.clone();
+                    if !spoken.is_empty() {
+                        self.speak(&spoken);
+                    }
+                } else {
+                    self.speak(&msg);
+                }
+            }
+            "remember" | "remind" => {
+                let file = if k == "remember" { "memory.json" } else { "schedule.json" };
+                let mut shown = if q.detail.trim().is_empty() { text.trim().to_string() } else { q.detail.trim().to_string() };
+                if k == "remind" && shown.to_lowercase().starts_with("to ") && shown.len() > 3 {
+                    shown = shown[3..].trim().to_string();
+                }
+                self.save_local(file, &shown, if k == "remember" { "that" } else { "the reminder" }, &q.when, "");
+            }
+            "journal_today" | "journal_yesterday" => {
+                let y = k == "journal_yesterday";
+                let day = crate::journal::today() - CDur::days(if y { 1 } else { 0 });
+                let rec = crate::journal::load_day(day);
+                let s = crate::journal::day_speech(&rec, if y { "yesterday" } else { "today" });
+                self.local(text, &s, &crate::journal::day_detail(&rec));
+            }
+            "task_start" | "task_done" => {
+                let mut d = crate::journal::load_day(crate::journal::today());
+                let now = Local::now().naive_local();
+                let s = if k == "task_start" {
+                    crate::journal::start_task(&mut d, &q.detail, now)
+                } else {
+                    crate::journal::finish_task(&mut d, now, false)
+                };
+                let _ = crate::journal::save_day(&d);
+                self.changed("journal");
+                self.local(text, &s, "Written in your journal on this PC.");
+            }
+            "journal_pause" | "journal_resume" => {
+                let paused = k == "journal_pause";
+                self.ctl.journal_paused.store(paused, Ordering::SeqCst);
+                let s = if paused { "The journal is paused. Nothing is being written down." } else { "The journal is back on." };
+                self.changed("journal");
+                self.local(text, s, "The journal lives in your BabySitter folder.");
+            }
+            "find" => self.find_files(text, &q.detail),
+            "open_number" | "summarize_number" => self.local(text, "I can't open or summarize found files in this version yet.", NOT_YET),
+            _ => {
+                // Screen reading and watching, citations, accounts, updates, PC scans, drafts.
+                self.local(text, "I can't do that in this version of BabySitter yet.", NOT_YET);
+            }
+        }
+        true
+    }
+
+    fn local_control(&self, q: &QuickCommand) -> (String, String) {
+        let state = self.ctl.state();
+        match q.kind.as_str() {
+            "help" => (crate::commands::help_speech().into(), crate::commands::help_detail().into()),
+            "volume" => (
+                "I can't change the volume myself. Use your volume keys, or the speaker icon on the taskbar.".into(),
+                "BabySitter's voice follows the Windows volume.".into(),
+            ),
+            "voice_speed" => {
+                let path = crate::paths::data_dir().join("voice.json");
+                let mut saved = crate::paths::read_json_dict(&path);
+                let prefs = crate::voice::prefs();
+                let speed = prefs.speed;
+                let wanted = (speed + q.seconds).clamp(80, 130);
+                if wanted == speed {
+                    let edge = if q.seconds < 0 { "slowest" } else { "fastest" };
+                    return (format!("That's already my {edge} setting."), "Voice speed goes from 80 to 130 on the Voice page.".into());
+                }
+                saved.insert("speed".into(), json!(wanted));
+                saved.entry("voice").or_insert(json!(prefs.name));
+                let _ = crate::paths::write_json(&path, &Value::Object(saved));
+                self.changed("voice");
+                let word = if q.seconds < 0 { "slower" } else { "faster" };
+                (format!("Okay, a little {word}."), format!("Voice speed is now {wanted} (it was {speed}). Saved on this PC."))
+            }
+            "power_off" => {
+                if state == "off" && !self.ctl.busy() {
+                    return ("The AI is already off.".into(), String::new());
+                }
+                self.ctl.turn_off(false, "");
+                ("Turning the AI off.".into(), "Same as the Off button. Say or press On to start it again.".into())
+            }
+            "game_mode" => {
+                if state == "game" {
+                    return ("Game mode is already on.".into(), String::new());
+                }
+                if state != "on" {
+                    return ("The AI is off, so the graphics card is already free.".into(), "Game mode only matters while the AI is on.".into());
+                }
+                self.ctl.enter_game(false);
+                ("Game mode. Unloading the model so the graphics card is free.".into(), String::new())
+            }
+            "leave_game" => {
+                if state == "game" {
+                    self.ctl.wake();
+                    return ("Loading the model again.".into(), String::new());
+                }
+                if state == "on" {
+                    return ("I'm here.".into(), String::new());
+                }
+                ("The AI is off. Press On, or the turn-on key, to start it.".into(), String::new())
+            }
+            _ => (String::new(), String::new()),
+        }
+    }
+
+    fn apply_goal(self: &Arc<Self>, q: &QuickCommand, text: &str) {
+        let last = self.st.lock().goal_last.clone();
+        let turn = crate::goals::apply_spoken(&load_list("goals.json"), q, &last);
+        let _ = save_list("goals.json", &turn.items);
+        {
+            let mut s = self.st.lock();
+            s.goal_last = turn.last_id.clone();
+            s.goals_open = true;
+            if !turn.added_id.is_empty() {
+                s.soft_undo = Some(SoftUndo { file: "goals.json".into(), id: turn.added_id.clone(), until: Instant::now() + Duration::from_secs(10) });
+            }
+        }
+        self.changed("goals");
+        let heard: String = text.chars().take(80).collect();
+        self.set_reply(if heard.is_empty() { "goals" } else { &heard }, &turn.speech, &turn.detail);
+        self.note_local(text, &turn.speech);
+        self.speak(&turn.speech);
+    }
+
+    pub fn save_request(&self, text: &str) -> bool {
+        let (items, added) = crate::wishlist::add(load_list(crate::wishlist::FILE), text, Local::now().date_naive());
+        let _ = save_list(crate::wishlist::FILE, &items);
+        self.changed("requests");
+        added
+    }
+
+    /// Pin the last reply to the Board. (true, "") when pinned.
+    pub fn pin_reply(&self) -> (bool, String) {
+        let last = self.st.lock().last_reply.clone();
+        let Some((title, body)) = last else {
+            self.set_reply("nothing", "Nothing to pin yet.", "Send a reply first, or save a reminder.");
+            return (false, "Nothing to pin yet.".into());
+        };
+        if load_list("pins.json").len() >= PIN_LIMIT {
+            self.set_reply("pin", "The board is full.", "Twelve cards is the limit. Unpin one first.");
+            return (false, "The board is full.".into());
+        }
+        add_item(
+            "pins.json",
+            &[
+                ("title", json!(title)),
+                ("body", json!(body)),
+                ("kind", json!("reply")),
+                ("pinned", json!(Local::now().format("%Y-%m-%dT%H:%M").to_string())),
+            ],
+        );
+        self.changed("pins");
+        self.set_reply(&title, "Pinned.", "The card stays on this PC.");
+        (true, String::new())
+    }
+
+    pub fn briefing(self: &Arc<Self>, text: &str) {
+        let now = Local::now();
+        let h = chrono::Timelike::hour(&now);
+        let greet = if h < 12 { "Good morning" } else if h < 18 { "Good afternoon" } else { "Good evening" };
+        let mut parts = vec![format!("{greet}. It's {}, {} {}.", now.format("%A"), now.format("%B"), chrono::Datelike::day(&now))];
+        let r = crate::deskstore::next_reminder_speech(&load_list("schedule.json"), now);
+        let rl = r.to_lowercase();
+        if !r.is_empty() && !rl.starts_with("nothing") && !rl.starts_with("you have a reminder saved with no time") {
+            parts.push(r);
+        }
+        let goals: Vec<Item> = load_list("goals.json").into_iter().filter(|g| get(g, "done") != "yes").collect();
+        if !goals.is_empty() {
+            let first = or_text(get(&goals[0], "text"), &get(&goals[0], "title"));
+            let n = goals.len();
+            let mut line = format!("You have {n} open goal{}", if n != 1 { "s" } else { "" });
+            line += &if first.trim().is_empty() { ".".to_string() } else { format!(", starting with {}.", first.trim()) };
+            parts.push(line);
+        }
+        let s = parts.join(" ");
+        self.set_reply(text, &s, "Read from this PC.");
+        self.note_local("briefing", &s);
+        self.speak(&s);
+    }
+
+    // ---- reminders and timers ---------------------------------------------------------
+
+    fn save_local(self: &Arc<Self>, file: &str, text: &str, noun: &str, due: &str, speech_override: &str) -> Item {
+        let mut fields: Vec<(&str, Value)> = vec![("text", json!(text))];
+        if !due.is_empty() {
+            fields.push(("due", json!(due)));
+        }
+        let item = add_item(file, &fields);
+        self.st.lock().soft_undo = Some(SoftUndo { file: file.into(), id: get(&item, "id"), until: Instant::now() + Duration::from_secs(10) });
+        self.changed(if file.starts_with("schedule") { "schedule" } else { "memory" });
+        let s = if !speech_override.is_empty() {
+            speech_override.to_string()
+        } else if !due.is_empty() {
+            let when = parse_iso(due).map(|m| spoken_when(&m, None)).unwrap_or_else(|| due.to_string());
+            self.phrases.lock().reminder_saved_reply(&when, text)
+        } else if file.starts_with("schedule") {
+            self.phrases.lock().untimed_reminder_reply()
+        } else {
+            self.phrases.lock().memory_saved_reply(if noun == "that" { text } else { "" })
+        };
+        let heard: String = text.chars().take(80).collect();
+        self.set_reply(&heard, &s, "It stays on this PC. Nothing was sent.");
+        self.note_local(text, &s);
+        self.speak(&s);
+        item
+    }
+
+    /// Add a memory fact or a reminder from the pages (no speech).
+    pub fn add_quietly(&self, file: &str, text: &str, due: &str) -> Item {
+        let mut fields: Vec<(&str, Value)> = vec![("text", json!(text))];
+        if !due.is_empty() {
+            fields.push(("due", json!(due)));
+        }
+        let item = add_item(file, &fields);
+        self.changed(if file.starts_with("schedule") { "schedule" } else { "memory" });
+        item
+    }
+
+    pub fn begin_timer(self: &Arc<Self>, seconds: i64, detail: &str) {
+        let seconds = seconds.max(1);
+        let moment = Local::now() + CDur::seconds(seconds);
+        let text: String = crate::pyre::squash(if detail.trim().is_empty() { "Timer" } else { detail }).chars().take(200).collect();
+        let text = or_text(text, "Timer");
+        let label = timer_label(seconds);
+        let s = self.phrases.lock().timer_saved_reply(&label, &text);
+        let item = self.save_local("schedule.json", &text, "the reminder", &iso_seconds(&moment), &s);
+        {
+            let mut st = self.st.lock();
+            st.timer_id = get(&item, "id");
+            st.timer_undo_until = Some(Instant::now() + Duration::from_secs(10));
+        }
+        self.set_reply("timer", &s, &format!("It is a reminder for {label}. It stays on this PC and rings while BabySitter is open."));
+    }
+
+    fn timer_waiting(&self) -> bool {
+        let id = self.st.lock().timer_id.clone();
+        !id.is_empty() && load_list("schedule.json").iter().any(|i| get(i, "id") == id && get(i, "fired") != "yes")
+    }
+
+    fn cancel_timer(self: &Arc<Self>, text: &str) {
+        if self.timer_waiting() {
+            let id = std::mem::take(&mut self.st.lock().timer_id);
+            remove_item("schedule.json", &id);
+            self.changed("schedule");
+            self.local("undo", "Cancelled the timer.", "Nothing else was changed.");
+            return;
+        }
+        self.local(text, "There isn't a timer running.", "Nothing was changed.");
+    }
+
+    pub fn undo(self: &Arc<Self>) {
+        let now = Instant::now();
+        let (timer_until, timer_id) = {
+            let s = self.st.lock();
+            (s.timer_undo_until, s.timer_id.clone())
+        };
+        if timer_until.is_some_and(|u| now <= u) && self.timer_waiting() {
+            {
+                let mut s = self.st.lock();
+                s.timer_undo_until = None;
+                s.timer_id.clear();
+                if s.soft_undo.as_ref().is_some_and(|x| x.id == timer_id) {
+                    s.soft_undo = None;
+                }
+            }
+            remove_item("schedule.json", &timer_id);
+            self.changed("schedule");
+            self.local("undo", "Cancelled the timer.", "Nothing else was changed.");
+            return;
+        }
+        let soft = self.st.lock().soft_undo.take();
+        if let Some(u) = soft.filter(|u| now <= u.until) {
+            remove_item(&u.file, &u.id);
+            if u.id == timer_id {
+                self.st.lock().timer_id.clear();
+            }
+            for w in ["schedule", "memory", "goals"] {
+                self.changed(w);
+            }
+            let s = self.phrases.lock().undo_note_reply();
+            self.local("undo", &s, "Nothing else was changed.");
+            return;
+        }
+        let s = self.phrases.lock().undo_empty_reply();
+        self.set_reply("undo", &s, "Nothing was changed.");
+        self.speak(&s);
+    }
+
+    fn timer_left_speech(&self, items: &[Item]) -> String {
+        let id = self.st.lock().timer_id.clone();
+        if id.is_empty() {
+            return String::new();
+        }
+        let Some(item) = items.iter().find(|i| get(i, "id") == id && get(i, "fired") != "yes") else { return String::new() };
+        let Some(due) = parse_iso(&get(item, "due")) else { return String::new() };
+        let secs = (due - Local::now()).num_seconds();
+        if secs <= 0 {
+            return String::new();
+        }
+        let (h, m, r) = (secs / 3600, (secs / 60) % 60, secs % 60);
+        let plural = |n: i64, w: &str| format!("{n} {w}{}", if n != 1 { "s" } else { "" });
+        let mut parts = vec![];
+        if h > 0 {
+            parts.push(plural(h, "hour"));
+        }
+        if m > 0 {
+            parts.push(plural(m, "minute"));
+        }
+        if r > 0 && h == 0 {
+            parts.push(plural(r, "second"));
+        }
+        format!("{} left on the timer.", parts.join(" and "))
+    }
+
+    fn speak_next_reminder(self: &Arc<Self>, text: &str) {
+        let items = load_list("schedule.json");
+        let left = self.timer_left_speech(&items);
+        if !left.is_empty() && crate::pyre::rx(r"\b(?:left|remaining|timer)\b").is_search(&text.to_lowercase()) {
+            self.local(text, &left, "Read from this PC. Nothing was sent.");
+            return;
+        }
+        let now = Local::now();
+        let s = crate::deskstore::next_reminder_speech(&items, now);
+        let d = format!("{}\nRead from this PC. Nothing was sent.", crate::deskstore::next_reminder_line(&items, now));
+        self.local(text, &s, &d);
+    }
+
+    fn cancel_next_reminder(self: &Arc<Self>, text: &str) {
+        let now = Local::now();
+        let far = now + CDur::days(3650);
+        let mut waiting: Vec<(chrono::DateTime<Local>, Item)> = load_list("schedule.json")
+            .into_iter()
+            .filter(|i| get(i, "fired") != "yes")
+            .map(|i| (parse_iso(get(&i, "due").trim()).unwrap_or(far), i))
+            .collect();
+        if waiting.is_empty() {
+            let s = "There isn't a reminder waiting.";
+            self.set_reply(text, s, "Reminders stay on this PC.");
+            self.speak(s);
+            return;
+        }
+        waiting.sort_by_key(|p| p.0);
+        let target = &waiting[0].1;
+        let id = get(target, "id");
+        remove_item("schedule.json", &id);
+        {
+            let mut s = self.st.lock();
+            if !id.is_empty() && id == s.timer_id {
+                s.timer_id.clear();
+            }
+        }
+        self.changed("schedule");
+        let words = or_text(crate::pyre::squash(&get(target, "text")), "Reminder");
+        let s = if words.eq_ignore_ascii_case("alarm") { "Cancelled the alarm.".to_string() } else { format!("Cancelled the reminder: {words}.") };
+        self.local(text, &s, "It was removed on this PC. Nothing was sent.");
+    }
+
+    /// Say a saved reminder once its time has come. Runs every second.
+    fn check_reminders(self: &Arc<Self>) {
+        let now = Local::now();
+        let mut items = load_list("schedule.json");
+        self.emit("countdown", json!(crate::deskstore::next_reminder_line(&items, now)));
+        if self.is_speaking() {
+            return;
+        }
+        let mut pending: Option<(usize, chrono::DateTime<Local>)> = None;
+        {
+            let st = self.st.lock();
+            for (i, item) in items.iter().enumerate() {
+                let due = get(item, "due");
+                if due.is_empty() || get(item, "fired") == "yes" || st.rung.contains(&get(item, "id")) {
+                    continue;
+                }
+                let Some(m) = parse_iso(&due) else { continue };
+                if m <= now && pending.is_none_or(|p| m < p.1) {
+                    pending = Some((i, m));
+                }
+            }
+        }
+        let Some((i, moment)) = pending else { return };
+        items[i].insert("fired".into(), json!("yes"));
+        let id = get(&items[i], "id");
+        {
+            let mut st = self.st.lock();
+            if !id.is_empty() {
+                st.rung.insert(id.clone());
+            }
+            if id == st.timer_id {
+                st.timer_id.clear();
+            }
+        }
+        if let Err(e) = save_list("schedule.json", &items) {
+            self.ctl.remember(&format!("The reminder was said, but marking it done didn't save ({e})."));
+        }
+        self.changed("schedule");
+        let mut s = PhraseBook::ring_line(&get(&items[i], "text"));
+        if now - moment > CDur::minutes(15) {
+            let day = moment.date_naive();
+            let when = if day == now.date_naive() {
+                format!("at {}", spoken_clock(&moment))
+            } else if day == (now - CDur::days(1)).date_naive() {
+                format!("yesterday at {}", spoken_clock(&moment))
+            } else {
+                format!("on {} {}", moment.format("%A, %B"), chrono::Datelike::day(&moment))
+            };
+            s = format!("Missed earlier, due {when}. {s}");
+        }
+        self.set_reply("reminder", &s, "Said on this PC while BabySitter is open. The AI can be off. Nothing was sent.");
+        self.emit("notify", json!({"title": "Reminder", "text": s}));
+        self.speak(&s);
+    }
+
+    // ---- files ---------------------------------------------------------------------
+
+    fn find_files(self: &Arc<Self>, text: &str, detail: &str) {
+        let (words, exts) = crate::filefind::parse_query(detail);
+        if words.is_empty() && exts.is_empty() {
+            self.local(text, "What should I look for? Say find, and part of the file name.", "Nothing was searched.");
+            return;
+        }
+        let mut folders: Vec<std::path::PathBuf> = self.ctl.settings.lock().search_folders.iter().map(std::path::PathBuf::from).collect();
+        if folders.is_empty() {
+            let home = crate::paths::home_dir();
+            folders = ["Documents", "Desktop", "Downloads", "Pictures", "Music", "Videos"].iter().map(|f| home.join(f)).collect();
+        }
+        let started = Instant::now();
+        let mut found: Vec<(std::time::SystemTime, String)> = Vec::new();
+        'roots: for root in folders {
+            for entry in files_under(&root, 6) {
+                if started.elapsed() > Duration::from_secs(6) || found.len() > 400 {
+                    break 'roots;
+                }
+                let name = entry.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+                let ext = entry.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+                if !exts.is_empty() && !exts.contains(&ext) {
+                    continue;
+                }
+                if !words.iter().all(|w| name.contains(w.as_str())) {
+                    continue;
+                }
+                let when = std::fs::metadata(&entry).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+                found.push((when, entry.to_string_lossy().to_string()));
+            }
+        }
+        found.sort_by(|a, b| b.0.cmp(&a.0));
+        found.truncate(10);
+        if found.is_empty() {
+            self.local(text, "I didn't find a file like that in your usual folders.", "Nothing was opened.");
+            return;
+        }
+        let first = std::path::Path::new(&found[0].1).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let s = if found.len() == 1 { format!("I found one: {first}.") } else { format!("I found {} files. The newest is {first}.", found.len()) };
+        let d: Vec<String> = found.iter().enumerate().map(|(i, f)| format!("{}. {}", i + 1, f.1)).collect();
+        self.local(text, &s, &format!("{}\nNothing was opened.", d.join("\n")));
+    }
+}
+
+/// Files under a folder, a few levels deep, skipping hidden and app folders.
+fn files_under(root: &std::path::Path, depth: usize) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![(root.to_path_buf(), 0usize)];
+    while let Some((dir, d)) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') || name.eq_ignore_ascii_case("node_modules") || name.eq_ignore_ascii_case("AppData") {
+                continue;
+            }
+            match e.file_type() {
+                Ok(t) if t.is_dir() => {
+                    if d < depth {
+                        stack.push((e.path(), d + 1));
+                    }
+                }
+                Ok(t) if t.is_file() => out.push(e.path()),
+                _ => {}
+            }
+            if out.len() > 50_000 {
+                return out;
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn said_back_and_ring() {
+        assert_eq!(PhraseBook::said_back("My sister is Anna"), "Your sister is Anna");
+        assert_eq!(PhraseBook::said_back("I'm allergic to nuts"), "You're allergic to nuts");
+        assert_eq!(PhraseBook::ring_line("to call mom"), "Time to call mom.");
+        assert_eq!(PhraseBook::ring_line("timer"), "Time's up. Your timer is done.");
+        assert_eq!(nudge(1, true, "", false), "Say yes to hear the rest.");
+    }
+    #[test]
+    fn ranks_by_shared_words() {
+        let facts = vec!["my sister is Anna".to_string(), "I like green tea".to_string()];
+        assert_eq!(rank_texts("what is my sister called", &facts, 2), vec!["my sister is Anna".to_string()]);
+    }
+}
