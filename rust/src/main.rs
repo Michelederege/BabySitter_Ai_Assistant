@@ -36,6 +36,12 @@ mod voice;
 mod winhotkey;
 mod wishlist;
 
+mod knowledge;
+mod personality;
+mod prompt;
+mod speech;
+mod techref;
+mod writing;
 fn main() {
     tauri::Builder::default()
         .run(tauri::generate_context!())

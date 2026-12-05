@@ -57,6 +57,7 @@ windows = { version = "0.58", features = [
   "Win32_Media_Speech",
   "Win32_System_Ole",
   "Win32_System_Variant",
+  "Win32_System_Time",
 ] }
 
 [profile.release]
