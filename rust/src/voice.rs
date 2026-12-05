@@ -41,8 +41,17 @@ static NATURAL: AtomicBool = AtomicBool::new(false);
 /// The AI turned on: the natural voice may speak, and it loads now so the first answer isn't slow.
 pub fn allow_natural() {
     NATURAL.store(true, Ordering::SeqCst);
-    if prefs().engine == "kokoro" && crate::kokoro::missing().is_none() {
+    let p = prefs();
+    if p.engine == "kokoro" && crate::kokoro::missing().is_none() {
         crate::kokoro::warm();
+        // The three filler clips, once per voice, while nothing is being said.
+        let name = p.name.clone();
+        std::thread::spawn(move || {
+            if !crate::fillers::ready(&name) {
+                let r = crate::fillers::prepare(&name, &|| speaker().speaking());
+                crate::logsetup::info(format!("Filler clips: {r}"));
+            }
+        });
     }
 }
 
@@ -85,6 +94,9 @@ impl Speaker {
     pub fn stop(&self) { self.gen.fetch_add(1, Ordering::SeqCst); }
 
     pub fn speaking(&self) -> bool { self.busy.load(Ordering::SeqCst) > 0 }
+
+    /// Changes whenever speech is cut off; a filler stops when it moves.
+    pub fn generation(&self) -> u64 { self.gen.load(Ordering::SeqCst) }
 
     /// The Windows voices installed on this PC, by name.
     pub fn voices(&self) -> Vec<String> {

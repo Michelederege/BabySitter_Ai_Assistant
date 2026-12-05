@@ -544,6 +544,14 @@ impl Player {
     }
 }
 
+/// Play a saved clip (a filler line). False when stopped or no speakers.
+pub fn play_clip(samples: &[f32], rate: u32, stopped: &dyn Fn() -> bool) -> bool {
+    match Player::open() {
+        Ok(p) => p.play(samples, rate, stopped),
+        Err(_) => false,
+    }
+}
+
 /// Say the pieces in order with a Kokoro voice. Ok(true) when all were said, Ok(false)
 /// when stopped. Err only when nothing could be said, so the caller can fall back.
 pub fn speak(pieces: &[String], voice: &str, speed_percent: i64, pitch: i64, stopped: Arc<dyn Fn() -> bool + Send + Sync>, phrase: &dyn Fn(&str)) -> Result<bool, String> {

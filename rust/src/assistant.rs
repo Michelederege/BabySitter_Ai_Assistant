@@ -88,6 +88,7 @@ pub struct Assistant {
     phrases: Mutex<PhraseBook>,
     ask_cancel: Mutex<Arc<AtomicBool>>,
     asking: Arc<AtomicBool>,
+    filler_n: std::sync::atomic::AtomicU64,
     speaking: Arc<AtomicBool>,
 }
 
@@ -152,6 +153,7 @@ impl Assistant {
             phrases: Mutex::new(PhraseBook::default()),
             ask_cancel: Mutex::new(Arc::new(AtomicBool::new(false))),
             asking: Arc::new(AtomicBool::new(false)),
+            filler_n: std::sync::atomic::AtomicU64::new(0),
             speaking: Arc::new(AtomicBool::new(false)),
         });
         me.st.lock().personality = crate::personality::session_clause();
@@ -590,6 +592,7 @@ impl Assistant {
         crate::voice::speaker().stop();
         self.set_reply(heard, "", "Thinking on this PC…");
         self.emit("thinking", json!(true));
+        self.cue_filler(&cancel);
         let me = self.clone();
         let heard = heard.to_string();
         std::thread::Builder::new()
@@ -1730,6 +1733,38 @@ impl Assistant {
                 self.local(text, &format!("{result} That's everything I would change."), "Nothing else was changed.");
             }
         }
+    }
+
+    /// After 1.5 s with nothing said yet: "One moment." from the saved clips, in the same voice.
+    fn cue_filler(self: &Arc<Self>, cancel: &Arc<AtomicBool>) {
+        let me = self.clone();
+        let cancel = cancel.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            let same_turn = Arc::ptr_eq(&*me.ask_cancel.lock(), &cancel);
+            let v = crate::voice::speaker();
+            if !same_turn || cancel.load(Ordering::SeqCst) || !me.asking.load(Ordering::SeqCst) || v.speaking() {
+                crate::logsetup::info(format!(
+                    "No filler: same turn {same_turn}, asking {}, speaking {}",
+                    me.asking.load(Ordering::SeqCst),
+                    v.speaking()
+                ));
+                return;
+            }
+            let index = me.filler_n.fetch_add(1, Ordering::SeqCst) as usize;
+            let line = crate::fillers::PHRASES[index % crate::fillers::PHRASES.len()];
+            me.phase(line);
+            crate::logsetup::info(format!("Filler: {line}"));
+            let prefs = crate::voice::prefs();
+            if prefs.engine != "kokoro" || crate::voice::muted() {
+                return;
+            }
+            let Some((samples, rate)) = crate::fillers::clip(&prefs.name, index) else { return };
+            let gen = v.generation();
+            // Stops the moment the real reply starts or anything cuts speech off.
+            let stopped = || v.speaking() || v.generation() != gen || cancel.load(Ordering::SeqCst);
+            crate::kokoro::play_clip(&samples, rate, &stopped);
+        });
     }
 
     // ---- citations of the page in the browser -----------------------------------
