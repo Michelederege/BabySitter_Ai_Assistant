@@ -37,6 +37,7 @@ mod procs;
 mod prompt;
 mod pyre;
 mod quiet;
+mod screen;
 mod screenwatch;
 mod security;
 mod sessions;

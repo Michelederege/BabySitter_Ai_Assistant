@@ -54,6 +54,10 @@ struct State {
     pending_tool: Option<crate::intents::ToolIntent>,
     found_files: Vec<String>,
     found_at: Option<Instant>,
+    /// Monitors being watched (Windows numbers). A picture is taken only when you ask.
+    watching: Vec<i64>,
+    /// A screenshot for the next question only ("what's on my screen").
+    pending_images: Vec<String>,
 }
 
 pub struct Assistant {
@@ -506,15 +510,34 @@ impl Assistant {
         // "Go on" after a reply becomes an explicit request to continue; any other line is sent as it is.
         let go_on = speech::go_on_prompt(heard, &previous);
         let prompt = if go_on.is_empty() { heard.to_string() } else { go_on };
-        let history = self.st.lock().history.clone();
+        let mut history = self.st.lock().history.clone();
+        let mode = self.ctl.reply_mode();
+        // A picture asked for once, or the watched monitors taken now (in memory only).
+        let mut images = std::mem::take(&mut self.st.lock().pending_images);
+        let mut shots: Vec<(Vec<u8>, String)> = Vec::new();
+        if images.is_empty() && !self.st.lock().watching.is_empty() {
+            let (chosen, _) = self.pick_monitors("");
+            // Room for the words read off the screen is kept back from the picture.
+            let budget = (1400u32.max(mode.num_ctx.saturating_sub(1700))) / chosen.len().max(1) as u32;
+            for m in &chosen {
+                let Some(pic) = crate::screen::grab(m) else { continue };
+                let (w, h) = crate::screen::fit_screenshot(pic.width, pic.height, mode.image_edge, budget);
+                images.push(crate::screen::png_base64(&crate::screen::scaled(&pic, w, h)));
+                shots.push((crate::screen::png(&pic), m.label()));
+            }
+            if !shots.is_empty() {
+                // The picture and its words take the room; the last two exchanges stay.
+                history = history[history.len().saturating_sub(4)..].to_vec();
+                self.phase("Reading the monitor you're watching.");
+            }
+        }
         let tech = crate::techref::is_technician(&prompt, &history);
         let facts = self.facts_for(&prompt);
-        let mode = self.ctl.reply_mode();
         // The tone ratings and the persona, fixed for this session (persona changes apply at once).
         let personality = self.st.lock().personality.clone();
         let copy_wanted = crate::writing::wants_copy_text(&prompt);
         let note = if copy_wanted { crate::writing::copy_format().to_string() } else { String::new() };
-        let body = crate::prompt::chat_body(
+        let mut body = crate::prompt::chat_body(
             mode.model,
             &prompt,
             mode.num_ctx as i64,
@@ -540,6 +563,25 @@ impl Assistant {
                 let mut text = String::new();
                 let mut lead: Option<String> = None;
                 let ollama = me.ctl.ollama.clone();
+                if let Some(last) = body["messages"].as_array_mut().and_then(|m| m.last_mut()) {
+                    if !shots.is_empty() {
+                        // The watched monitor's words, read by Windows here, off the window's thread.
+                        let limit = if mode.num_ctx <= 4096 { 2600 } else { 7000 } / shots.len();
+                        let notes: Vec<String> = shots
+                            .iter()
+                            .map(|(png, label)| match crate::screen::read_text(png) {
+                                Ok(lines) => crate::screen::screen_note(label, &crate::screen::relevant_text(&lines, &prompt, limit)),
+                                Err(_) => format!("The picture is {label}. Windows couldn't read its text, so go by the picture."),
+                            })
+                            .collect();
+                        let content = last["content"].as_str().unwrap_or("").to_string();
+                        last["content"] = json!(format!("{}\n\nMy question about that screen: {content}", notes.join("\n\n")));
+                    }
+                    if !images.is_empty() {
+                        last["images"] = json!(images);
+                    }
+                }
+                drop(shots);
                 let res = ollama.stream_chat(&body, &cancel, |piece| {
                     text.push_str(piece);
                     let shown = speech::strip_thinking(&text);
@@ -1025,6 +1067,38 @@ impl Assistant {
                 self.local(text, s, "The journal lives in your BabySitter folder.");
             }
             "find" => self.find_files(text, &q.detail),
+            "screen" => {
+                if self.st.lock().watching.is_empty() {
+                    self.look_at_screen(false);
+                } else {
+                    // Watching already: "what's on my screen" is a question about that monitor.
+                    let me = self.clone();
+                    let line = text.to_string();
+                    std::thread::spawn(move || me.send_heard(&line, true));
+                }
+            }
+            "screen_text" => self.look_at_screen(true),
+            "screen_read" | "screen_copy" => self.read_screen(&q.detail, k == "screen_copy"),
+            "monitors" => {
+                let s = crate::screen::spoken_monitors(&crate::screen::monitors());
+                self.local("monitors", &s, "");
+            }
+            "watch" => self.watch(&q.detail),
+            "unwatch" => {
+                let was = !std::mem::take(&mut self.st.lock().watching).is_empty();
+                let s = if was { "Stopped watching. Nothing was kept." } else { "I wasn't watching a monitor." };
+                self.emit("watching", json!(""));
+                self.local("watch", s, "");
+            }
+            "watch_status" => {
+                let w = self.st.lock().watching.clone();
+                let s = if w.is_empty() {
+                    "I'm not watching a monitor. Say \"look at monitor one\" to start.".to_string()
+                } else {
+                    format!("I'm watching {}.", w.iter().map(|n| format!("monitor {n}")).collect::<Vec<_>>().join(" and "))
+                };
+                self.local(text, &s, "");
+            }
             "open_number" => self.open_numbered(text, q.seconds),
             "summarize_number" => self.summarize_numbered(text, q.seconds),
             _ => {
@@ -1399,6 +1473,121 @@ impl Assistant {
     }
 
     // ---- files ---------------------------------------------------------------------
+
+    // ---- the screen ------------------------------------------------------------
+
+    /// The monitors a spec means. "" is the watched ones, else the main monitor.
+    fn pick_monitors(&self, spec: &str) -> (Vec<crate::screen::Monitor>, String) {
+        let monitors = crate::screen::monitors();
+        let watching = self.st.lock().watching.clone();
+        if spec.is_empty() && !watching.is_empty() {
+            let chosen: Vec<_> = monitors.iter().filter(|m| watching.contains(&m.number)).cloned().collect();
+            if !chosen.is_empty() {
+                return (chosen, String::new());
+            }
+        }
+        crate::screen::pick(if spec.is_empty() { "primary" } else { spec }, &monitors, crate::screen::cursor())
+    }
+
+    /// One picture of the main monitor, shrunk to fit, sent with one question. Never saved.
+    fn look_at_screen(self: &Arc<Self>, full: bool) {
+        let mode = self.ctl.reply_mode();
+        let (chosen, _) = self.pick_monitors("primary");
+        let Some(pic) = chosen.first().and_then(crate::screen::grab) else {
+            self.local("screen", "I couldn't take a picture of the screen.", "Nothing was saved.");
+            return;
+        };
+        let native = full && mode.num_ctx > 4096;
+        let pic = if native {
+            pic
+        } else {
+            let edge = if full { 1280 } else { mode.image_edge };
+            let (w, h) = crate::screen::fit_screenshot(pic.width, pic.height, edge, mode.num_ctx);
+            crate::screen::scaled(&pic, w, h)
+        };
+        let shown = format!("Captured and shrank the picture to {} by {} pixels in memory. It was not saved to disk.", pic.width, pic.height);
+        if self.ctl.state() != "on" {
+            self.local("screen", "Turn the AI on first, then ask me about the screen. Nothing was sent.", &shown);
+            return;
+        }
+        if self.asking.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            self.local("screen", "I'm still answering. Ask about the screen again in a moment.", "Nothing was sent.");
+            return;
+        }
+        self.st.lock().pending_images = vec![crate::screen::png_base64(&pic)];
+        drop(pic);
+        self.phase(if native { "Looking at the screen. This takes a few seconds." } else { "Looking at the screen." });
+        self.ask("What is on this screen? Answer in two or three plain sentences.");
+    }
+
+    /// Windows reads a monitor's words here; they're read out, or put on the clipboard.
+    fn read_screen(self: &Arc<Self>, spec: &str, copy: bool) {
+        let (chosen, problem) = self.pick_monitors(spec);
+        let Some(m) = chosen.first().cloned() else {
+            let s = if problem.is_empty() { "I can't find that monitor.".to_string() } else { problem };
+            self.local("monitor", &s, "");
+            return;
+        };
+        let Some(pic) = crate::screen::grab(&m) else {
+            self.local(&format!("monitor {}", m.number), "I couldn't take a picture of that monitor.", "");
+            return;
+        };
+        let png = crate::screen::png(&pic);
+        drop(pic);
+        self.phase(&format!("Reading the text on monitor {}.", m.number));
+        let heard = format!("monitor {}", m.number);
+        let lines = match crate::screen::read_text(&png) {
+            Ok(l) => l,
+            Err(e) => {
+                self.local(&heard, &e, "Nothing was sent anywhere.");
+                return;
+            }
+        };
+        let text = lines.join("\n");
+        self.st.lock().last_copy = text.clone();
+        if text.is_empty() {
+            self.local(&heard, &format!("I don't see any text on monitor {}.", m.number), "");
+            return;
+        }
+        if copy {
+            let s = if crate::platform::set_clipboard(&text) {
+                format!("Copied {} lines of text from monitor {}.", lines.len(), m.number)
+            } else {
+                "I couldn't reach the clipboard.".to_string()
+            };
+            self.local(&heard, &s, &text);
+            return;
+        }
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let speech = if words.len() <= 70 {
+            words.join(" ")
+        } else {
+            words[..70].join(" ") + "… That's the start. All of it is on the screen; say copy that to copy it."
+        };
+        self.local(&heard, &speech, &text);
+    }
+
+    fn watch(self: &Arc<Self>, spec: &str) {
+        let (chosen, problem) = self.pick_monitors(if spec.is_empty() { "cursor" } else { spec });
+        if chosen.is_empty() {
+            let s = if problem.is_empty() { "I can't find that monitor.".to_string() } else { problem };
+            self.local("watch", &s, "");
+            return;
+        }
+        self.st.lock().watching = chosen.iter().map(|m| m.number).collect();
+        let names = chosen.iter().map(|m| format!("monitor {}", m.number)).collect::<Vec<_>>().join(" and ");
+        let s = if self.ctl.state() == "on" {
+            format!("Watching {names}. Ask me anything about what's on it.")
+        } else {
+            format!("Watching {names}. I can read it out or copy its text now; turn the AI on to ask about it.")
+        };
+        self.emit("watching", json!(format!("Watching {names}.")));
+        self.local(
+            "watch",
+            &s,
+            "A picture is taken only when you ask something, and it stays in memory. Nothing is recorded in between and nothing is saved. Say \"stop watching\" to end it.",
+        );
+    }
 
     /// The numbered search result, or None after saying why not.
     fn numbered_found(self: &Arc<Self>, text: &str, number: i64, stale: &str, range_hint: &str) -> Option<String> {
