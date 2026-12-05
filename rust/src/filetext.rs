@@ -117,6 +117,16 @@ pub fn read_file_text(path: &Path) -> Result<String, String> {
         return Err("That file is larger than 25 MB, so it was not read.".into());
     }
     let data = std::fs::read(path).map_err(|_| "That file could not be opened.".to_string())?;
+    text_from_bytes(&data, &name)
+}
+
+/// The text of a file already in memory (a Drive download), by its name's ending.
+pub fn text_from_bytes(data: &[u8], name: &str) -> Result<String, String> {
+    let s = suffix(name);
+    if !PLAIN.contains(&s.as_str()) && !WORD.contains(&s.as_str()) {
+        return Err(format!("{name} is not a Word file or a text file, so it was not read."));
+    }
+    let data = data.to_vec();
     if WORD.contains(&s.as_str()) {
         return word_text(&data, TEXT_LIMIT);
     }

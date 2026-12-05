@@ -73,6 +73,14 @@ struct State {
     suggested: Option<(QuickCommand, String)>,
     /// The newest line sent; a slow suggestion for an older line is dropped.
     latest_line: String,
+    /// The last rows read from the linked accounts (the Today page's Inbox).
+    inbox_rows: Vec<String>,
+    /// The first "what is new" check of this AI session has run.
+    google_notified: bool,
+    /// The 15-minute checks: while on, and while off (alerts when off).
+    google_poll_at: Option<Instant>,
+    off_poll_at: Option<Instant>,
+    google_week_warned: String,
     /// A Home Assistant command, planned here, waiting for a yes.
     house_command: Option<crate::home::HomeCommand>,
     /// Citations: the usual style, the page waiting for a yes, and the last source (for "now in APA").
@@ -163,6 +171,7 @@ impl Assistant {
             .spawn(move || loop {
                 std::thread::sleep(Duration::from_millis(1000));
                 tick.check_reminders();
+                tick.account_tick();
             })
             .ok();
         me
@@ -510,7 +519,17 @@ impl Assistant {
                 let me = self.clone();
                 std::thread::spawn(move || me.send_heard(&queued, true));
             }
+            let linked = { let st = self.ctl.settings.lock(); st.google_enabled || st.microsoft_enabled };
+            let first = !std::mem::replace(&mut self.st.lock().google_notified, true);
+            if linked && first && self.st.lock().queued_after_load.is_empty() {
+                self.start_google("both", false, true, false);
+            }
+            self.st.lock().google_poll_at = Some(Instant::now());
         } else if state == "off" || state == "game" {
+            if state == "off" {
+                self.st.lock().google_notified = false;
+            }
+            self.st.lock().off_poll_at = Some(Instant::now());
             crate::hearing::stop();
             crate::hearing::release();
             crate::voice::release_engines();
@@ -1275,6 +1294,8 @@ impl Assistant {
                 self.local(text, &s, "");
             }
             "open_number" => self.open_numbered(text, q.seconds),
+            "mail" | "calendar" | "drive" | "school_mail" | "blackboard" => self.refresh_inbox(text, k),
+            "drive_text" => self.read_drive_file(text, &q.detail),
             "summarize_number" => self.summarize_numbered(text, q.seconds),
             _ => {
                 // Screen reading and watching, citations, accounts, updates, PC scans, drafts.
@@ -1413,6 +1434,10 @@ impl Assistant {
         self.set_reply(text, &s, "Read from this PC.");
         self.note_local("briefing", &s);
         self.speak(&s);
+        let st = self.ctl.settings.lock().clone();
+        if st.google_enabled || st.microsoft_enabled {
+            self.start_google("both", false, false, false);
+        }
     }
 
     // ---- reminders and timers ---------------------------------------------------------
@@ -2305,5 +2330,219 @@ Bring goggles.").unwrap();
     fn ranks_by_shared_words() {
         let facts = vec!["my sister is Anna".to_string(), "I like green tea".to_string()];
         assert_eq!(rank_texts("what is my sister called", &facts, 2), vec!["my sister is Anna".to_string()]);
+    }
+}
+
+// ---- linked accounts (shell._refresh_inbox, _start_google, the 15-minute checks) ----------------
+
+static INBOX_BUSY: AtomicBool = AtomicBool::new(false);
+static GOOGLE_BUSY: AtomicBool = AtomicBool::new(false);
+static DRIVE_BUSY: AtomicBool = AtomicBool::new(false);
+const POLL: Duration = Duration::from_secs(15 * 60);
+
+impl Assistant {
+    pub fn inbox_rows(&self) -> Vec<String> { self.st.lock().inbox_rows.clone() }
+
+    fn set_inbox(&self, rows: Vec<String>) {
+        self.st.lock().inbox_rows = rows.clone();
+        self.emit("inbox", json!(rows));
+    }
+
+    fn account_note(&self, text: &str) { self.emit("accounts_note", json!(text)); }
+
+    /// An expired account is one notice with one fix. The rest keep working.
+    fn notice_expired(&self, inbox: &crate::accounts::Inbox) {
+        if let Some(line) = inbox.problems.iter().find(|l| l.contains("sign-in expired")) {
+            let account = line.split(':').next().unwrap_or("An account");
+            self.emit("notice", json!(format!("{account}: sign-in expired. Mail and calendar from that account are paused; the rest still work. Sign in again on Settings, Accounts and home.")));
+        }
+    }
+
+    /// The Inbox list and a spoken summary, every linked account ("check my mail", Check now).
+    pub fn refresh_inbox(self: &Arc<Self>, heard: &str, lead: &str) {
+        let st = self.ctl.settings.lock().clone();
+        let accounts = crate::accounts::linked_accounts(&st);
+        let feed = crate::accounts::feed_linked(&st);
+        if accounts.is_empty() && !feed {
+            self.set_inbox(vec!["Nothing is linked yet. Sign in on Settings, Accounts and home.".into()]);
+            let s = "Nothing is linked yet. Sign in to Google, Microsoft or add Blackboard on Settings, Accounts and home. Nothing was sent.";
+            self.account_note(s);
+            self.local(heard, s, "");
+            return;
+        }
+        if INBOX_BUSY.swap(true, Ordering::SeqCst) {
+            self.local(heard, "I'm already reading the linked accounts.", "");
+            return;
+        }
+        drop(accounts);
+        self.account_note("Reading linked accounts. Mail, calendar, and Drive names only.");
+        self.set_reply(heard, "Reading the linked accounts…", "Read only. The tokens stay out of the log.");
+        let (me, heard, lead) = (self.clone(), heard.to_string(), lead.to_string());
+        std::thread::spawn(move || {
+            let inbox = crate::accounts::read_all(&st, true, false);
+            INBOX_BUSY.store(false, Ordering::SeqCst);
+            me.set_inbox(if inbox.rows.is_empty() { inbox.problems.clone() } else { inbox.rows.clone() });
+            me.notice_expired(&inbox);
+            let only = if lead == "mail" || lead == "calendar" { lead.as_str() } else { "" };
+            let mut speech = crate::accounts::spoken(&inbox, &lead, only);
+            if speech.is_empty() {
+                speech = "Nothing new on the linked accounts.".into();
+            }
+            me.account_note(&speech);
+            me.set_reply(&heard, &speech, "Read only. The tokens stay out of the log.");
+            me.note_local(&heard, &speech);
+            if !me.busy() {
+                me.speak(&speech);
+            }
+        });
+    }
+
+    /// Mail and calendar said aloud, or only what is new since the last check. True when a read started.
+    fn start_google(self: &Arc<Self>, kind: &str, speak_errors: bool, only_new: bool, off_alert: bool) -> bool {
+        let st = self.ctl.settings.lock().clone();
+        if !(st.google_enabled || st.microsoft_enabled || st.blackboard_enabled) {
+            return false;
+        }
+        let accounts = crate::accounts::linked_accounts(&st);
+        let feed = !only_new && crate::accounts::feed_linked(&st);
+        if accounts.is_empty() && !feed {
+            return false;
+        }
+        drop(accounts);
+        if GOOGLE_BUSY.swap(true, Ordering::SeqCst) {
+            return false;
+        }
+        let (me, kind) = (self.clone(), kind.to_string());
+        std::thread::spawn(move || {
+            let inbox = crate::accounts::read_all(&st, feed, only_new);
+            GOOGLE_BUSY.store(false, Ordering::SeqCst);
+            if !only_new {
+                if !inbox.rows.is_empty() {
+                    me.set_inbox(inbox.rows.clone());
+                }
+                me.notice_expired(&inbox);
+                let only = if kind == "mail" || kind == "calendar" { kind.as_str() } else { "" };
+                let speech = crate::accounts::spoken(&inbox, &kind, only);
+                let speech = if speech.is_empty() { "Nothing new on the linked accounts.".to_string() } else { speech };
+                let failed = speech.starts_with("Google did not") || speech.starts_with("Google refused") || speech.starts_with("Google sent");
+                me.account_note(&speech);
+                me.set_reply("google", &speech, "Read only. The tokens stay out of the log.");
+                me.note_local("google", &speech);
+                if (speak_errors || !failed) && !me.busy() {
+                    me.speak(&speech);
+                }
+                return;
+            }
+            let seen = crate::accounts::load_seen();
+            let (mut speech, updated) = crate::accounts::fresh_lines(&inbox.fresh_ids, &inbox.fresh_titles, &seen);
+            if speech.is_empty() {
+                if let (true, Some(p)) = (speak_errors, inbox.problems.first()) {
+                    speech = p.clone();
+                }
+            }
+            if speech.starts_with("New from Google") {
+                crate::accounts::save_seen(&updated);
+                me.account_note(&speech);
+                me.set_reply("google", &speech, "Read only. The tokens stay out of the log.");
+                if off_alert && me.ctl.state() != "on" {
+                    // The AI is off: the Windows voice says it, and nothing is loaded.
+                    if !me.busy() {
+                        me.speak(&speech);
+                    }
+                    return;
+                }
+                if !me.busy() {
+                    me.speak(&speech);
+                }
+            } else if speak_errors && !speech.is_empty() {
+                me.account_note(&speech);
+            }
+        });
+        true
+    }
+
+    /// Every second from the reminders thread: the 15-minute checks and the weekly sign-in warning.
+    fn account_tick(self: &Arc<Self>) {
+        let state = self.ctl.state();
+        let st = self.ctl.settings.lock().clone();
+        let linked = st.google_enabled || st.microsoft_enabled;
+        if !linked {
+            return;
+        }
+        let due = |at: Option<Instant>| at.map(|t| t.elapsed() >= POLL).unwrap_or(false);
+        if state == "on" && due(self.st.lock().google_poll_at) {
+            self.st.lock().google_poll_at = Some(Instant::now());
+            self.start_google("both", false, true, false);
+            self.warn_google_week();
+        } else if (state == "off" || state == "game") && st.alerts_when_off && due(self.st.lock().off_poll_at) {
+            self.st.lock().off_poll_at = Some(Instant::now());
+            // Quiet hours skip it entirely.
+            if !crate::quiet::alerts_silenced(st.quiet_hours, &st.quiet_start, &st.quiet_end) {
+                self.start_google("both", false, true, true);
+                self.warn_google_week();
+            }
+        }
+    }
+
+    /// A day before Google's weekly sign-out, one notice a day.
+    fn warn_google_week(&self) {
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        if self.st.lock().google_week_warned == today {
+            return;
+        }
+        for w in [crate::accounts::Which::Google, crate::accounts::Which::School] {
+            let bundle = crate::accounts::load_bundle(w).ok().flatten();
+            let warning = crate::accounts::signout_warning(bundle.as_ref(), w.name(), chrono::Utc::now().timestamp());
+            if !warning.is_empty() {
+                self.st.lock().google_week_warned = today;
+                self.emit("notice", json!(warning));
+                self.ctl.remember(&warning);
+                return;
+            }
+        }
+    }
+
+    /// One Drive file as plain text. It is read, never uploaded or saved.
+    fn read_drive_file(self: &Arc<Self>, text: &str, name: &str) {
+        let st = self.ctl.settings.lock().clone();
+        if !st.google_enabled {
+            self.local(text, "Google is off. Turn it on and sign in on Settings, Accounts and home. Nothing was sent.", "");
+            return;
+        }
+        if DRIVE_BUSY.swap(true, Ordering::SeqCst) {
+            self.local(text, "I'm still reading the last Drive file. Ask again in a moment.", "Nothing new was sent.");
+            return;
+        }
+        self.set_reply(text, &format!("Looking in Drive for {name}…"), "Only the file's text is read. Nothing is uploaded.");
+        let (me, text, name) = (self.clone(), text.to_string(), name.to_string());
+        std::thread::spawn(move || {
+            let got = crate::accounts::token_for(crate::accounts::Which::Google, &st.google_client_id)
+                .and_then(|t| t.ok_or_else(|| "Google is not signed in. Sign in on Settings, Accounts and home.".to_string()))
+                .and_then(|t| crate::accounts::drive_text(&name, &t));
+            DRIVE_BUSY.store(false, Ordering::SeqCst);
+            match got {
+                Err(e) => {
+                    me.set_reply(&text, &e, "Nothing was changed in Drive.");
+                    me.speak(&e);
+                }
+                Ok((found, body)) if body.trim().is_empty() => {
+                    let s = format!("{found} has no words in it that I can read.");
+                    me.set_reply(&text, &s, "Nothing was changed in Drive.");
+                    me.speak(&s);
+                }
+                Ok((found, body)) => {
+                    if me.ctl.state() != "on" {
+                        let s = format!("I read {found} from Drive. Turn the AI on and ask again, and I'll sum it up.");
+                        me.set_reply(&text, &s, &body.chars().take(1200).collect::<String>());
+                        me.speak(&s);
+                        return;
+                    }
+                    let limit = if me.ctl.reply_mode().num_ctx <= 4096 { 6000 } else { 20000 };
+                    let summary = format!("Sum up the Drive file {found} in two or three plain sentences, then say the one thing worth acting on, if any.");
+                    let cut: String = body.chars().take(limit).collect();
+                    me.send_heard(&crate::intents::guarded_prompt(&summary, &cut), true);
+                }
+            }
+        });
     }
 }

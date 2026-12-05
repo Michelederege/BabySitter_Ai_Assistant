@@ -82,7 +82,7 @@ h3 { font-size: 15px; font-weight: 700; margin: 18px 0 6px; letter-spacing: 1px;
   color: var(--text); border-radius: 6px; }
 .link:hover { background: #2a3352; }
 .link svg { width: 13px; height: 13px; }
-input[type=text], input:not([type]), textarea, select { background: var(--input); border: 1px solid var(--input-line); border-radius: 9px;
+input[type=text], input[type=password], input:not([type]), textarea, select { background: var(--input); border: 1px solid var(--input-line); border-radius: 9px;
   padding: 7px 12px; outline: none; width: 100%; }
 input:focus, textarea:focus, select:focus { border-color: #5a6aa0; }
 select option { background: var(--input); }
@@ -193,3 +193,4 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
 ::-webkit-scrollbar { width: 10px; }
 ::-webkit-scrollbar-thumb { background: #39446a; border-radius: 5px; border: 2px solid var(--body); }
 ::-webkit-scrollbar-track { background: transparent; }
+.btn:disabled { opacity: .45; cursor: default; }

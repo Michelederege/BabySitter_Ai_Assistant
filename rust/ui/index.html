@@ -106,7 +106,7 @@
         </div>
         <div>
           <div class="colhead"><h2>Inbox</h2><button class="btn" id="b-inbox">Check now</button></div>
-          <div class="card"><div class="empty" id="inbox">Linking mail and calendar accounts comes in a later version of the Rust app.</div></div>
+          <div class="card"><div id="inbox"><div class="empty">Nothing read yet. Link an account on Settings, Accounts and home.</div></div></div>
           <p class="hint">Read-only. BabySitter reads these; it never sends, moves or deletes anything.</p>
         </div>
       </div>
@@ -240,7 +240,31 @@
           </section>
           <section data-s="accounts">
             <h2>Accounts and home</h2>
-            <p class="hint">Google, Microsoft and Blackboard come in a later version of the Rust app. Your saved choices stay as they are.</p>
+            <p class="hint">Everything here only reads. BabySitter never sends mail, changes a calendar, or uploads files. Each sign-in is encrypted for your Windows user, not in settings.json.</p>
+            <h3>GOOGLE, SCHOOL, AND BLACKBOARD</h3>
+            <label class="check" title="Off by default. While this is off, BabySitter will not contact Google."><input type="checkbox" data-set="google_enabled">Turn on Google mail, calendar, and Drive</label>
+            <div class="field"><label>Google desktop client</label>
+              <div class="row" style="flex-wrap:nowrap"><input id="g-client" readonly placeholder="Choose the client file Google gave you for a Desktop app">
+                <button class="btn primary" id="b-g-file" title="The client_secret_….json file Google gives you for a Desktop app client. The id is saved in Settings; the secret is encrypted on this PC.">Choose the Google client file…</button></div>
+              <input type="file" id="g-file" accept=".json" style="display:none">
+              <p class="hint">Add http://127.0.0.1:8765/babysitter as the client's redirect. BabySitter asks only for read-only mail, calendar, and Drive.</p></div>
+            <div class="row"><button class="btn" id="b-g-in" title="Opens your browser for your own Google account. Read-only mail, calendar, and Drive.">Sign in with Google</button>
+              <button class="btn" id="b-g-out">Sign out</button>
+              <button class="btn" id="b-s-in" title="Same client, a second Google account. Pick the school account in the browser. It is stored separately and only read.">Sign in school Google</button>
+              <button class="btn" id="b-s-out">Sign out school</button></div>
+            <p class="hint" id="g-status"></p>
+            <label class="check" title="Off by default. BabySitter reads the calendar link you paste. It does not sign in to Blackboard."><input type="checkbox" data-set="blackboard_enabled">Turn on the Blackboard calendar feed</label>
+            <div class="row" style="flex-wrap:nowrap"><input id="bb-url" type="password" placeholder="Paste the Blackboard external calendar link"><button class="btn" id="b-bb-save">Save</button><button class="btn" id="b-bb-del">Delete</button></div>
+            <p class="hint" id="bb-status"></p>
+            <h3>OUTLOOK AND MICROSOFT 365</h3>
+            <p class="hint">Read-only Outlook mail, calendar, and OneDrive file names, for an Outlook.com or a school or work account. It never sends, moves, or deletes anything. Register the app once in your own Microsoft account (redirect http://localhost under Mobile and desktop applications), then paste its Application (client) ID here.</p>
+            <div class="row" style="flex-wrap:nowrap"><input id="ms-client" placeholder="Application (client) ID, like 0a1b2c3d-1234-5678-9abc-def012345678">
+              <button class="btn" id="b-ms-in" title="Opens Microsoft's sign-in page in your browser. Read-only mail, calendar, and OneDrive.">Sign in with Microsoft</button>
+              <button class="btn" id="b-ms-out" title="Deletes the saved Microsoft sign-in from this PC.">Sign out of Microsoft</button></div>
+            <p class="hint" id="ms-status"></p>
+            <div class="row"><button class="btn primary" id="b-show-inbox" title="Reads what is linked and lists it on Today. Nothing is changed.">Show linked mail, calendar, and files</button></div>
+            <p class="hint" id="acct-note"></p>
+            <h3>HOME AND SEARCH</h3>
             <div class="field"><label>Weather place</label><input data-set-text="weather_place" placeholder="City"><p class="hint">Sent to Open-Meteo only when you ask for the weather and say yes.</p></div>
             <label class="check"><input type="checkbox" data-set="searx_enabled">Web search through my own SearXNG</label>
             <div class="row"><span>Port on this PC</span><input data-set-text="searx_port" style="width:90px" placeholder="8080"></div>

@@ -58,6 +58,7 @@ mod catalog;
 mod piper;
 mod supertonic;
 mod natural;
+mod accounts;
 mod packs;
 mod winhotkey;
 mod wishlist;
@@ -476,6 +477,136 @@ fn set_voice(app: AppHandle, name: Option<String>, speed: Option<i64>, pitch: Op
     }
 }
 
+// ---- linked accounts ---------------------------------------------------------------------
+
+fn save_settings_with(s: &State<Shared>, f: impl FnOnce(&mut settings::Settings)) {
+    let mut st = s.a.ctl.settings.lock();
+    f(&mut st);
+    let _ = settings::save_settings(&st);
+}
+
+#[tauri::command]
+fn accounts_status(s: State<Shared>) -> Value {
+    use accounts::Which;
+    let st = s.a.ctl.settings.lock().clone();
+    json!({
+        "google_on": st.google_enabled, "google_client": st.google_client_id, "google_secret": !accounts::client_secret().is_empty(),
+        "google": accounts::linked(Which::Google), "school": accounts::linked(Which::School),
+        "microsoft_on": st.microsoft_enabled, "microsoft_client": st.microsoft_client_id, "microsoft": accounts::linked(Which::Microsoft),
+        "blackboard_on": st.blackboard_enabled, "blackboard": accounts::feed_saved(),
+        "rows": s.a.inbox_rows(),
+    })
+}
+
+/// The client_secret_….json Google gave you: the id goes in Settings, the secret is encrypted.
+#[tauri::command]
+fn google_client_file(s: State<Shared>, text: String) -> Result<String, String> {
+    let tmp = std::env::temp_dir().join(format!("bs-client-{}.json", std::process::id()));
+    std::fs::write(&tmp, &text).map_err(|e| e.to_string())?;
+    let parsed = accounts::client_from_file(&tmp);
+    let _ = std::fs::remove_file(&tmp);
+    let (id, secret) = parsed?;
+    accounts::save_client_secret(&secret)?;
+    save_settings_with(&s, |st| { st.google_client_id = id; st.google_enabled = true; });
+    Ok("The Google client is saved. Its secret is encrypted on this PC. Now press Sign in with Google.".into())
+}
+
+static SIGN_IN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Google's or Microsoft's own page in your browser; the code comes back to 127.0.0.1:8765.
+#[tauri::command]
+fn account_sign_in(app: AppHandle, s: State<Shared>, which: String, client_id: Option<String>) -> Result<String, String> {
+    use accounts::Which;
+    let w = match which.as_str() { "school" => Which::School, "microsoft" => Which::Microsoft, _ => Which::Google };
+    let (verifier, challenge) = accounts::pkce_pair();
+    let state: String = verifier.chars().take(16).collect();
+    let (url, id, secret) = if w == Which::Microsoft {
+        let id = security::clean_microsoft_client_id(client_id.as_deref().unwrap_or(&s.a.ctl.settings.lock().microsoft_client_id))?;
+        save_settings_with(&s, |st| st.microsoft_client_id = id.clone());
+        (accounts::ms_authorization_url(&id, &state, &challenge)?, id, String::new())
+    } else {
+        let given = client_id.unwrap_or_default();
+        let id = security::clean_google_client_id(if given.trim().is_empty() { s.a.ctl.settings.lock().google_client_id.clone() } else { given }.as_str())
+            .map_err(|_| "Choose the Google client file first. Nothing was sent.".to_string())?;
+        let secret = accounts::client_secret();
+        if secret.is_empty() {
+            return Err("Choose the Google client file first (Choose the Google client file…). Google needs the client's secret to finish a sign-in. Nothing was sent.".into());
+        }
+        save_settings_with(&s, |st| { st.google_client_id = id.clone(); st.google_enabled = true; });
+        let prompt = if w == Which::School { "select_account consent" } else { "consent" };
+        (accounts::google_authorization_url(&id, &state, &challenge, prompt)?, id, secret)
+    };
+    if SIGN_IN.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return Err("A sign-in is already waiting in your browser.".into());
+    }
+    let a = s.a.clone();
+    std::thread::spawn(move || {
+        let service = if w == Which::Microsoft { "Microsoft" } else { "Google" };
+        let result = accounts::listen_for_code(&state, service, 180, || { let _ = platform::open_path(&url); })
+            .and_then(|code| if w == Which::Microsoft { accounts::ms_exchange(&id, &code, &verifier) } else { accounts::google_exchange(&id, &code, &verifier, &secret) })
+            .and_then(|mut bundle| {
+                if w != Which::Microsoft {
+                    bundle["signed_in_at"] = json!(chrono::Utc::now().timestamp());
+                }
+                accounts::save_bundle(w, &bundle)
+            });
+        SIGN_IN.store(false, std::sync::atomic::Ordering::SeqCst);
+        let message = match result {
+            Ok(()) => {
+                {
+                    let mut st = a.ctl.settings.lock();
+                    if w == Which::Microsoft { st.microsoft_enabled = true } else { st.google_enabled = true }
+                    let _ = settings::save_settings(&st);
+                }
+                let _ = app.emit("changed", "settings");
+                a.refresh_inbox("accounts", match w { Which::School => "school_mail", Which::Microsoft => "mail", _ => "all" });
+                match w {
+                    Which::Microsoft => "Signed in to Microsoft. The sign-in is encrypted on this PC. Outlook shows in Today.".to_string(),
+                    _ => format!("Signed in to {}. The token is encrypted on this PC. BabySitter can refresh it.", w.name()),
+                }
+            }
+            Err(e) => e,
+        };
+        let _ = app.emit("accounts_note", message);
+        let _ = app.emit("changed", "accounts");
+    });
+    Ok(format!("Waiting for {} in your browser. Read-only mail, calendar, and {}.",
+        match w { Which::School => "the school Google account", Which::Microsoft => "your Microsoft account", _ => "your Google account" },
+        if w == Which::Microsoft { "OneDrive" } else { "Drive" }))
+}
+
+#[tauri::command]
+fn account_sign_out(app: AppHandle, s: State<Shared>, which: String) -> Result<String, String> {
+    use accounts::Which;
+    let w = match which.as_str() { "school" => Which::School, "microsoft" => Which::Microsoft, _ => Which::Google };
+    accounts::delete(w)?;
+    if w == Which::Microsoft {
+        save_settings_with(&s, |st| st.microsoft_enabled = false);
+    }
+    let _ = app.emit("changed", "accounts");
+    Ok(format!("Signed out. The {} sign-in was deleted from this PC.", if w == Which::Microsoft { "Microsoft" } else { w.name() }))
+}
+
+#[tauri::command]
+fn blackboard_save(app: AppHandle, s: State<Shared>, url: String) -> Result<String, String> {
+    accounts::save_feed(&url)?;
+    save_settings_with(&s, |st| st.blackboard_enabled = true);
+    let _ = app.emit("changed", "accounts");
+    s.a.refresh_inbox("accounts", "blackboard");
+    Ok("The Blackboard link is saved. It is encrypted on this PC and it is not in settings.json.".into())
+}
+
+#[tauri::command]
+fn blackboard_delete(app: AppHandle, s: State<Shared>) -> String {
+    accounts::delete_feed();
+    save_settings_with(&s, |st| st.blackboard_enabled = false);
+    let _ = app.emit("changed", "accounts");
+    "The Blackboard link is deleted from this PC.".into()
+}
+
+#[tauri::command]
+fn inbox_check(s: State<Shared>) { s.a.refresh_inbox("Check now", "mail"); }
+
 static NATURAL_JOB: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Set up the natural voices (the page has asked): the helper's Python, Chatterbox, the narrators.
@@ -636,7 +767,8 @@ fn main() {
             list_items, list_add, list_update, list_remove, reminder_lines, goal_rows, request_lines, request_remove,
             sessions_list, session_load, session_delete, journal_day, set_setting, voices, set_voice, rate_tone,
             open_data_folder, wipe_history, quit, quit_leave_running, show_orb, show_window,
-            natural_setup, record_own, record_own_stop, delete_own
+            natural_setup, record_own, record_own_stop, delete_own,
+            accounts_status, google_client_file, account_sign_in, account_sign_out, blackboard_save, blackboard_delete, inbox_check
         ])
         .setup(move |app| {
             let _ = APP.set(app.handle().clone());

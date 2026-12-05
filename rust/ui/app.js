@@ -292,7 +292,7 @@ $("b-addrem").onclick = async () => {
   const v = await dialog("Add a reminder", 'Say it the way you would out loud, like "at 6 to stretch" or "in 20 minutes to check the oven".', [["Cancel", null], ["Add", "@input", true]], "");
   if (v && v.trim()) invoke("send_line", { text: "remind me " + v.trim() });
 };
-$("b-inbox").onclick = () => toast("Mail and calendar come in a later version of the Rust app.");
+$("b-inbox").onclick = () => invoke("inbox_check");
 
 // ---- desk -------------------------------------------------------------------------
 document.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = () => {
@@ -699,3 +699,50 @@ $("b-own-delete").onclick = async () => {
   $("own-note").textContent = await invoke("delete_own");
   VOICES = await invoke("voices"); fillVoices(); loadSettings();
 };
+
+// ---- linked accounts -----------------------------------------------------------------
+function showInbox(rows) {
+  $("inbox").innerHTML = rows && rows.length
+    ? rows.map((r) => `<div class="item"><span class="grow">${esc(r)}</span></div>`).join("")
+    : `<div class="empty">Nothing read yet. Link an account on Settings, Accounts and home.</div>`;
+}
+async function loadAccounts() {
+  const a = await invoke("accounts_status");
+  $("g-client").value = a.google_client || "";
+  $("g-status").textContent = [
+    a.google ? "Google is signed in." : "Google is not signed in.",
+    a.school ? "School Google is signed in." : "",
+    a.google_client && !a.google_secret ? "Choose the client file again: its secret is not saved." : "",
+  ].filter(Boolean).join(" ");
+  $("b-g-out").disabled = !a.google; $("b-s-out").disabled = !a.school;
+  if (document.activeElement !== $("ms-client")) $("ms-client").value = a.microsoft_client || "";
+  $("ms-status").textContent = a.microsoft ? "Signed in to Microsoft. Outlook shows in Today." : "Not signed in to Microsoft.";
+  $("b-ms-out").disabled = !a.microsoft;
+  $("bb-status").textContent = a.blackboard ? "A Blackboard link is saved, encrypted on this PC." : "No Blackboard link saved.";
+  $("b-bb-del").disabled = !a.blackboard;
+  showInbox(a.rows);
+}
+const acct = (p) => p.then((m) => m && ($("acct-note").textContent = m)).catch((e) => ($("acct-note").textContent = String(e))).finally(loadAccounts);
+$("b-g-file").onclick = () => $("g-file").click();
+$("g-file").onchange = async () => {
+  const f = $("g-file").files[0];
+  $("g-file").value = "";
+  if (f) acct(invoke("google_client_file", { text: await f.text() }));
+};
+$("b-g-in").onclick = () => acct(invoke("account_sign_in", { which: "google" }));
+$("b-s-in").onclick = () => acct(invoke("account_sign_in", { which: "school" }));
+$("b-ms-in").onclick = () => acct(invoke("account_sign_in", { which: "microsoft", clientId: $("ms-client").value.trim() }));
+const signOut = async (which, label) => {
+  const ok = await dialog(`Sign out of ${label}?`, "This deletes the saved sign-in from this PC. Mail and calendar checks for it stop until you sign in again.", [["Keep it", false], ["Sign out", true, true]]);
+  if (ok) acct(invoke("account_sign_out", { which }));
+};
+$("b-g-out").onclick = () => signOut("google", "Google");
+$("b-s-out").onclick = () => signOut("school", "school Google");
+$("b-ms-out").onclick = () => signOut("microsoft", "Microsoft");
+$("b-bb-save").onclick = () => { const u = $("bb-url").value.trim(); $("bb-url").value = ""; if (u) acct(invoke("blackboard_save", { url: u })); };
+$("b-bb-del").onclick = () => acct(invoke("blackboard_delete"));
+$("b-show-inbox").onclick = () => invoke("inbox_check");
+listen("inbox", (rows) => showInbox(rows));
+listen("accounts_note", (t) => { $("acct-note").textContent = t; });
+listen("changed", (w) => { if (w === "accounts" || w === "settings") loadAccounts(); });
+loadAccounts();
