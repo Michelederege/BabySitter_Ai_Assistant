@@ -53,6 +53,7 @@ mod timeutil;
 mod voice;
 mod fillers;
 mod social;
+mod packs;
 mod winhotkey;
 mod wishlist;
 mod writing;
@@ -193,6 +194,35 @@ fn home_token(token: Option<String>) -> Result<Value, String> {
         None => {}
     }
     Ok(json!({"saved": home::has_token()}))
+}
+
+#[tauri::command]
+fn packs_status() -> Vec<Value> {
+    packs::PACKS.iter().map(|p| json!({"id": p.id, "label": p.label, "size_mb": p.size_mb, "ready": packs::ready(p.id)})).collect()
+}
+
+static DOWNLOADING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Starts one download (the page has already asked). Progress and the end come as events.
+#[tauri::command]
+fn download_pack(app: AppHandle, id: String) -> Result<(), String> {
+    packs::pack(&id).ok_or("That download is not one BabySitter offers.")?;
+    if DOWNLOADING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return Err("A download is already running.".into());
+    }
+    std::thread::spawn(move || {
+        let mut last = u32::MAX;
+        let result = packs::download(&id, &mut |pct| {
+            if pct != last {
+                last = pct;
+                let _ = app.emit("pack_progress", json!({"id": id, "percent": pct}));
+            }
+        });
+        DOWNLOADING.store(false, std::sync::atomic::Ordering::SeqCst);
+        let (ok, message) = match result { Ok(m) => (true, m), Err(e) => (false, e) };
+        let _ = app.emit("pack_done", json!({"id": id, "ok": ok, "message": message}));
+    });
+    Ok(())
 }
 
 #[tauri::command]
@@ -500,7 +530,9 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .manage(Shared { a: a.clone() })
         .invoke_handler(tauri::generate_handler![home_token,
-            social_key, 
+            social_key,
+            packs_status,
+            download_pack, 
             listen_start, listen_stop, microphones,
             app_state, send_line, power, stop, pin_reply, fresh_start, copy_text, speak_text, briefing, start_timer,
             list_items, list_add, list_update, list_remove, reminder_lines, goal_rows, request_lines, request_remove,

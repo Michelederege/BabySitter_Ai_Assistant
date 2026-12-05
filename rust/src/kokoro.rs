@@ -63,6 +63,8 @@ fn onnxruntime_dll() -> Option<PathBuf> {
     crate::hearing::library_folder().map(|f| f.join("onnxruntime.dll")).filter(|p| p.is_file())
 }
 
+pub fn model_present() -> bool { let (m, v) = files(); m.is_file() && v.is_file() }
+
 /// Why Kokoro can't speak here, or None when it can.
 pub fn missing() -> Option<String> {
     let (model, voices) = files();

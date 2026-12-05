@@ -61,6 +61,8 @@ fn find(folder: &Path, prefix: &str, ext: &str) -> Option<PathBuf> {
 /// The Parakeet model files, when the pack is on this PC.
 fn parakeet_files() -> Option<[PathBuf; 4]> { parakeet_files_in(&models_root()) }
 
+pub fn parakeet_present() -> bool { parakeet_files().is_some() }
+
 /// The folder whose models\ holds the packs. Tests point BABYSITTER_MODELS_DIR at the real
 /// data folder, so a temporary data folder still finds them (they are only read).
 fn models_root() -> PathBuf {

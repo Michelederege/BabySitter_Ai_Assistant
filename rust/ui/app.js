@@ -582,3 +582,45 @@ $("b-social-key").onclick = async () => {
 };
 $("b-social-forget").onclick = async () => { await socialKeyNote(await invoke("social_key", { key: "" })); toast("The key was removed."); };
 socialKeyNote();
+
+// ---- model downloads: first click asks, second click starts ----
+let packAsk = "";
+async function showPacks() {
+  const list = await invoke("packs_status");
+  const box = $("packs");
+  box.innerHTML = "";
+  for (const p of list) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const name = document.createElement("span");
+    name.textContent = `${p.label}, about ${p.size_mb} MB`;
+    row.appendChild(name);
+    if (p.ready) {
+      const ok = document.createElement("span");
+      ok.className = "hint";
+      ok.textContent = "On this PC";
+      row.appendChild(ok);
+    } else {
+      const b = document.createElement("button");
+      b.className = "btn";
+      b.id = "b-pack-" + p.id;
+      b.textContent = packAsk === p.id ? "Yes, download it" : "Download";
+      b.onclick = async () => {
+        if (packAsk !== p.id) {
+          packAsk = p.id;
+          $("packs-note").textContent = `Download ${p.label} (about ${p.size_mb} MB) from GitHub? Click again to start. Nothing about you is sent.`;
+          showPacks();
+          return;
+        }
+        packAsk = "";
+        try { await invoke("download_pack", { id: p.id }); $("packs-note").textContent = `Downloading ${p.label}…`; }
+        catch (e) { $("packs-note").textContent = String(e); }
+      };
+      row.appendChild(b);
+    }
+    box.appendChild(row);
+  }
+}
+listen("pack_progress", (p) => { $("packs-note").textContent = `Downloading… ${p.percent}%`; });
+listen("pack_done", (p) => { $("packs-note").textContent = p.message; showPacks(); });
+showPacks();
