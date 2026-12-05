@@ -1,0 +1,51 @@
+{
+ "LEADS": {
+  "mail": [
+   "Unread mail",
+   "No unread mail",
+   "Unread school",
+   "No unread school",
+   "Unread Outlook",
+   "No unread Outlook"
+  ],
+  "calendar": [
+   "Coming up",
+   "Nothing coming up",
+   "School calendar",
+   "Blackboard",
+   "Outlook calendar"
+  ],
+  "drive": [
+   "Drive:",
+   "No files in Drive",
+   "School Drive"
+  ],
+  "school_mail": [
+   "Unread school",
+   "No unread school"
+  ],
+  "blackboard": [
+   "Blackboard"
+  ]
+ },
+ "ONLY": {
+  "mail": [
+   "Unread mail",
+   "No unread mail",
+   "Unread school",
+   "No unread school",
+   "Unread Outlook",
+   "No unread Outlook"
+  ],
+  "calendar": [
+   "Coming up",
+   "Nothing coming up",
+   "School calendar",
+   "Nothing coming up on School",
+   "Blackboard",
+   "Nothing coming up on Blackboard",
+   "Outlook calendar",
+   "Nothing coming up on the Outlook"
+  ]
+ }
+}

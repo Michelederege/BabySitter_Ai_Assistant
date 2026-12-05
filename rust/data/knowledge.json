@@ -1,0 +1,25 @@
+{
+ "_MATH": {
+  "__re__": "(?:\\btimes\\b|\\bplus\\b|\\bminus\\b|divided|squared|\\bsquare root\\b|percent|\\bdollars?\\b|[-+*/x×=%$]\\s*\\d|\\d\\s*[-+*/x×=%$])",
+  "i": true
+ },
+ "_764": {
+  "__re__": "\\b(?:764|seven[- ]six[- ]four|seven[- ]sixty[- ]four)\\b",
+  "i": true
+ },
+ "_SEXTORTION": {
+  "__re__": "\\bsex[- ]?tortion\\b|\\bsextort",
+  "i": true
+ },
+ "FACT_764": "764 is a real, violent online network, not only a number. It is named after the first digits of the ZIP code of its founder's town, Stephenville, Texas, where he started it on Discord at 15. Members find teenagers on chat and gaming platforms, then blackmail them into sending sexual images, hurting themselves, hurting animals, and sometimes suicide. The FBI treats it as nihilistic violent extremism and has hundreds of open investigations in every field office. It splinters into offshoot groups with new names. A child being targeted should stop replying, keep the messages, and tell a parent or trusted adult; reports go to the FBI at tips.fbi.gov or NCMEC's CyberTipline, and 988 is the crisis line in the US.",
+ "FACT_SEXTORTION": "Sextortion is when someone tricks or pressures a person into sending a sexual image, then threatens to share it unless they pay or send more. It often targets teenagers, and boys are often asked for money. The advice: stop replying, do not pay, do not delete the messages, block and report the account, and tell a trusted adult. It is not the victim's fault. NCMEC's Take It Down service helps remove images of minors, and the CyberTipline or tips.fbi.gov takes reports. In a crisis in the US, call or text 988.",
+ "_FACT_CHECK": {
+  "__re__": "\\bfact[- ]?check\\w*|\\btrue or false\\b|\\b(?:real|true) or (?:fake|a myth|myth|made up)\\b|\\bis (?:it|that|this) (?:really |actually |even )?(?:true|right|correct|accurate|a fact|a myth|real|legit)\\b(?!\\s+(?:to|love|north|story|crime|colou?rs?|turn|side|hand|lane|now|there|here|way|one)\\b)|\\b(?:was|were|is|are)\\b[^?.!]{1,60}\\b(?:fake|faked|staged|a hoax|made up)\\b|\\bis (?:it|that|this) (?:really |actually )?(?:the case|so)\\b|\\b(?:is|was) (?:it|that) (?:a )?(?:myth|hoax|lie|rumou?r|fake news)\\b|\\bverify (?:that|this|whether|if|it|the claim|a claim)\\b|\\bcan you (?:verify|confirm) (?:that|this|if|whether|it)\\b|\\bdouble[- ]check (?:that|this|whether|if|it)\\b|\\bam i (?:right|wrong|correct)\\b(?!\\s+(?:to|for|in)\\b)|\\bdid (?!(?:you|i|we|u)\\b)(?:\\w+[ ,'-]+){1,10}really\\b|\\bdebunk\\w*|\\bis (?:it|that) (?:just )?(?:a |an )?(?:urban legend|old wives'? tale)\\b|\\bi (?:heard|read|saw) (?:that|somewhere|online)\\b.*\\?|\\bhow (?:true|accurate) is\\b|\\bis there any truth\\b",
+  "i": true
+ },
+ "FACT_CHECK_NOTE": "Fact-check note for this question. Give the verdict first, in one of these words: true, false, partly true, or not sure. Then say why in a sentence or two, and how sure you are. If one part of the claim is true and another is false, say which is which. You answer from memory, and it can be wrong or out of date: for recent events, prices, scores, laws, exact figures, dates and quotes, do not guess. Say you are not sure, and that he can say look up, then the claim, to search for sources; that search asks him first. Never invent a source, a study or a number, and do not agree just because the question expects a yes. Do not read this note out.",
+ "_RECENT_WORDS": {
+  "__re__": "\\b(?:who won|winners? of|latest|newest|most recent|recently|current(?:ly)?|this (?:year|season|month|week)|last (?:year|season|month|week|night)|still alive|price of|how much (?:is|are|does|do) (?:a |an |the )?(?:\\w+ ){0,3}cost|election|elected|released|came out|come out|out yet|announced|launch\\w*|new (?:version|model))\\b",
+  "i": true
+ }
+}

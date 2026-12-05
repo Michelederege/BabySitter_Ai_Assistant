@@ -1,0 +1,58 @@
+{
+ "GOOGLE_DOC": "application/vnd.google-apps.document",
+ "FRESH_MINUTES": 120,
+ "WRITING_RULES": "The draft above is the document they are writing. Answer from that text. When they ask how to strengthen it, name a specific change and why it helps. When you use a fact that is not in the draft or this conversation, add a credit line in this shape: Source: Author. Title. Where it was found. Date. Use only a source that was actually given to you. If you do not have one, say you would need to look it up. Do not invent an author, a title, a date, or a link.",
+ "CITATION_SUMMARY": "Answer from these search results. For each fact you use, add a credit line: Source: Author. Title. Where it was found. Date. Use only a source that appears in the results. Do not invent one.",
+ "_BROWSERS": [
+  "duckduckgo browser",
+  "duckduckgo",
+  "google chrome",
+  "microsoft edge",
+  "mozilla firefox",
+  "chrome",
+  "edge",
+  "firefox",
+  "brave",
+  "opera",
+  "vivaldi",
+  "safari"
+ ],
+ "_WRITING_MARKS": [
+  "paper",
+  "essay",
+  "draft",
+  "paragraph",
+  "thesis",
+  "citation",
+  "cite",
+  "my writing",
+  "this doc",
+  "my doc",
+  "the doc",
+  "introduction",
+  "conclusion",
+  "sentence",
+  "wording",
+  "proofread",
+  "rewrite",
+  "reword",
+  "bibliography",
+  "works cited",
+  "source for"
+ ],
+ "COPY_OPEN": "<copy>",
+ "COPY_CLOSE": "</copy>",
+ "COPY_FORMAT": " (Do the task fully and correctly first: a correction is the fixed version, never the original words; a summary or a paragraph is complete sentences; a citation follows that style's own order and punctuation. Put that finished text, and only it, between <copy> and </copy>. After it, at most one short sentence. Do not end with a question.)",
+ "_WRITE_ASK": {
+  "__re__": "\\b(?:write|rewrite|re-write|reword|rephrase|paraphrase|proofread|fix|correct|edit|improve|polish|tidy|shorten|lengthen|expand|translate|cite|citation|reference|thesis|topic sentence|conclusion|introduction|intro|opening line|hook|summari[sz]e|summary|outline|caption|draft|synonyms?|antonyms?|check (?:my|the|this) (?:grammar|spelling|sentence|paragraph|essay|draft|writing)|make (?:this|it|that|my) (?:\\w+ )?(?:sound|more|less|shorter|longer|clearer|better|formal|academic|casual))\\b",
+  "i": true
+ },
+ "_ASKS_ABOUT_WRITING": {
+  "__re__": "^\\W*(?:what(?:'s| is| are)? (?:a|an|the)\\b|how (?:do|does|should|can|long)|why\\b|who\\b|when\\b|where\\b|is (?:it|this|my)\\b|does\\b|should i\\b)",
+  "i": true
+ },
+ "_LEAD_IN": {
+  "__re__": "(?:here(?:'s| is) (?:the |a |an |your |my )?[^:\\n]{0,40}|you'?d write|you could write|you could say|it would be|that would be|try(?: this)?|corrected|rewritten|revised)\\s*:\\s*",
+  "i": true
+ }
+}

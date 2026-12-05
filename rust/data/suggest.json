@@ -1,0 +1,32 @@
+{
+ "ALLOWED": [
+  "goal_add",
+  "remember",
+  "remind",
+  "task_start",
+  "timer"
+ ],
+ "SCHEMA": {
+  "type": "object",
+  "properties": {
+   "command": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "command"
+  ]
+ },
+ "_ACTION_START": {
+  "__re__": "^(?:put|add|schedule|book|set|make|create|remind|note|write|jot|save|keep|log|track|start|begin|wake|alert|ping|nudge|tell me|let me know|don't let me forget|dont let me forget|i need to|i have to|i've got|ive got|i have got|i gotta|i got|i should|i must|i want to remember|my [\\w']+(?: \\w+)? is|block|plan|give me)\\b",
+  "i": false
+ },
+ "_TIME_WORD": {
+  "__re__": "\\b(?:\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?|noon|midnight|tomorrow|tonight|today|morning|afternoon|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next week|minutes?|hours?|january|february|march|april|may|june|july|august|september|october|november|december)\\b",
+  "i": false
+ },
+ "_QUESTION": {
+  "__re__": "^(?:what|why|how|who|where|which|is|are|was|were|do|does|did|can i|could i|should i|tell me about|explain)\\b",
+  "i": false
+ }
+}

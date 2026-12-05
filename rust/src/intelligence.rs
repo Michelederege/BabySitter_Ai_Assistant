@@ -1,0 +1,163 @@
+//! How hard the assistant thinks, and the video-memory budget behind each level.
+
+use once_cell::sync::Lazy;
+use parking_lot::RwLock;
+use std::collections::HashSet;
+
+pub const MAIN_MODEL: &str = "qwen3.5:9b";
+pub const VERY_LOW_MODEL: &str = "qwen3.5:2b";
+pub const WRITING_MODEL: &str = "gemma4:12b";
+pub const VISION_MODEL: &str = "qwen3-vl:8b";
+pub const MIN_OLLAMA_VERSION: (u32, u32, u32) = (0, 35, 0);
+pub const BENCHMARK_ONLY: &[&str] = &["bonsai-2:27b"];
+pub const CONTEXT_STOPS: &[u32] = &[4096, 6144, 8192, 12288, 16384];
+
+// ---- vram.py ----
+pub const RTX_4070_TOTAL_MIB: u32 = 12282;
+const QWEN9_LAYERS: u64 = 36;
+const QWEN9_KV_HEADS: u64 = 8;
+const QWEN9_HEAD_DIM: u64 = 128;
+const QWEN9_HIDDEN: u64 = 4096;
+const Q4_WEIGHT_MIB: u32 = 5734;
+const RUNTIME_OVERHEAD_MIB: u32 = 717;
+pub const LOW_CONTEXT: u32 = 4096;
+pub const LOW_BATCH: u32 = 256;
+const LOW_CACHE: &str = "q4_0";
+const LOW_FLOOR_MIB: u32 = 4096;
+const LOW_CEILING_MIB: u32 = 7168;
+const VERY_LOW_MIB: u32 = 2400;
+
+fn cache_scale(cache: &str) -> f64 {
+    match cache { "fp16" => 1.0, "q4_0" => 0.28, _ => 0.53 }
+}
+
+pub fn kv_mib(num_ctx: u32, cache: &str) -> u32 {
+    let bytes = 2 * QWEN9_LAYERS * QWEN9_KV_HEADS * QWEN9_HEAD_DIM * num_ctx as u64 * 2;
+    ((bytes as f64 * cache_scale(cache) / (1024.0 * 1024.0)) as u32).max(1)
+}
+
+pub fn scratch_mib(num_batch: u32) -> u32 {
+    let slab = num_batch as u64 * QWEN9_HIDDEN * QWEN9_LAYERS * 2;
+    (slab / (1024 * 1024)) as u32 + 256
+}
+
+pub fn low_estimate_mib() -> u32 { Q4_WEIGHT_MIB + kv_mib(LOW_CONTEXT, LOW_CACHE) + RUNTIME_OVERHEAD_MIB }
+fn smaller_context_mib() -> u32 { Q4_WEIGHT_MIB + kv_mib(2048, LOW_CACHE) + RUNTIME_OVERHEAD_MIB }
+
+pub fn need_mib(model: &str, num_ctx: u32) -> u32 {
+    let name = model.to_lowercase();
+    if [":2b", ":1.7b", ":1b", ":0.8b"].iter().any(|s| name.ends_with(s)) { return VERY_LOW_MIB; }
+    if name.contains("gemma") { return if num_ctx > 8192 { 11000 } else { 9500 }; }
+    if name.contains("vl") { return 9000; }
+    if num_ctx <= LOW_CONTEXT { return low_estimate_mib().max(LOW_FLOOR_MIB).min(LOW_CEILING_MIB); }
+    if num_ctx >= 16384 { return 9000; }
+    7500
+}
+
+pub fn fits_low_band(used: u32) -> bool { (LOW_FLOOR_MIB..=LOW_CEILING_MIB).contains(&used) }
+
+pub fn floor_note() -> String {
+    let saved = low_estimate_mib().saturating_sub(smaller_context_mib());
+    format!("Cutting the context from 4,096 to 2,048 would save about {saved} MB and would clip a screenshot and a tool reply. Low stays at 4,096.")
+}
+
+pub fn low_load_note(name: &str, vram_bytes: u64, num_ctx: u32) -> Option<String> {
+    if num_ctx > LOW_CONTEXT || !name.to_lowercase().contains("qwen") { return None; }
+    if vram_bytes < 100 * 1024 * 1024 { return None; }
+    let used = (vram_bytes / (1024 * 1024)) as u32;
+    let shown = format!("{:.1}", used as f64 / 1024.0);
+    if used > LOW_CEILING_MIB {
+        return Some(format!("Needs you: Low is using about {shown} GB, past 7 GB. The Q4 voice model is about 5.6 GB before the cache. BabySitter does not move layers into system memory, because that makes replies slow."));
+    }
+    if fits_low_band(used) {
+        return Some(format!("Low is using about {shown} GB of video memory. The Q4 file is about 5.6 GB, and the rest is the cache and CUDA."));
+    }
+    Some(format!("Low is using about {shown} GB of video memory."))
+}
+
+pub fn room_for_model(free_mib: Option<i64>, model: &str, num_ctx: u32) -> Option<String> {
+    let free = free_mib?;
+    let need = need_mib(model, num_ctx) as i64;
+    if free < need {
+        return Some(format!(
+            "Needs you: not enough video memory. About {} MB is free, and {model} needs about {} MB.",
+            crate::fmt::thousands(free), crate::fmt::thousands(need)
+        ));
+    }
+    None
+}
+
+// ---- modes ----
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct Mode {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub summary: &'static str,
+    pub model: &'static str,
+    pub num_ctx: u32,
+    pub num_batch: u32,
+    pub vram_mib: u32,
+    pub image_edge: u32,
+}
+
+pub static MODES: Lazy<Vec<Mode>> = Lazy::new(|| vec![
+    Mode { id: "very_low", label: "Very low",
+        summary: "For playing demanding games: qwen3.5:2b, about 2.4 GB of video memory, so it can stay loaded beside the game. Good for quick questions; commands like timers and reminders don't need the AI at all. Weaker at long or tricky answers. Game mode drops to it by itself when a game needs the card.",
+        model: VERY_LOW_MODEL, num_ctx: LOW_CONTEXT, num_batch: LOW_BATCH, vram_mib: need_mib(VERY_LOW_MODEL, LOW_CONTEXT), image_edge: 672 },
+    Mode { id: "low", label: "Low",
+        summary: "The default, and the best for talking: quickest to answer and the most accurate in tests on this PC. Uses qwen3.5:9b for voice, tools, and pictures, about 6.5 GB once the cache and CUDA are counted.",
+        model: MAIN_MODEL, num_ctx: LOW_CONTEXT, num_batch: LOW_BATCH, vram_mib: need_mib(MAIN_MODEL, LOW_CONTEXT), image_edge: 896 },
+    Mode { id: "medium", label: "Medium",
+        summary: "About 8 to 10 GB of video memory. Uses gemma4:12b for longer writing. It takes longer to load and to start answering than Low.",
+        model: WRITING_MODEL, num_ctx: 8192, num_batch: 512, vram_mib: need_mib(WRITING_MODEL, 8192), image_edge: 1280 },
+    Mode { id: "high", label: "High",
+        summary: "The writing model with a longer memory. It loads only when the card has room. A cloud brain is not used unless you turn it on, and it still asks first.",
+        model: WRITING_MODEL, num_ctx: 16384, num_batch: 512, vram_mib: need_mib(WRITING_MODEL, 16384), image_edge: 1280 },
+]);
+
+pub fn is_mode(id: &str) -> bool { MODES.iter().any(|m| m.id == id) }
+
+fn base_mode(id: &str) -> Mode {
+    MODES.iter().find(|m| m.id == id).cloned().unwrap_or_else(|| MODES[2].clone())
+}
+
+static CONTEXT: RwLock<u32> = RwLock::new(0);
+static INSTALLED: Lazy<RwLock<HashSet<String>>> = Lazy::new(|| RwLock::new(HashSet::new()));
+
+pub fn mark_installed(names: &[String]) {
+    *INSTALLED.write() = names.iter().map(|n| n.to_lowercase()).collect();
+}
+pub fn add_installed(model: &str) { INSTALLED.write().insert(model.to_lowercase()); }
+pub fn model_ready(model: &str) -> bool {
+    let wanted = model.to_lowercase();
+    let names = INSTALLED.read();
+    names.contains(&wanted) || (!wanted.contains(':') && names.contains(&format!("{wanted}:latest")))
+}
+
+pub fn level_for_context(tokens: u32) -> &'static str {
+    if tokens <= base_mode("low").num_ctx { "low" } else if tokens <= base_mode("medium").num_ctx { "medium" } else { "high" }
+}
+
+pub fn set_context(tokens: u32) -> u32 {
+    let v = if CONTEXT_STOPS.contains(&tokens) { tokens } else { 0 };
+    *CONTEXT.write() = v;
+    v
+}
+
+pub fn get_mode(id: &str) -> Mode {
+    let mut base = base_mode(id);
+    let tokens = *CONTEXT.read();
+    if tokens != 0 && level_for_context(tokens) == base.id && tokens != base.num_ctx {
+        base.num_ctx = tokens;
+        base.vram_mib = need_mib(base.model, tokens);
+    }
+    base
+}
+
+pub fn batch_for(model: &str, num_ctx: u32) -> u32 {
+    MODES.iter().find(|m| m.model == model && m.num_ctx == num_ctx).map(|m| m.num_batch).unwrap_or(512)
+}
+
+pub fn model_choice() -> String {
+    format!("Low stays on qwen3.5:9b. That is the smallest model here that still follows a tool, a calendar, and a short talk. A 3B or 4B model would use less video memory and would miss those. gemma4:12b is for longer writing, and only when the card is free. Only one model is loaded. {}", floor_note())
+}

@@ -1,0 +1,49 @@
+{
+ "ACTIONS": {
+  "turn_on": "turn on",
+  "turn_off": "turn off",
+  "toggle": "switch"
+ },
+ "MUSIC_ACTIONS": {
+  "media_play": "play",
+  "media_pause": "pause",
+  "media_next_track": "skip to the next song on",
+  "media_previous_track": "go back a song on",
+  "volume_up": "turn up",
+  "volume_down": "turn down"
+ },
+ "SWITCH_DOMAINS": [
+  "light",
+  "switch",
+  "fan",
+  "cover",
+  "input_boolean",
+  "media_player",
+  "climate"
+ ],
+ "_SWITCH": {
+  "__re__": "(turn|switch) (on|off) (?:the |my )?(.+)|(turn|switch) (?:the |my )?(.+?) (on|off)",
+  "i": false
+ },
+ "_MUSIC": {
+  "play music": "media_play",
+  "play the music": "media_play",
+  "resume the music": "media_play",
+  "resume music": "media_play",
+  "pause music": "media_pause",
+  "pause the music": "media_pause",
+  "stop the music": "media_pause",
+  "stop music": "media_pause",
+  "next song": "media_next_track",
+  "skip this song": "media_next_track",
+  "skip song": "media_next_track",
+  "previous song": "media_previous_track",
+  "last song": "media_previous_track",
+  "turn the music up": "volume_up",
+  "music louder": "volume_up",
+  "turn up the music": "volume_up",
+  "turn the music down": "volume_down",
+  "music quieter": "volume_down",
+  "turn down the music": "volume_down"
+ }
+}

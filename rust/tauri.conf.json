@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "BabySitter",
+  "version": "0.37.0",
+  "identifier": "com.babysitter.app",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "BabySitter",
+        "url": "index.html",
+        "width": 1400,
+        "height": 900,
+        "minWidth": 720,
+        "minHeight": 560,
+        "decorations": false,
+        "visible": false,
+        "center": true
+      },
+      {
+        "label": "orb",
+        "title": "BabySitter orb",
+        "url": "orb.html",
+        "width": 150,
+        "height": 132,
+        "decorations": false,
+        "transparent": true,
+        "resizable": false,
+        "skipTaskbar": true,
+        "alwaysOnTop": true,
+        "shadow": false,
+        "visible": false,
+        "focus": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["icons/icon.ico", "icons/icon.png"]
+  }
+}

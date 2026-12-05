@@ -1,0 +1,40 @@
+{
+ "HEAVY_BYTES": 734003200,
+ "PROTECTED_PROCESSES": [
+  "audiodg",
+  "babysitter",
+  "conhost",
+  "csrss",
+  "ctfmon",
+  "dllhost",
+  "dwm",
+  "explorer",
+  "fontdrvhost",
+  "idle",
+  "lsass",
+  "msmpeng",
+  "ollama",
+  "registry",
+  "runtimebroker",
+  "searchhost",
+  "securityhealthservice",
+  "securityhealthsystray",
+  "services",
+  "sihost",
+  "smss",
+  "startmenuexperiencehost",
+  "svchost",
+  "system",
+  "textinputhost",
+  "wininit",
+  "winlogon"
+ ],
+ "PROTECTED_STARTUP": [
+  "babysitter",
+  "easyanticheat",
+  "riot vanguard",
+  "securityhealth",
+  "window security",
+  "windowsdefender"
+ ]
+}

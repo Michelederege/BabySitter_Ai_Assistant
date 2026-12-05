@@ -1,0 +1,556 @@
+{
+ "_ABBREV": [
+  "dr",
+  "etc",
+  "inc",
+  "jr",
+  "ltd",
+  "mr",
+  "mrs",
+  "ms",
+  "prof",
+  "sr",
+  "st",
+  "vs"
+ ],
+ "_YES": [
+  "absolutely",
+  "alright",
+  "certainly",
+  "definitely",
+  "ok",
+  "okay",
+  "please",
+  "sure",
+  "ya",
+  "yea",
+  "yeah",
+  "yep",
+  "yes",
+  "yup"
+ ],
+ "_NO": [
+  "nah",
+  "naw",
+  "no",
+  "nope"
+ ],
+ "_YES_PHRASES": [
+  "and",
+  "and then",
+  "carry on",
+  "continue",
+  "do it",
+  "go ahead",
+  "go for it",
+  "go on",
+  "go on then",
+  "i would like that",
+  "i'd like that",
+  "id like that",
+  "keep going",
+  "let's do it",
+  "let's hear it",
+  "lets do it",
+  "lets hear it",
+  "more please",
+  "of course",
+  "please do",
+  "read it",
+  "read the rest",
+  "sounds good",
+  "sure thing",
+  "tell me more",
+  "that sounds good",
+  "what else",
+  "why not",
+  "yes please"
+ ],
+ "_NO_PHRASES": [
+  "all good",
+  "all set",
+  "don't bother",
+  "dont bother",
+  "forget it",
+  "i'm all set",
+  "i'm fine",
+  "i'm good",
+  "i'm okay",
+  "im all set",
+  "im fine",
+  "im good",
+  "im okay",
+  "later",
+  "maybe later",
+  "never mind",
+  "nevermind",
+  "no need",
+  "no thank you",
+  "no thanks",
+  "not now",
+  "not really",
+  "not right now",
+  "pass",
+  "skip it",
+  "stop",
+  "that'll do",
+  "that's enough",
+  "that's fine",
+  "that's it",
+  "thatll do",
+  "thats enough",
+  "thats fine",
+  "thats it"
+ ],
+ "_SHORT_ANSWER": 4,
+ "_THANKS_WORDS": [
+  "alright",
+  "amazing",
+  "appreciate",
+  "appreciated",
+  "awesome",
+  "brilliant",
+  "cheers",
+  "cool",
+  "good",
+  "got",
+  "gotcha",
+  "great",
+  "helped",
+  "helps",
+  "it",
+  "kk",
+  "lovely",
+  "makes",
+  "much",
+  "nice",
+  "ok",
+  "okay",
+  "perfect",
+  "sense",
+  "so",
+  "sounds",
+  "thank",
+  "thanks",
+  "that",
+  "that's",
+  "thats",
+  "understood",
+  "very",
+  "wonderful",
+  "you"
+ ],
+ "_THANKS_MARKS": [
+  "amazing",
+  "appreciate",
+  "appreciated",
+  "awesome",
+  "brilliant",
+  "cheers",
+  "cool",
+  "got",
+  "gotcha",
+  "helped",
+  "helps",
+  "lovely",
+  "perfect",
+  "sense",
+  "thank",
+  "thanks",
+  "understood",
+  "wonderful"
+ ],
+ "_EXPLICIT_YES": [
+  "absolutely",
+  "certainly",
+  "definitely",
+  "please",
+  "sure",
+  "ya",
+  "yea",
+  "yeah",
+  "yep",
+  "yes",
+  "yup"
+ ],
+ "_RESUME": [
+  "carry on",
+  "continue",
+  "go on",
+  "keep going",
+  "what were you saying"
+ ],
+ "_ONE_WORD_FOLLOWUP": [
+  "how",
+  "when",
+  "where",
+  "who",
+  "why"
+ ],
+ "_SAY_AS": [
+  [
+   "\\be\\.g\\.,?",
+   "for example,"
+  ],
+  [
+   "\\bi\\.e\\.,?",
+   "that is,"
+  ],
+  [
+   "\\betc\\.",
+   "and so on."
+  ],
+  [
+   "\\bvs\\.?(?=\\s)",
+   "versus"
+  ],
+  [
+   "\\bw/(?=\\s)",
+   "with"
+  ],
+  [
+   "\\bapprox\\.",
+   "about"
+  ],
+  [
+   "(?<=\\d)\\s?TB\\b",
+   " terabytes"
+  ],
+  [
+   "(?<=\\d)\\s?GB\\b",
+   " gigabytes"
+  ],
+  [
+   "(?<=\\d)\\s?MB\\b",
+   " megabytes"
+  ],
+  [
+   "(?<=\\d)\\s?KB\\b",
+   " kilobytes"
+  ],
+  [
+   "(?<=\\d)\\s?GHz\\b",
+   " gigahertz"
+  ],
+  [
+   "(?<=\\d)\\s?ms\\b",
+   " milliseconds"
+  ],
+  [
+   "(?<=\\d)\\s?%",
+   " percent"
+  ],
+  [
+   "(?<=\\d)\\s?°F\\b",
+   " degrees"
+  ],
+  [
+   "(?<=\\d)\\s?°C\\b",
+   " degrees Celsius"
+  ],
+  [
+   "(?<=\\d)\\s?-\\s?(?=\\d)",
+   " to "
+  ],
+  [
+   "~\\s?(?=\\d)",
+   "about "
+  ],
+  [
+   "\\s&\\s",
+   " and "
+  ],
+  [
+   "\\band/or\\b",
+   "and or"
+  ],
+  [
+   "https?://\\S+",
+   "the link on the screen"
+  ],
+  [
+   "(?<=\\d)\\s?km/h\\b",
+   " kilometres an hour"
+  ],
+  [
+   "(?<=\\d)\\s?mph\\b",
+   " miles an hour"
+  ],
+  [
+   "(?<=\\d)\\s?km\\b",
+   " kilometres"
+  ],
+  [
+   "(?<=\\d)\\s?cm\\b",
+   " centimetres"
+  ],
+  [
+   "(?<=\\d)\\s?mm\\b",
+   " millimetres"
+  ],
+  [
+   "(?<=\\d)\\s?kg\\b",
+   " kilograms"
+  ],
+  [
+   "(?<=\\d)\\s?lbs?\\b",
+   " pounds"
+  ],
+  [
+   "(?<=\\d)\\s?ft\\b",
+   " feet"
+  ],
+  [
+   "(?<=\\d)\\s?mins?\\b",
+   " minutes"
+  ],
+  [
+   "(?<=\\d)\\s?hrs?\\b",
+   " hours"
+  ],
+  [
+   "(?<=\\d)\\s?°(?![CF])",
+   " degrees"
+  ],
+  [
+   "\\b24/7\\b",
+   "around the clock"
+  ],
+  [
+   "(?<=\\d)\\s?x\\s?(?=\\d)",
+   " by "
+  ],
+  [
+   "(?<=\\d)\\s?\\+\\s?(?=\\d)",
+   " plus "
+  ],
+  [
+   "(?<=\\d)\\s?=\\s?(?=\\d)",
+   " equals "
+  ],
+  [
+   "#(?=\\d)",
+   "number "
+  ],
+  [
+   "\\s/\\s",
+   " or "
+  ],
+  [
+   "\\s@\\s",
+   " at "
+  ],
+  [
+   "\\bQ&A\\b",
+   "Q and A"
+  ],
+  [
+   "\\bASAP\\b",
+   "as soon as possible"
+  ],
+  [
+   "\\bFYI\\b",
+   "just so you know"
+  ],
+  [
+   "\\bw/o\\b",
+   "without"
+  ],
+  [
+   "\\s?\\.\\.\\.\\s?",
+   ", "
+  ],
+  [
+   "…",
+   ","
+  ]
+ ],
+ "_EMOJI": {
+  "__re__": "[🌀-🫿☀-➿️]",
+  "i": false
+ },
+ "_ROMAN": {
+  "I": 1,
+  "II": 2,
+  "III": 3,
+  "IV": 4,
+  "V": 5,
+  "VI": 6,
+  "VII": 7,
+  "VIII": 8,
+  "IX": 9,
+  "X": 10,
+  "XI": 11,
+  "XII": 12,
+  "XIII": 13,
+  "XIV": 14,
+  "XV": 15,
+  "XVI": 16,
+  "XVII": 17,
+  "XVIII": 18,
+  "XIX": 19,
+  "XX": 20,
+  "XXI": 21,
+  "XXII": 22,
+  "XXIII": 23
+ },
+ "_ORDINAL": [
+  "",
+  "First",
+  "Second",
+  "Third",
+  "Fourth",
+  "Fifth",
+  "Sixth",
+  "Seventh",
+  "Eighth",
+  "Ninth",
+  "Tenth",
+  "Eleventh",
+  "Twelfth",
+  "Thirteenth",
+  "Fourteenth",
+  "Fifteenth",
+  "Sixteenth",
+  "Seventeenth",
+  "Eighteenth",
+  "Nineteenth",
+  "Twentieth",
+  "Twenty-first",
+  "Twenty-second",
+  "Twenty-third"
+ ],
+ "_ROMAN_RE": "(XXIII|XXII|XXI|XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)",
+ "_REGNAL": {
+  "__re__": "\\b(Henry|Elizabeth|George|Louis|Edward|Charles|William|James|Richard|Mary|Peter|Catherine|Napoleon|John Paul|Benedict|Leo|Pius|Gregory|Innocent|Clement|Philip|Frederick|Alexander|Nicholas|Ivan|Ramesses|Ramses|Amenhotep|Thutmose|Ptolemy|Constantine|Justinian|Otto|Wilhelm|Ferdinand|Isabella|Victor Emmanuel|Gustav|Gustavus|Christian|Haakon|Olaf|Harald|Carl|Juan Carlos|Felipe|Malcolm|David|Robert|Stephen|John|Pope [A-Z][a-z]+)\\s+(XXIII|XXII|XXI|XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\\b(?!\\.\\d)",
+  "i": false
+ },
+ "_NUMBERED": {
+  "__re__": "\\b(Part|Chapter|Phase|Type|Act|Volume|Book|Episode|Article|Title|Stage|Level|Section|Class|Category|Schedule|Appendix|Unit|Round|Grade|Tier|Rocky|Star Wars Episode)\\s+(XXIII|XXII|XXI|XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\\b",
+  "i": false
+ },
+ "_WORLD_WAR": {
+  "__re__": "\\b(?:WW\\s?|World War\\s+)(III|II|I|[1-3])\\b(?!\\.\\d)",
+  "i": false
+ },
+ "_MONTHS": {
+  "Jan": "January",
+  "Feb": "February",
+  "Mar": "March",
+  "Apr": "April",
+  "Jun": "June",
+  "Jul": "July",
+  "Aug": "August",
+  "Sep": "September",
+  "Sept": "September",
+  "Oct": "October",
+  "Nov": "November",
+  "Dec": "December"
+ },
+ "_SAY_WORDS": [
+  [
+   "\\ba\\.k\\.a\\.?(?=\\s)|\\baka\\b|\\bAKA\\b",
+   "also known as"
+  ],
+  [
+   "\\b[Bb]tw\\b|\\bBTW\\b",
+   "by the way"
+  ],
+  [
+   "\\b[Ii]mo\\b|\\bIMO\\b",
+   "in my opinion"
+  ],
+  [
+   "\\b[Tt]bh\\b|\\bTBH\\b",
+   "to be honest"
+  ],
+  [
+   "\\bgovt\\.?(?=\\s)",
+   "government"
+  ],
+  [
+   "\\bMt\\.(?=\\s[A-Z])",
+   "Mount"
+  ],
+  [
+   "\\bFt\\.(?=\\s[A-Z])",
+   "Fort"
+  ],
+  [
+   "\\bc\\.\\s?(?=\\d{3,4}\\b)",
+   "around "
+  ],
+  [
+   "\\bca\\.\\s?(?=\\d{3,4}\\b)",
+   "around "
+  ],
+  [
+   "(?<=\\d)\\s?BCE\\b",
+   " B C E"
+  ],
+  [
+   "\\bU\\.S\\.A\\.",
+   "U S A"
+  ],
+  [
+   "\\bU\\.S\\.(?=\\s|$)",
+   "U S"
+  ],
+  [
+   "\\bU\\.K\\.(?=\\s|$)",
+   "U K"
+  ]
+ ],
+ "_OPENER": {
+  "__re__": "^((?:[A-Z][a-z']*)(?: [a-z']+){0,2}[.!])\\s+(?=\\S)",
+  "i": false
+ },
+ "QUICK_FIRST": 90,
+ "_OFFER": {
+  "__re__": "(?:\\s|^)(?:(?:so|or|and),?\\s+)?(?:want|wanna|would you like|do you want|did you want|would it help|do you need me|need me to|should i|should we|shall we|shall i|does that help|does that make sense|is there anything|anything else|need anything|how about we|let me know|is there a specific|are you curious|curious about|ready to)[^.?!]*\\?\\s*$",
+  "i": true
+ },
+ "_CURIOUS": {
+  "__re__": "^(?:are|do|did|does|is|have|has|was|were|would|will|could|can|which|what|how|or|anything)\\b[^?]*\\byou(?:r|'re|'ve)?\\b[^?]*\\?$",
+  "i": true
+ },
+ "_FILLER_SOUND": {
+  "__re__": "^(?:m+|h+m+|m+h+m+|u+h+|u+m+|u+h+m+|e+r+|e+r+m+|a+h+|o+h+|huh|h+u+h+)$",
+  "i": false
+ },
+ "GO_ON_START": "Yes, go on",
+ "_MORE_PHRASES": [
+  "and then",
+  "carry on",
+  "continue",
+  "elaborate",
+  "give me more detail",
+  "give me more details",
+  "go ahead",
+  "go on",
+  "i want more details",
+  "keep going",
+  "more",
+  "more detail",
+  "more details",
+  "more info",
+  "more information",
+  "more please",
+  "tell me more",
+  "tell me more about that",
+  "what else"
+ ],
+ "_AGREE_ONLY": [
+  "alright",
+  "ok",
+  "okay",
+  "please"
+ ],
+ "REPEAT_LINE": "I'd only be saying the same thing again. Which part do you want more on?",
+ "_ASKED_AGAIN": {
+  "__re__": "\\b(?:repeat|again|once more|one more time|say that|read (?:it|that) back)\\b",
+  "i": true
+ },
+ "DETAIL_SENTENCES": 8,
+ "COMMANDS_ON_SCREEN": "The commands are on the screen, under Show details."
+}

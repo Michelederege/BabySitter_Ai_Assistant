@@ -1,0 +1,12 @@
+{
+ "MAIN_MODEL": "qwen3.5:9b",
+ "WRITING_MODEL": "gemma4:12b",
+ "GITHUB_PAGE": "https://github.com/Michelederege/BabySitter_Ai_Assistant",
+ "GITHUB_ZIP": "https://github.com/Michelederege/BabySitter_Ai_Assistant/archive/refs/heads/main.zip",
+ "PYTHON_PAGE": "https://www.python.org/downloads/windows/",
+ "OLLAMA_PAGE": "https://ollama.com/download",
+ "REQUIRED_MODELS": [
+  "qwen3.5:9b",
+  "gemma4:12b"
+ ]
+}

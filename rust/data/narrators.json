@@ -1,0 +1,5 @@
+{
+ "LJ_ARCHIVE": "https://data.keithito.com/data/speech/LJSpeech-1.1.tar.bz2",
+ "HIFI_ROWS": "https://datasets-server.huggingface.co/rows?",
+ "HIFI_CREDIT": "CC BY 4.0: Hi-Fi Multi-Speaker English TTS Dataset (Bakhturina et al., 2021), from LibriVox."
+}

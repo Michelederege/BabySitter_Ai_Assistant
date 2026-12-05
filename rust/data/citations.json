@@ -1,0 +1,235 @@
+{
+ "I0": "\u0001",
+ "I1": "\u0002",
+ "STYLES": {
+  "mla": "MLA 9",
+  "apa": "APA 7",
+  "chicago": "Chicago 17 (bibliography)",
+  "chicago_note": "Chicago 17 (footnote)",
+  "chicago_ad": "Chicago 17 (author-date)",
+  "harvard": "Harvard",
+  "ieee": "IEEE",
+  "ama": "AMA 11",
+  "vancouver": "Vancouver",
+  "asa": "ASA",
+  "turabian": "Turabian",
+  "bibtex": "BibTeX"
+ },
+ "_STYLE_WORDS": [
+  [
+   "\\bchicago\\b.*\\b(?:foot ?note|note)s?\\b|\\b(?:foot ?note|note)s?\\b.*\\bchicago\\b",
+   "chicago_note"
+  ],
+  [
+   "\\bchicago\\b.*\\bauthor[- ]date\\b|\\bauthor[- ]date\\b",
+   "chicago_ad"
+  ],
+  [
+   "\\bm\\.? ?l\\.? ?a\\b|\\bmla\\b|\\bem el a\\b|\\bm l a\\b",
+   "mla"
+  ],
+  [
+   "\\ba\\.? ?p\\.? ?a\\b|\\bapa\\b|\\bay pee ay\\b|\\ba p a\\b",
+   "apa"
+  ],
+  [
+   "\\bchicago\\b",
+   "chicago"
+  ],
+  [
+   "\\bharvard\\b",
+   "harvard"
+  ],
+  [
+   "\\bi\\.? ?e\\.? ?e\\.? ?e\\b|\\bieee\\b|\\bi triple e\\b|\\beye triple e\\b",
+   "ieee"
+  ],
+  [
+   "\\ba\\.? ?m\\.? ?a\\b|\\bama\\b|\\bmedical\\b",
+   "ama"
+  ],
+  [
+   "\\bvancouver\\b",
+   "vancouver"
+  ],
+  [
+   "\\ba\\.? ?s\\.? ?a\\b|\\basa\\b|\\bsociolog",
+   "asa"
+  ],
+  [
+   "\\bturabian\\b",
+   "turabian"
+  ],
+  [
+   "\\bbib ?tex\\b|\\bbibtex\\b|\\blatex\\b",
+   "bibtex"
+  ],
+  [
+   "\\b(?:all|every|each)\\b.*\\b(?:styles?|formats?|ways?|versions?|kinds?|types?)\\b|\\ball of them\\b",
+   "all"
+  ]
+ ],
+ "_CITE": {
+  "__re__": "^(?:(?:give me|make|write|get me|i need|create|do|generate)\\s+)?(?:an?\\s+|the\\s+)?(?:(?P<pre>[\\w.\\- ]{2,24}?)\\s+)?(?:citation|cite|reference|works cited(?: entry)?|bibliography(?: entry)?|footnote|in[- ]text citation)(?:\\s+(?:for|of|to))?(?:\\s+(?:this|that|the|my))?(?:\\s+(?:page|website|site|article|web ?page|link|source|tab))?(?:\\s+(?:in|as|using)\\s+(?P<post>[\\w.\\- ]{2,30}))?(?:\\s+(?:format|style|form))?$",
+  "i": false
+ },
+ "_CITE_ALSO": {
+  "__re__": "^(?:cite|reference)\\s+(?:this|that|the|my)?\\s*(?:page|website|site|article|web ?page|link|source|tab|it)?(?:\\s+(?:in|as|using)\\s+(?P<style>[\\w.\\- ]{2,30}?))?(?:\\s+(?:format|style|form))?$",
+  "i": false
+ },
+ "_RESTYLE": {
+  "__re__": "^(?:(?:now|and|ok|okay|also)\\s+)*(?:(?:give me|do|make it|put it|change it to|switch to|show me)\\s+)?(?:that|it|the citation|the same)?\\s*(?:in|as|to)?\\s*(?P<style>[\\w.\\- ]{2,30}?)(?:\\s+(?:format|style|form|citation|too|instead|please))*$",
+  "i": false
+ },
+ "_STYLE_ONLY": {
+  "__re__": "^(?:(?:give me|do|put (?:this|it|that) in|format (?:this|it|that) (?:in|as)|in)\\s+)?(?:the\\s+|an?\\s+)?(?P<style>mla|apa|chicago|harvard|ieee|ama|vancouver|asa|turabian|bibtex|bib tex)(?:\\s+(?:format|style|entry|footnote|note|author date))?(?:\\s+(?:for|of)\\s+(?:this|that|the|my)\\s+(?:page|website|site|article|web ?page|link|source|tab))?$",
+  "i": false
+ },
+ "_STYLE_VOCAB": [
+  "a",
+  "all",
+  "ama",
+  "apa",
+  "asa",
+  "author",
+  "author-date",
+  "ay",
+  "bib",
+  "bibtex",
+  "chicago",
+  "date",
+  "e",
+  "each",
+  "el",
+  "em",
+  "every",
+  "eye",
+  "footnote",
+  "footnotes",
+  "format",
+  "formats",
+  "harvard",
+  "i",
+  "ieee",
+  "kinds",
+  "l",
+  "latex",
+  "m",
+  "mla",
+  "note",
+  "notes",
+  "of",
+  "p",
+  "pee",
+  "s",
+  "style",
+  "styles",
+  "tex",
+  "the",
+  "them",
+  "triple",
+  "turabian",
+  "types",
+  "vancouver",
+  "versions",
+  "ways"
+ ],
+ "_ORG_WORDS": {
+  "__re__": "\\b(?:inc|llc|ltd|corp|company|university|college|institute|association|society|council|department|ministry|agency|organization|organisation|foundation|news|press|staff|team|editors|editorial|board|group|center|centre|office|service|services|government|bureau|committee|museum|library|wikipedia|bbc|cnn)\\b",
+  "i": true
+ },
+ "_PARTICLES": [
+  "al",
+  "bin",
+  "da",
+  "de",
+  "del",
+  "der",
+  "di",
+  "du",
+  "la",
+  "le",
+  "st.",
+  "van",
+  "von"
+ ],
+ "_SUFFIXES": [
+  "ii",
+  "iii",
+  "iv",
+  "jr",
+  "jr.",
+  "sr",
+  "sr."
+ ],
+ "MONTHS": [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December"
+ ],
+ "_MLA_MONTHS": [
+  "Jan.",
+  "Feb.",
+  "Mar.",
+  "Apr.",
+  "May",
+  "June",
+  "July",
+  "Aug.",
+  "Sept.",
+  "Oct.",
+  "Nov.",
+  "Dec."
+ ],
+ "_IEEE_MONTHS": [
+  "Jan.",
+  "Feb.",
+  "Mar.",
+  "Apr.",
+  "May",
+  "Jun.",
+  "Jul.",
+  "Aug.",
+  "Sep.",
+  "Oct.",
+  "Nov.",
+  "Dec."
+ ],
+ "_SHORT_MONTHS": [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec"
+ ],
+ "_NOT_A_PERSON": {
+  "__re__": "^(?:https?://|@|www\\.)|^(?:admin|editor|staff|guest|unknown|anonymous)$",
+  "i": true
+ },
+ "_ARTICLE_TYPES": [
+  "article",
+  "blogposting",
+  "medicalwebpage",
+  "newsarticle",
+  "report",
+  "scholarlyarticle",
+  "techarticle",
+  "webpage"
+ ]
+}

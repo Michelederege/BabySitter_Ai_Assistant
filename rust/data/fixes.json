@@ -1,0 +1,22 @@
+{
+ "OLLAMA_PAGE": "https://ollama.com/download",
+ "SECTIONS": [
+  "accounts",
+  "alerts",
+  "brain",
+  "games",
+  "personality",
+  "privacy",
+  "this_pc",
+  "updates",
+  "voice"
+ ],
+ "_MODEL_MISSING": {
+  "__re__": "The model (\\S+) is not downloaded",
+  "i": false
+ },
+ "_FIX_WORDS": {
+  "__re__": "^(?:ok(?:ay)?,? |yes,? |please,? )?(?:fix (?:it|that|this)|do that|go ahead and fix it)(?: please)?[.!]?$",
+  "i": false
+ }
+}

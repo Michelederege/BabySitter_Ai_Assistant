@@ -1,0 +1,61 @@
+{
+ "MODEL_URL": "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip",
+ "MODEL_NAME": "vosk-model-small-en-us-0.15",
+ "KEYWORD_PACKAGES": [
+  "vosk==0.3.45",
+  "sounddevice==0.5.6"
+ ],
+ "DEFAULT_KEYWORD": "baby sitter",
+ "_OPENERS": [
+  "a",
+  "hay",
+  "he",
+  "hello",
+  "hey",
+  "hi",
+  "ok",
+  "okay"
+ ],
+ "_NEVER_A_NAME": [
+  "call",
+  "can",
+  "cancel",
+  "car",
+  "care",
+  "carry",
+  "cars",
+  "cart",
+  "check",
+  "clean",
+  "clear",
+  "close",
+  "cold",
+  "color",
+  "colour",
+  "come",
+  "cool",
+  "copy",
+  "could",
+  "count",
+  "create",
+  "current",
+  "curry",
+  "cut",
+  "keep",
+  "key",
+  "keys",
+  "kick",
+  "kill",
+  "quick",
+  "quiet",
+  "quit"
+ ],
+ "_VOSK_DLLS": [
+  "libvosk.dll",
+  "libgcc_s_seh-1.dll",
+  "libstdc++-6.dll",
+  "libwinpthread-1.dll"
+ ],
+ "ECHO_TAIL_SECONDS": 0.4,
+ "LATE_FOLLOWUP_SECONDS": 10.0
+}
