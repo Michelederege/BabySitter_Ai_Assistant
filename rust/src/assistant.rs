@@ -322,7 +322,8 @@ impl Assistant {
             self.set_reply(text, "The AI is off.", "Turn it on first. Nothing was sent.");
             return;
         }
-        if self.asking.load(Ordering::SeqCst) {
+        // Claim the model before anything else, so two lines sent together never both go.
+        if self.asking.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
             self.st.lock().queued_question = text.to_string();
             self.phase(&format!("I'll ask this next: {}", text.chars().take(80).collect::<String>()));
             return;
@@ -356,6 +357,10 @@ impl Assistant {
             self.phase(&format!("Not sent, because the AI isn't on now: {}", q.chars().take(80).collect::<String>()));
             return false;
         }
+        if self.asking.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            self.st.lock().queued_question = q;
+            return false;
+        }
         self.clear_more();
         self.set_reply(&q, "Sending it to the model on this PC.", "");
         self.ask(&q);
@@ -372,16 +377,15 @@ impl Assistant {
     fn ask(self: &Arc<Self>, heard: &str) {
         let previous = self.last_role("assistant");
         let previous_q = self.last_role("user");
-        let prompt = speech::go_on_prompt(heard, &previous);
+        // "Go on" after a reply becomes an explicit request to continue; any other line is sent as it is.
+        let go_on = speech::go_on_prompt(heard, &previous);
+        let prompt = if go_on.is_empty() { heard.to_string() } else { go_on };
         let history = self.st.lock().history.clone();
         let tech = crate::techref::is_technician(&prompt, &history);
         let facts = self.facts_for(&prompt);
         let mode = self.ctl.reply_mode();
-        let personality = {
-            let p = self.st.lock().personality.clone();
-            let persona = crate::personality::persona_clause();
-            if persona.is_empty() { p } else { format!("{p} {persona}").trim().to_string() }
-        };
+        // The tone ratings and the persona, fixed for this session (persona changes apply at once).
+        let personality = self.st.lock().personality.clone();
         let copy_wanted = crate::writing::wants_copy_text(&prompt);
         let note = if copy_wanted { crate::writing::copy_format().to_string() } else { String::new() };
         let body = crate::prompt::chat_body(
@@ -397,7 +401,7 @@ impl Assistant {
         );
         let cancel = Arc::new(AtomicBool::new(false));
         *self.ask_cancel.lock() = cancel.clone();
-        self.asking.store(true, Ordering::SeqCst);
+        self.asking.store(true, Ordering::SeqCst); // already claimed by the caller; kept for clarity
         self.st.lock().running_line = heard.to_string();
         crate::voice::speaker().stop();
         self.set_reply(heard, "", "Thinking on this PC…");
@@ -1256,6 +1260,69 @@ mod tests {
         assert_eq!(PhraseBook::ring_line("timer"), "Time's up. Your timer is done.");
         assert_eq!(nudge(1, true, "", false), "Say yes to hear the rest.");
     }
+    /// The whole local path, as the page drives it: a private data folder, nothing opened, nothing said aloud.
+    #[test]
+    fn local_commands_end_to_end() {
+        let _env = crate::testenv::private();
+        let replies: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(vec![]));
+        let r2 = replies.clone();
+        let emit: Emit = Arc::new(move |ev: &str, v: Value| {
+            if ev == "reply" {
+                r2.lock().push(v);
+            }
+        });
+        let mut st = crate::settings::Settings::default();
+        st.save_conversations = true;
+        let ctl = Controller::new(st, emit.clone());
+        let a = Assistant::new(ctl, emit);
+        let say = |line: &str| -> String {
+            replies.lock().clear();
+            a.on_line(line);
+            let r = replies.lock().last().cloned().unwrap_or(Value::Null);
+            r["spoken"].as_str().unwrap_or("").to_string()
+        };
+        assert!(say("what time is it").starts_with("It's "));
+        assert!(say("remember that my sister is Anna").contains("my sister is Anna"));
+        assert_eq!(load_list("memory.json").len(), 1);
+        assert!(say("what do you know about me").contains("your sister is Anna"));
+        // Undo within ten seconds takes the fact back.
+        say("remember that I like green tea");
+        assert_eq!(load_list("memory.json").len(), 2);
+        say("undo");
+        assert_eq!(load_list("memory.json").len(), 1);
+        // A timer, then undo cancels it.
+        assert!(say("set a timer for 5 minutes").contains("5 minutes"));
+        assert_eq!(load_list("schedule.json").len(), 1);
+        assert_eq!(say("undo"), "Cancelled the timer.");
+        assert!(load_list("schedule.json").is_empty());
+        // A reminder two seconds out rings by itself.
+        let spoken = say("remind me in 2 seconds to stretch");
+        assert!(spoken.contains("stretch"), "{spoken}");
+        std::thread::sleep(Duration::from_millis(3500));
+        let rung = replies.lock().iter().any(|r| r["spoken"] == "Reminder: stretch.");
+        assert!(rung, "the reminder did not ring: {:?}", replies.lock());
+        assert_eq!(get(&load_list("schedule.json")[0], "fired"), "yes");
+        // Goals.
+        let g = say("add a goal to finish the bracket");
+        assert!(g.to_lowercase().contains("bracket"), "{g}");
+        assert_eq!(load_list("goals.json").len(), 1);
+        // Plain replies.
+        assert!(!say("thanks").is_empty());
+        assert!(!say("help").is_empty());
+        assert!(say("call yourself Sam").starts_with("Sam it is"));
+        assert!(say("what's your name").starts_with("I'm Sam"));
+        say("be yourself");
+        // Everything above went into an encrypted History conversation.
+        assert_eq!(crate::sessions::list_sessions().len(), 1);
+        // A question with the AI off waits for the model (no model is started in a test).
+        assert!(say("why is the sky blue").starts_with("Loading the model"));
+        // Leave the shared folder as it was found.
+        for f in ["memory.json", "schedule.json", "goals.json", "persona.json"] {
+            let _ = std::fs::remove_file(crate::paths::data_dir().join(f));
+        }
+        crate::sessions::wipe_sessions();
+    }
+
     #[test]
     fn ranks_by_shared_words() {
         let facts = vec!["my sister is Anna".to_string(), "I like green tea".to_string()];

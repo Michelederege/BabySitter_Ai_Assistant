@@ -767,6 +767,7 @@ mod parity {
     /// Reply shaping, notes and the prompt, compared with the Python modules on thousands of lines.
     #[test]
     fn matches_python() {
+        let _env = crate::testenv::private();
         let all: Value = serde_json::from_str(include_str!("../testdata/speech_cases.json")).unwrap();
         let now = chrono::TimeZone::with_ymd_and_hms(&chrono::Local, 2026, 12, 5, 9, 30, 0).unwrap();
         let mut bad: Vec<String> = Vec::new();

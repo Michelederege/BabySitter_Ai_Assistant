@@ -137,6 +137,12 @@ const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() }
 
 pub fn sync_autostart(enabled: bool, command: &str) -> Result<(), String> {
+    // A test run (its own data folder, opening turned off) or a development build
+    // never touches the real Start with Windows entry.
+    if cfg!(debug_assertions) || std::env::var_os("BABYSITTER_DATA_DIR").is_some() || crate::paths::opening_blocked() {
+        let _ = (enabled, command);
+        return Ok(());
+    }
     #[cfg(windows)]
     unsafe {
         use windows::core::PCWSTR;

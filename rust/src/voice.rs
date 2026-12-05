@@ -29,6 +29,12 @@ static SPEAKER: once_cell::sync::Lazy<Speaker> = once_cell::sync::Lazy::new(Spea
 
 pub fn speaker() -> &'static Speaker { &SPEAKER }
 
+/// BABYSITTER_MUTE=1 (test runs): nothing is said out loud; everything else runs.
+pub fn muted() -> bool {
+    let v = std::env::var("BABYSITTER_MUTE").unwrap_or_default();
+    !(v.trim().is_empty() || v.trim() == "0")
+}
+
 /// Drop any loaded voice engines so their memory is freed (game mode, AI off).
 pub fn release_engines() {}
 
@@ -48,6 +54,10 @@ impl Speaker {
 
     /// Say this after anything already queued. `done(true)` when it was all said, `done(false)` when cut off.
     pub fn say(&self, text: &str, voice: &str, rate: i32, quick: bool, phrase: Option<Phrase>, done: Option<Done>) {
+        if muted() {
+            if let Some(d) = done { d(true) }
+            return;
+        }
         let gen = self.gen.load(Ordering::SeqCst);
         self.busy.fetch_add(1, Ordering::SeqCst);
         let cmd = Cmd::Say { text: text.to_string(), voice: voice.to_string(), rate, gen, quick, phrase, done };

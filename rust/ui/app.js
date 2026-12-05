@@ -1,0 +1,487 @@
+// BabySitter page. Every action goes to the Rust side; nothing leaves this PC from here.
+const T = window.__TAURI__;
+const invoke = (cmd, args) => T.core.invoke(cmd, args || {});
+const listen = (ev, f) => T.event.listen(ev, (e) => f(e.payload));
+const win = T.window.getCurrentWindow();
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+let S = { state: "off", settings: {}, speaking: false, thinking: false };
+let lastReply = { heard: "", spoken: "", detail: "" };
+let detailOpen = false;
+
+// ---- sprites -------------------------------------------------------------------
+const SPRITES = {
+  off: [104, 5.2], working: [72, 3.6], on: [100, 5.0], listening: [60, 3.0], thinking: [72, 3.6],
+  speaking: [56, 2.8], game: [68, 3.4], needs: [40, 2.0],
+};
+function setSprite(el, name, size) {
+  const [frames, secs] = SPRITES[name] || SPRITES.off;
+  if (el.dataset.sprite === name) return;
+  el.dataset.sprite = name;
+  el.style.backgroundImage = `url(assets/orb/frog-${name}.png)`;
+  el.style.backgroundSize = `${frames * size}px ${size}px`;
+  el.style.setProperty("--end", `-${frames * size}px`);
+  el.style.animation = "none";
+  void el.offsetWidth;
+  el.style.animation = `strip ${secs}s steps(${frames}) infinite`;
+}
+const style = document.createElement("style");
+style.textContent = "@keyframes strip { from { background-position: 0 0 } to { background-position: var(--end) 0 } } .sprite { background-repeat: no-repeat; }";
+document.head.appendChild(style);
+
+function face() {
+  if (S.state === "error") return "needs";
+  if (S.state === "starting" || S.busy) return "working";
+  if (S.state === "game") return "game";
+  if (S.speaking) return "speaking";
+  if (S.thinking) return "thinking";
+  return S.state === "on" ? "on" : "off";
+}
+
+// ---- state --------------------------------------------------------------------
+const WORDS = { off: "Off", on: "On", starting: "Starting", game: "Game mode", error: "Needs you", stopping: "Stopping" };
+function showState(state, message) {
+  if (state) S.state = state;
+  const word = WORDS[S.state] || S.state;
+  $("pill").textContent = word;
+  $("pill").className = "pill " + S.state;
+  $("state-word").textContent = S.thinking ? "Thinking" : S.speaking ? "Speaking" : word;
+  if (message) {
+    // The banner keeps a short line; the full power-switch message is on This PC and in the bell.
+    const short = { on: "Type, or ask anything. Answers stay on this PC.", off: "The AI is off. Nothing is listening.", game: "Game mode. The graphics card is free." }[S.state];
+    $("state-cap").textContent = short || message;
+    $("state-cap").title = message;
+  }
+  const btn = $("b-power");
+  const label = $("power-label");
+  if (S.state === "off" || S.state === "error") { label.textContent = "Turn the AI on"; btn.classList.remove("off-style"); }
+  else if (S.state === "game") { label.textContent = "Load the brain again"; btn.classList.remove("off-style"); }
+  else if (S.state === "starting" || S.busy) { label.textContent = "Starting…"; btn.classList.add("off-style"); }
+  else { label.textContent = "Turn the AI off"; btn.classList.add("off-style"); }
+  setSprite($("avatar"), face(), 58);
+  document.querySelector(".hero").classList.toggle("dim", S.state === "off" || S.state === "game");
+}
+
+function showReply(r) {
+  lastReply = r;
+  $("heard").textContent = r.heard ? `You: ${r.heard}` : "You: nothing yet.";
+  const sp = $("spoken");
+  sp.classList.remove("streaming");
+  sp.textContent = r.spoken || "";
+  sizeSpoken();
+  $("detail").textContent = r.detail || "";
+  $("b-details").style.display = r.detail ? "" : "none";
+  $("detail").classList.toggle("open", detailOpen && !!r.detail);
+}
+
+// Long answers get smaller type so they fit; short ones stay large like the Python app.
+function sizeSpoken() {
+  const sp = $("spoken"), n = sp.textContent.length;
+  sp.classList.toggle("long", n > 180 && n <= 420);
+  sp.classList.toggle("longer", n > 420);
+}
+
+function toast(text, ms = 6000) {
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.textContent = text;
+  $("toasts").appendChild(t);
+  setTimeout(() => t.remove(), ms);
+}
+
+// A small in-page dialog. buttons: [[label, value, primary?]]
+function dialog(title, text, buttons, input) {
+  return new Promise((resolve) => {
+    $("dlg-title").textContent = title;
+    $("dlg-text").textContent = text || "";
+    const inp = $("dlg-input");
+    inp.style.display = input !== undefined ? "block" : "none";
+    inp.value = input || "";
+    const row = $("dlg-buttons");
+    row.innerHTML = "";
+    const done = (v) => { $("dialog").classList.remove("open"); resolve(v); };
+    for (const [label, value, primary] of buttons) {
+      const b = document.createElement("button");
+      b.className = "btn" + (primary ? " primary" : "");
+      b.textContent = label;
+      b.onclick = () => done(value === "@input" ? inp.value : value);
+      row.appendChild(b);
+    }
+    inp.onkeydown = (e) => { if (e.key === "Enter") done(inp.value); if (e.key === "Escape") done(null); };
+    $("dialog").classList.add("open");
+    if (input !== undefined) setTimeout(() => inp.focus(), 30);
+  });
+}
+
+// ---- navigation -----------------------------------------------------------------
+function go(page) {
+  document.querySelectorAll("#side .nav").forEach((n) => n.classList.toggle("active", n.dataset.page === page));
+  document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.id === "page-" + page));
+  refresh(page);
+}
+document.querySelectorAll("#side .nav").forEach((n) => (n.onclick = () => go(n.dataset.page)));
+document.querySelectorAll("[data-go]").forEach((n) => (n.onclick = () => go(n.dataset.go)));
+
+// ---- title bar ---------------------------------------------------------------------
+$("b-min").onclick = () => win.minimize();
+$("b-max").onclick = () => win.toggleMaximize();
+$("b-close").onclick = () => win.hide();
+$("b-stop").onclick = () => invoke("stop");
+$("b-private").onclick = async () => {
+  const now = !!S.settings.save_conversations;
+  await invoke("set_setting", { key: "save_conversations", value: !now });
+  toast(now ? "Private: conversations are not saved to History." : "Conversations are saved to History again, encrypted.");
+};
+$("b-bell").onclick = async () => {
+  const st = await invoke("app_state");
+  dialog("Lately", (st.history || []).slice(-12).join("\n") || "Nothing yet.", [["Close", null, true]]);
+};
+
+// ---- talk -----------------------------------------------------------------------
+function send() {
+  const v = $("typed").value.trim();
+  if (!v) return;
+  $("typed").value = "";
+  invoke("send_line", { text: v });
+}
+$("b-send").onclick = send;
+$("typed").addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+$("b-power").onclick = () => {
+  if (S.state === "off" || S.state === "error") invoke("power", { action: "on" });
+  else if (S.state === "game") invoke("power", { action: "wake" });
+  else if (S.state === "on") invoke("power", { action: "off" });
+};
+$("b-details").onclick = () => {
+  detailOpen = !detailOpen;
+  $("detail").classList.toggle("open", detailOpen && !!lastReply.detail);
+  $("b-details").querySelector("span").textContent = detailOpen ? "Hide details" : "Show details";
+};
+$("b-pin").onclick = () => invoke("pin_reply");
+$("b-copy").onclick = async () => {
+  const text = [lastReply.spoken, lastReply.detail].filter(Boolean).join("\n\n");
+  if (text && (await invoke("copy_text", { text }))) toast("Copied.");
+};
+$("b-fresh").onclick = () => invoke("fresh_start");
+
+// ---- board -------------------------------------------------------------------------
+let pinFilter = "all";
+let goalSel = null;
+let reqSel = null;
+document.querySelectorAll("#pin-filter .seg").forEach((b) => (b.onclick = () => {
+  pinFilter = b.dataset.f;
+  document.querySelectorAll("#pin-filter .seg").forEach((x) => x.classList.toggle("active", x === b));
+  loadPins();
+}));
+function pinKind(p) {
+  const k = (p.kind || "").toLowerCase();
+  if (["note", "list", "reply", "fact", "picture"].includes(k)) return k;
+  const lines = String(p.body || "").split("\n").map((l) => l.trim()).filter(Boolean);
+  return lines.length >= 2 && lines.every((l) => /^(\d+\.?|-|•)/.test(l)) ? "list" : "note";
+}
+async function loadPins() {
+  const pins = await invoke("list_items", { name: "pins.json" });
+  $("pin-count").textContent = `What you pinned. ${pins.length} of 12.`;
+  const shown = pins.filter((p) => pinFilter === "all" || pinKind(p) === pinFilter);
+  $("pins").innerHTML = shown.map((p) => `<div class="pin"><div class="title">${esc(p.title || "Note")}</div>
+    <div class="body selectable">${esc(p.body)}</div>
+    <div class="foot"><span>${esc(pinKind(p))} · ${esc((p.pinned || "").replace("T", " "))}</span>
+    <span><button class="link" data-copy="${esc(p.id)}">Copy</button><button class="link" data-unpin="${esc(p.id)}">Unpin</button></span></div></div>`).join("");
+  $("pins-empty").style.display = pins.length ? "none" : "block";
+  $("pins").querySelectorAll("[data-unpin]").forEach((b) => (b.onclick = () => invoke("list_remove", { name: "pins.json", id: b.dataset.unpin })));
+  $("pins").querySelectorAll("[data-copy]").forEach((b) => (b.onclick = () => {
+    const p = pins.find((x) => x.id === b.dataset.copy);
+    if (p) invoke("copy_text", { text: p.body || "" }).then(() => toast("Copied."));
+  }));
+  const mini = pins.slice(-3).reverse();
+  $("mini-pins").innerHTML = mini.length
+    ? mini.map((p) => `<div class="mini-pin"><b>${esc(p.title || "Note")}</b>${esc(String(p.body || "").slice(0, 120))}</div>`).join("")
+    : "Nothing is pinned yet.";
+  $("mini-pins").className = mini.length ? "" : "hint";
+}
+$("b-addnote").onclick = async () => {
+  const text = await dialog("Add a note", "It goes on the Board and stays on this PC.", [["Cancel", null], ["Add", "@input", true]], "");
+  if (!text || !text.trim()) return;
+  const first = text.trim().split("\n")[0].slice(0, 60);
+  invoke("list_add", { name: "pins.json", fields: { title: first, body: text.trim(), kind: "note", pinned: new Date().toISOString().slice(0, 16) } })
+    .catch((e) => toast(e));
+};
+async function loadGoals() {
+  const rows = await invoke("goal_rows");
+  $("goals").innerHTML = rows.length
+    ? rows.map((r) => `<div class="item${r.done === "yes" ? " done" : ""}${goalSel === r.id ? " sel" : ""}" data-id="${esc(r.id)}"><span class="t">${esc(r.line)}</span></div>`).join("")
+    : `<div class="empty">No goals yet.</div>`;
+  $("goals").querySelectorAll(".item").forEach((el) => (el.onclick = () => { goalSel = el.dataset.id; loadGoals(); }));
+}
+$("b-goal-add").onclick = () => {
+  const v = $("goal-in").value.trim();
+  if (!v) return;
+  $("goal-in").value = "";
+  invoke("list_add", { name: "goals.json", fields: { text: v, done: "" } });
+};
+$("goal-in").addEventListener("keydown", (e) => { if (e.key === "Enter") $("b-goal-add").click(); });
+$("b-goal-done").onclick = () => { if (goalSel) invoke("list_update", { name: "goals.json", id: goalSel, fields: { done: "yes" } }); else toast("Pick a goal first."); };
+$("b-goal-rm").onclick = () => { if (goalSel) { invoke("list_remove", { name: "goals.json", id: goalSel }); goalSel = null; } else toast("Pick a goal first."); };
+async function loadRequests() {
+  const lines = await invoke("request_lines");
+  $("requests").innerHTML = lines.map((l, i) => `<div class="item${reqSel === i ? " sel" : ""}" data-i="${i}">${esc(l)}</div>`).join("");
+  $("requests").querySelectorAll(".item").forEach((el) => (el.onclick = () => { reqSel = +el.dataset.i; loadRequests(); }));
+}
+$("b-req-rm").onclick = async () => {
+  if (reqSel === null) { toast("Pick a request in the list first."); return; }
+  toast(await invoke("request_remove", { number: reqSel + 1 }));
+  reqSel = null;
+};
+
+// ---- today ------------------------------------------------------------------------
+async function loadAgenda() {
+  const d = new Date();
+  $("today-date").textContent = d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const rows = await invoke("reminder_lines");
+  $("agenda").innerHTML = rows.length
+    ? rows.map((r) => `<div class="item${r.fired ? " done" : ""}"><span class="t grow">${esc(r.line)}</span><button class="link x" data-rm="${esc(r.id)}">Remove</button></div>`).join("")
+    : `<div class="empty">No reminders yet. Say "remind me at 6 to stretch", or add one here.</div>`;
+  $("agenda").querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => invoke("list_remove", { name: "schedule.json", id: b.dataset.rm })));
+}
+$("b-brief").onclick = () => { go("talk"); invoke("briefing"); };
+$("b-timer10").onclick = () => invoke("start_timer", { seconds: 600 });
+$("b-addrem").onclick = async () => {
+  const v = await dialog("Add a reminder", 'Say it the way you would out loud, like "at 6 to stretch" or "in 20 minutes to check the oven".', [["Cancel", null], ["Add", "@input", true]], "");
+  if (v && v.trim()) invoke("send_line", { text: "remind me " + v.trim() });
+};
+$("b-inbox").onclick = () => toast("Mail and calendar come in a later version of the Rust app.");
+
+// ---- desk -------------------------------------------------------------------------
+document.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = () => {
+  const t = $("paper").value.trim();
+  if (!t) { toast("Paste some text first."); return; }
+  go("talk");
+  invoke("send_line", { text: b.dataset.ask + t });
+}));
+$("b-lookup").onclick = () => { const q = $("lookup").value.trim(); if (q) { go("talk"); invoke("send_line", { text: q }); } };
+$("b-find").onclick = () => { const q = $("findq").value.trim(); if (q) { go("talk"); invoke("send_line", { text: "find " + q }); } };
+
+// ---- memory -----------------------------------------------------------------------
+document.querySelectorAll("#mem-tabs .seg").forEach((b) => (b.onclick = () => {
+  document.querySelectorAll("#mem-tabs .seg").forEach((x) => x.classList.toggle("active", x === b));
+  for (const t of ["about", "history", "journal"]) $("mem-" + t).style.display = b.dataset.t === t ? "block" : "none";
+  if (b.dataset.t === "history") loadSessions();
+  if (b.dataset.t === "journal") loadJournal(0);
+}));
+async function loadFacts() {
+  const facts = await invoke("list_items", { name: "memory.json" });
+  $("facts").innerHTML = facts.length
+    ? facts.slice().reverse().map((f) => `<div class="item"><span class="t grow selectable">${esc(f.text)}</span><button class="link x" data-rm="${esc(f.id)}">Forget</button></div>`).join("")
+    : `<div class="empty">Nothing is remembered yet.</div>`;
+  $("facts").querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => invoke("list_remove", { name: "memory.json", id: b.dataset.rm })));
+}
+$("b-remember").onclick = () => {
+  const v = $("fact-in").value.trim();
+  if (!v) return;
+  $("fact-in").value = "";
+  invoke("list_add", { name: "memory.json", fields: { text: v } });
+};
+$("fact-in").addEventListener("keydown", (e) => { if (e.key === "Enter") $("b-remember").click(); });
+$("b-fact-last").onclick = async () => {
+  const facts = await invoke("list_items", { name: "memory.json" });
+  if (!facts.length) { toast("Nothing to delete."); return; }
+  invoke("list_remove", { name: "memory.json", id: facts[facts.length - 1].id });
+};
+$("b-weekly").onclick = () => { go("talk"); invoke("send_line", { text: "weekly review" }); };
+let histTimer = null;
+$("hist-q").addEventListener("input", () => { clearTimeout(histTimer); histTimer = setTimeout(loadSessions, 250); });
+async function loadSessions() {
+  const list = await invoke("sessions_list", { query: $("hist-q").value });
+  $("sessions").innerHTML = list.length
+    ? list.map((s) => `<div class="item" data-id="${esc(s.id)}" style="cursor:pointer; flex-direction:column; align-items:flex-start; gap:2px">
+        <b>${esc((s.started || "").replace("T", " ").slice(0, 16))}</b><span class="hint">${esc(s.preview)} · ${s.turns} turn${s.turns === 1 ? "" : "s"}</span></div>`).join("")
+    : `<div class="empty">No saved conversations.</div>`;
+  $("sessions").querySelectorAll(".item").forEach((el) => (el.onclick = async () => {
+    $("sessions").querySelectorAll(".item").forEach((x) => x.classList.toggle("sel", x === el));
+    try {
+      const rec = await invoke("session_load", { id: el.dataset.id });
+      $("session-view").innerHTML = (rec.turns || []).map((t) => `<p><b>You:</b> ${esc(t.user)}</p><p><b>BabySitter:</b> ${esc(t.assistant)}</p>`).join("")
+        + `<button class="btn danger" id="b-sdel">Delete this conversation</button>`;
+      $("b-sdel").onclick = async () => {
+        const ok = await dialog("Delete this conversation?", "It is removed from this PC. This can't be undone.", [["Cancel", false], ["Delete", true, true]]);
+        if (ok) { await invoke("session_delete", { id: el.dataset.id }); $("session-view").innerHTML = '<span class="hint">Deleted.</span>'; }
+      };
+    } catch (e) { $("session-view").textContent = e; }
+  }));
+}
+$("b-wipe").onclick = async () => {
+  const ok = await dialog("Delete every saved conversation?", "All of History is removed from this PC. This can't be undone.", [["Cancel", false], ["Delete all", true, true]]);
+  if (ok) toast(`Deleted ${await invoke("wipe_history")} conversations.`);
+};
+async function loadJournal(offset) {
+  const d = await invoke("journal_day", { offset });
+  $("journal").textContent = d.speech + (d.detail ? "\n\n" + d.detail : "");
+}
+document.querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => loadJournal(+b.dataset.day)));
+$("b-jpause").onclick = () => invoke("send_line", { text: "pause the journal" });
+
+// ---- settings ------------------------------------------------------------------------
+document.querySelectorAll("#snav .nav").forEach((n) => (n.onclick = () => {
+  document.querySelectorAll("#snav .nav").forEach((x) => x.classList.toggle("active", x === n));
+  document.querySelectorAll(".spane section").forEach((s) => s.classList.toggle("active", s.dataset.s === n.dataset.s));
+  if (n.dataset.s === "pc") loadPc();
+}));
+async function setSetting(key, value) {
+  try {
+    const note = await invoke("set_setting", { key, value });
+    if (note) toast(note);
+    return true;
+  } catch (e) { toast(String(e)); loadSettings(); return false; }
+}
+document.querySelectorAll("[data-set]").forEach((c) => (c.onchange = () => {
+  setSetting(c.dataset.set, c.checked);
+  if (c.dataset.set === "orb_always_on_top") invoke("show_orb", { show: c.checked });
+}));
+document.querySelectorAll("[data-set-text]").forEach((c) => (c.onchange = () => setSetting(c.dataset.setText, c.value.trim())));
+function slider(id, out, key, fn) {
+  $(id).oninput = () => ($(out).textContent = $(id).value);
+  $(id).onchange = () => fn(+$(id).value);
+}
+slider("sl-speed", "v-speed", null, (v) => invoke("set_voice", { speed: v }));
+slider("sl-follow", "v-follow", null, (v) => setSetting("followup_seconds", v));
+slider("sl-pro", "v-pro", null, (v) => setSetting("proactivity", v));
+slider("sl-ctx", "v-ctx", null, (v) => setSetting("context_tokens", v));
+$("voice-pick").onchange = () => invoke("set_voice", { name: $("voice-pick").value });
+$("b-preview").onclick = () => invoke("speak_text", { text: "Fresh start, I kept the important bits." });
+$("b-persona").onclick = () => {
+  const n = $("persona-in").value.trim();
+  invoke("send_line", { text: n ? "call yourself " + n : "be yourself" });
+};
+document.querySelectorAll("[data-rate]").forEach((b) => (b.onclick = async () => {
+  try { $("rate-note").textContent = await invoke("rate_tone", { label: b.dataset.rate }); } catch (e) { $("rate-note").textContent = e; }
+}));
+$("b-game-add").onclick = async () => {
+  const v = $("game-in").value.trim();
+  if (!v) return;
+  const list = (S.settings.game_processes || []).slice();
+  if (!list.some((g) => g.toLowerCase() === v.toLowerCase())) list.push(v);
+  $("game-in").value = "";
+  await setSetting("game_processes", list);
+};
+$("b-folder").onclick = () => invoke("open_data_folder").catch((e) => toast(e));
+$("b-quit").onclick = () => askQuit();
+
+async function loadSettings() {
+  const st = await invoke("app_state");
+  S.settings = st.settings;
+  const s = st.settings;
+  document.querySelectorAll("[data-set]").forEach((c) => (c.checked = !!s[c.dataset.set]));
+  document.querySelectorAll("[data-set-text]").forEach((c) => { if (document.activeElement !== c) c.value = s[c.dataset.setText] ?? ""; });
+  $("b-private").classList.toggle("private-on", !s.save_conversations);
+  $("sl-follow").value = s.followup_seconds; $("v-follow").textContent = s.followup_seconds;
+  $("sl-pro").value = s.proactivity; $("v-pro").textContent = s.proactivity;
+  $("sl-ctx").value = s.context_tokens || 8192; $("v-ctx").textContent = s.context_tokens || "auto";
+  $("sl-speed").value = st.voice.speed; $("v-speed").textContent = st.voice.speed;
+  $("persona-in").placeholder = st.persona ? `Now: ${st.persona}` : "Leave empty to be BabySitter";
+  $("data-dir").textContent = st.data_dir;
+  $("ver").textContent = st.version;
+  $("modes").innerHTML = st.modes.map((m) => `<label class="mode${m.id === s.intelligence ? " sel" : ""}">
+    <input type="radio" name="mode" value="${esc(m.id)}" ${m.id === s.intelligence ? "checked" : ""}>
+    <div><b>${esc(m.label)}</b><div class="hint">${esc(m.summary)} About ${Math.round(m.vram_mib / 1024)} GB of video memory.</div></div></label>`).join("");
+  $("modes").querySelectorAll("input").forEach((r) => (r.onchange = () => setSetting("intelligence", r.value)));
+  $("games").innerHTML = (s.game_processes || []).map((g) => `<div class="item"><span class="grow">${esc(g)}</span><button class="link" data-g="${esc(g)}">Remove</button></div>`).join("")
+    || `<div class="empty">No games listed.</div>`;
+  $("games").querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => setSetting("game_processes", (s.game_processes || []).filter((g) => g !== b.dataset.g))));
+  const v = await invoke("voices");
+  const names = v.windows || [];
+  $("voice-pick").innerHTML = `<option value="">The Windows default voice</option>` + names.map((n) => `<option ${n === v.prefs.windows_voice ? "selected" : ""}>${esc(n)}</option>`).join("");
+}
+
+function gb(bytes) { return (bytes / 1024 ** 3).toFixed(1) + " GB"; }
+let lastStatus = null;
+async function loadPc() {
+  const st = await invoke("app_state");
+  const s = lastStatus || st.status;
+  const rows = [];
+  if (s) {
+    rows.push(["Processor", `${Math.round(s.cpu_percent)} percent`]);
+    rows.push(["Memory", `${gb(s.ram_used_bytes)} of ${gb(s.ram_total_bytes)}`]);
+    rows.push(["Video memory", s.gpu ? `${s.gpu.used_mib.toLocaleString()} of ${s.gpu.total_mib.toLocaleString()} MB` : (s.gpu_error || "Not read yet")]);
+    rows.push(["Ollama", s.port_open ? "Running" : "Not running"]);
+    rows.push(["Loaded model", (s.models || []).map((m) => m.name).join(", ") || "None"]);
+  }
+  rows.push(["Brain", `${st.mode.label} (${st.mode.model})`]);
+  $("pc-now").innerHTML = rows.map(([k, v]) => `<span class="hint">${esc(k)}</span><span>${esc(v)}</span>`).join("");
+  $("pc-log").textContent = (st.history || []).slice(-12).join("\n");
+}
+
+// ---- quitting ------------------------------------------------------------------------
+async function askQuit() {
+  const r = await invoke("quit", { force: false });
+  if (r === "ask") {
+    const turnOff = !!S.settings.quit_turns_ai_off;
+    const choice = turnOff ? "off" : await dialog("Quit BabySitter?", "The AI is still loaded. Turn it off first, so the graphics card is free?",
+      [["Cancel", null], ["Leave it running", "leave"], ["Turn it off and quit", "off", true]]);
+    if (choice === "off") { toast("Turning the AI off, then closing…"); invoke("quit", { force: true }); }
+    else if (choice === "leave") invoke("quit_leave_running");
+  } else if (r === "wait") {
+    toast("Finishing what the power switch is doing, then closing…");
+  }
+}
+
+// ---- refresh --------------------------------------------------------------------------
+function refresh(what) {
+  if (what === "talk" || what === "pins" || what === "board") loadPins();
+  if (what === "board" || what === "goals") loadGoals();
+  if (what === "board" || what === "requests") loadRequests();
+  if (what === "today" || what === "schedule") loadAgenda();
+  if (what === "memory") { loadFacts(); }
+  if (what === "history" && $("mem-history").style.display !== "none") loadSessions();
+  if (what === "journal" && $("mem-journal").style.display !== "none") loadJournal(0);
+  if (what === "settings" || what === "voice") loadSettings();
+}
+
+// ---- events from Rust ------------------------------------------------------------------
+listen("state", (p) => showState(p.state, p.message));
+listen("busy", (b) => { S.busy = b; showState(); });
+listen("reply", (r) => showReply(r));
+listen("piece", (p) => {
+  $("heard").textContent = `You: ${p.heard}`;
+  const sp = $("spoken");
+  sp.classList.add("streaming");
+  sp.textContent = p.text;
+  sizeSpoken();
+});
+listen("phase", (p) => { $("phase").textContent = p.text; });
+listen("thinking", (b) => { S.thinking = b; showState(); });
+listen("speaking", (b) => { S.speaking = b; showState(); });
+listen("countdown", (line) => { $("upnext").textContent = line || "No reminder is counting down."; });
+listen("changed", (what) => refresh(what));
+listen("notice", (t) => toast(t, 12000));
+listen("notify", (p) => toast(`${p.title}: ${p.text}`, 15000));
+listen("status", (s) => { lastStatus = s; if (document.querySelector('.spane section[data-s="pc"].active') && $("page-settings").classList.contains("active")) loadPc(); });
+listen("quit_asked", () => askQuit());
+listen("confirm_old_version", async (msg) => {
+  const ok = await dialog("Ollama is older than expected", msg, [["Cancel", false], ["Start anyway", true, true]]);
+  if (ok) invoke("power", { action: "on_anyway" });
+});
+listen("ollama_offer", () => dialog("Ollama isn't installed", "BabySitter answers with Ollama, a free program that runs the model on this PC. Install it from ollama.com, then press Turn the AI on again.", [["Okay", null, true]]));
+listen("game_offer", async (game) => {
+  const ok = await dialog("A game started", `${game} is running. Switch to Game mode so the graphics card is free?`, [["Not now", false], ["Game mode", true, true]]);
+  if (ok) invoke("power", { action: "game" });
+});
+listen("reload_offered", (on) => { if (on) toast("The new brain size is used the next time the model loads. Turn the AI off and on to switch now."); });
+listen("tray_prompt", (msg) => toast(msg, 12000));
+
+// Escape stops talking; Ctrl+L focuses the typing line.
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("dialog").classList.contains("open")) invoke("stop");
+  if (e.ctrlKey && e.key.toLowerCase() === "l") { e.preventDefault(); go("talk"); $("typed").focus(); }
+});
+
+// ---- start ----------------------------------------------------------------------------
+(async () => {
+  const st = await invoke("app_state");
+  S.state = st.state; S.settings = st.settings; S.busy = st.busy; S.speaking = st.speaking; S.thinking = st.thinking;
+  showState(st.state, null);
+  showReply(st.reply);
+  loadPins();
+  loadSettings();
+  if (st.settings.orb_always_on_top) invoke("show_orb", { show: true });
+  $("typed").focus();
+})();

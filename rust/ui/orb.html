@@ -1,1 +1,48 @@
-<!DOCTYPE html><html><body>loading</body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BabySitter orb</title>
+<style>
+  @font-face { font-family: "Inter"; src: url("assets/fonts/Inter.ttf"); font-weight: 100 900; }
+  html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; font: 600 12px "Inter", "Segoe UI", sans-serif; }
+  #wrap { width: 150px; height: 132px; display: flex; flex-direction: column; align-items: center; cursor: grab; }
+  #frog { width: 96px; height: 96px; border-radius: 50%; background-color: #252e4a; border: 2px solid #3a4568;
+    background-repeat: no-repeat; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  #cap { margin-top: 6px; background: rgba(26,33,54,.92); color: #e8ecf4; border: 1px solid #2f395a; border-radius: 11px; padding: 2px 10px; }
+  @keyframes strip { from { background-position: 0 0 } to { background-position: var(--end) 0 } }
+</style>
+</head>
+<body>
+<div id="wrap" data-tauri-drag-region><div id="frog" data-tauri-drag-region></div><div id="cap" data-tauri-drag-region>Off</div></div>
+<script>
+const T = window.__TAURI__;
+const SPRITES = { off: [104, 5.2], working: [72, 3.6], on: [100, 5.0], thinking: [72, 3.6], speaking: [56, 2.8], game: [68, 3.4], needs: [40, 2.0] };
+const WORDS = { off: "Off", on: "On", starting: "Starting", game: "Game mode", error: "Needs you" };
+const S = { state: "off", busy: false, speaking: false, thinking: false };
+const el = document.getElementById("frog");
+function setSprite(name) {
+  if (el.dataset.sprite === name) return;
+  const [frames, secs] = SPRITES[name] || SPRITES.off;
+  el.dataset.sprite = name;
+  el.style.backgroundImage = `url(assets/orb/frog-${name}.png)`;
+  el.style.backgroundSize = `${frames * 96}px 96px`;
+  el.style.setProperty("--end", `-${frames * 96}px`);
+  el.style.animation = "none"; void el.offsetWidth;
+  el.style.animation = `strip ${secs}s steps(${frames}) infinite`;
+}
+function draw() {
+  const face = S.state === "error" ? "needs" : (S.state === "starting" || S.busy) ? "working" : S.state === "game" ? "game"
+    : S.speaking ? "speaking" : S.thinking ? "thinking" : S.state === "on" ? "on" : "off";
+  setSprite(face);
+  document.getElementById("cap").textContent = S.thinking ? "Thinking" : S.speaking ? "Speaking" : (WORDS[S.state] || S.state);
+}
+T.event.listen("state", (e) => { S.state = e.payload.state; draw(); });
+T.event.listen("busy", (e) => { S.busy = e.payload; draw(); });
+T.event.listen("speaking", (e) => { S.speaking = e.payload; draw(); });
+T.event.listen("thinking", (e) => { S.thinking = e.payload; draw(); });
+document.getElementById("wrap").addEventListener("dblclick", () => T.core.invoke("show_window"));
+T.core.invoke("app_state").then((st) => { S.state = st.state; S.busy = st.busy; draw(); });
+</script>
+</body>
+</html>

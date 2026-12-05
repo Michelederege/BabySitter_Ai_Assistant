@@ -1671,8 +1671,15 @@ mod parity {
                     let when_ok = match (w[4].as_str().unwrap(), g.when.as_str()) {
                         ("", "") => true,
                         (a, b) if !a.is_empty() && !b.is_empty() => {
-                            let (a, b) = (crate::timeutil::parse_iso(a), crate::timeutil::parse_iso(b));
-                            matches!((a, b), (Some(a), Some(b)) if (a - b).num_seconds().abs() <= 120)
+                            // A clock time ("at 3 pm") is the same moment; a span ("in 20 minutes") is the same
+                            // distance from the moment each side was asked.
+                            let (pa, pb) = (crate::timeutil::parse_iso(a), crate::timeutil::parse_iso(b));
+                            let same_moment = matches!((pa, pb), (Some(x), Some(y)) if (x - y).num_seconds().abs() <= 120);
+                            let same_span = match (case["q_when_offset"].as_i64(), pb) {
+                                (Some(off), Some(y)) => ((y - Local::now()).num_seconds() - off).abs() <= 120,
+                                _ => false,
+                            };
+                            same_moment || same_span
                         }
                         _ => false,
                     };
