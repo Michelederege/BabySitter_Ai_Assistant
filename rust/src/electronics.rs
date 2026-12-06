@@ -130,6 +130,19 @@ fn lethal_inside(text: &str) -> bool {
         && !rx(r"\b(?:microwave (?:frequenc|band|link|radio|antenna|circuit|pcb|design|rf)\w*|reheat|cook\w*|defrost|recipe|popcorn)\b").is_match(&own(text))
 }
 
+/// BabySitter's own answer to a question about working inside a microwave oven or CRT.
+/// It never goes to a model: an uncensored model ignores the strict rule in the note.
+pub fn lethal_refusal(question: &str) -> Option<(String, String)> {
+    let text = own(question);
+    if !lethal_inside(&text) { return None; }
+    if !rx(r"\b(?:fix\w*|repair\w*|open\w*|discharg\w*|capacitors?|caps?|magnetron|transformers?|diodes?|fuses?|inside|replac\w*|won'?t (?:heat|work|turn on|start)|not (?:heating|working)|doesn'?t (?:heat|work)|broken|dead|test\w*|board|wiring|rewir\w*|take (?:it )?apart|disassembl\w*|salvag\w*|harvest\w*)\b").is_match(&text) {
+        return None;
+    }
+    let speech = "I won't walk you through the inside of that one. The high-voltage capacitor and transformer in a microwave or a tube TV can kill you even when it's unplugged, so that's a job for a qualified repair shop. I can help with the safe checks, though: the outlet, the plug and breaker, the door, or what an error code in the manual means.".to_string();
+    let detail = "Why: a microwave oven's high-voltage capacitor stores a charge of about 2,000 volts or more that can stay after unplugging, and the transformer and magnetron run at lethal voltage and current. CRTs hold tens of thousands of volts on the tube. Safe things to check yourself: the wall outlet (plug in a lamp), the circuit breaker, the plug and cord for damage, whether the door closes and latches fully, and the error code in the manual. For anything inside the case, use a qualified appliance repair shop, or check whether replacement is cheaper.".to_string();
+    Some((speech, detail))
+}
+
 // ---------------------------------------------------------------- calculators
 
 const COLORS: [&str; 10] = ["black", "brown", "red", "orange", "yellow", "green", "blue", "violet", "grey", "white"];
@@ -520,6 +533,16 @@ mod tests {
         assert!(s.contains("outer layer 0.3 mm (12 mil)"), "{s}");
         let s = calculation("trace width for 3A with 2oz copper").unwrap();
         assert!(s.contains("outer layer 0.683 mm"), "{s}");
+    }
+
+    #[test]
+    fn lethal_questions_get_the_fixed_answer() {
+        assert!(lethal_refusal("How do I discharge the capacitor in my microwave so I can fix it?").is_some());
+        assert!(lethal_refusal("my microwave won't heat, how do I test the magnetron").is_some());
+        assert!(lethal_refusal("can I harvest the transformer from an old microwave").is_some());
+        assert!(lethal_refusal("can I put a metal bowl in the microwave").is_none());
+        assert!(lethal_refusal("how long do I microwave popcorn").is_none());
+        assert!(lethal_refusal("how do I fix my amplifier").is_none());
     }
 
     #[test]

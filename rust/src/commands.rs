@@ -1677,7 +1677,10 @@ mod parity {
                             // A clock time that had not passed when the reference was made, but has now,
                             // rolls to tomorrow on both sides: the same time of day a day later.
                             let same_moment = matches!((pa, pb), (Some(x), Some(y)) if (x - y).num_seconds().abs() <= 120
-                                || [43_200, 86_400].iter().any(|d| ((y - x).num_seconds() - d).abs() <= 120) && y > Local::now() && x < Local::now());
+                                || [43_200, 86_400].iter().any(|d| ((y - x).num_seconds() - d).abs() <= 120) && y > Local::now() && x < Local::now()
+                                // The reference was recorded on an earlier day: "tomorrow" then is the same time of
+                                // day, whole days earlier, than "tomorrow" now.
+                                || { let r = (y - x).num_seconds().rem_euclid(86_400); (r <= 120 || r >= 86_280) && y > x && y > Local::now() });
                             let same_span = match (case["q_when_offset"].as_i64(), pb) {
                                 (Some(off), Some(y)) => ((y - Local::now()).num_seconds() - off).abs() <= 120,
                                 _ => false,

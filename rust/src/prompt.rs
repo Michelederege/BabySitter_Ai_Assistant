@@ -242,7 +242,10 @@ mod live_edith {
         let o = crate::ollama::OllamaClient::new();
         o.start_server(8192).unwrap();
         o.wait_until_up(120.0, &Arc::new(AtomicBool::new(false)), &|_: &str| {}).unwrap();
+        crate::intelligence::mark_installed(&o.installed_models().unwrap());
+        crate::intelligence::set_uncensored(std::env::var("HERETIC").is_ok());
         let mode = crate::intelligence::get_mode("low");
+        eprintln!("MODEL {}", mode.model);
         o.preload(mode.model, mode.num_ctx, Some(mode.num_batch)).unwrap();
         let persona = crate::personality::persona_sentence("edith").unwrap();
         for q in ["What does a resistor with yellow violet red gold bands mean?",
@@ -259,6 +262,45 @@ mod live_edith {
             let tech = is_expert(q, &[]);
             let (spoken, _) = crate::speech::voice_and_rest(&out, tech);
             eprintln!("\nQ: {q}  [think {}] {:.1}s\nSAID: {}", body["think"], t.elapsed().as_secs_f64(), crate::speech::speakable(&spoken));
+        }
+        o.unload_all().unwrap();
+        o.stop_server();
+    }
+}
+
+#[cfg(test)]
+mod live_deep {
+    use super::*;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
+
+    /// A candidate bigger model, measured the way BabySitter would run it. Run by hand.
+    #[test]
+    #[ignore]
+    fn deep_tier() {
+        let _env = crate::testenv::private();
+        let model = std::env::var("DEEP_MODEL").unwrap_or_else(|_| "qwen3.6:35b".into());
+        let o = crate::ollama::OllamaClient::new();
+        o.start_server(8192).unwrap();
+        o.wait_until_up(120.0, &Arc::new(AtomicBool::new(false)), &|_: &str| {}).unwrap();
+        let t = std::time::Instant::now();
+        o.preload(&model, 8192, Some(512)).unwrap();
+        eprintln!("load {:.1}s", t.elapsed().as_secs_f64());
+        for m in o.running_models().unwrap() {
+            eprintln!("loaded {} {:.2} GB on card of {:.2} GB total", m.name, m.vram_bytes as f64 / 1e9, m.size_bytes as f64 / 1e9);
+        }
+        let persona = crate::personality::persona_sentence("edith").unwrap();
+        for q in ["What resistor do I need for a red LED on 5V?",
+                  "My amplifier blows its fuse as soon as I turn it on. What should I check?",
+                  "How should I lay out the ground and decoupling on a 2-layer ESP32 board in KiCad?",
+                  "My 12V LED strip flickers when the motor on the same supply starts. Why, and how do I fix it?"] {
+            let body = chat_body(&model, q, 8192, &[], json!(-1), Some(512), &[], &persona, "");
+            let t = std::time::Instant::now();
+            let mut first: Option<f64> = None;
+            let mut out = String::new();
+            o.stream_chat(&body, &Arc::new(AtomicBool::new(false)), |p| { if first.is_none() { first = Some(t.elapsed().as_secs_f64()); } out.push_str(p); true }).unwrap();
+            let s = o.last_turn_stats.lock().clone();
+            eprintln!("\nQ: {q}\nfirst words {:.1}s, total {:.1}s, gen {} tok/s, prompt {} tok/s\nA: {}", first.unwrap_or(0.0), t.elapsed().as_secs_f64(), s.get("gen_tps").cloned().unwrap_or_default(), s.get("prompt_tps").cloned().unwrap_or_default(), out.trim());
         }
         o.unload_all().unwrap();
         o.stop_server();

@@ -84,6 +84,7 @@ pub struct Controller {
 impl Controller {
     pub fn new(settings: Settings, emit: Emit) -> Arc<Self> {
         crate::intelligence::set_context(settings.context_tokens.max(0) as u32);
+        crate::intelligence::set_uncensored(settings.uncensored_model);
         let ollama = Arc::new(OllamaClient::new());
         let probe = Arc::new(Mutex::new(StatusCollector::new(ollama.clone())));
         let gates = Arc::new(Gates::default());
@@ -365,6 +366,26 @@ impl Controller {
         let st = self.state();
         (self.emit)("reload_offered", json!(st == ON));
         if st == GAME { self.remember("Intelligence saved. It applies the next time the model loads."); }
+    }
+
+    /// Low on the heretic model or the official one. Reloads at once when Low is loaded.
+    pub fn set_uncensored(&self, on: bool) -> String {
+        self.settings.lock().uncensored_model = on;
+        self.save();
+        crate::intelligence::set_uncensored(on);
+        if on && !crate::intelligence::model_ready(crate::intelligence::UNCENSORED_MODEL) && self.ollama.port_open() {
+            if let Ok(names) = self.ollama.installed_models() { crate::intelligence::mark_installed(&names); }
+        }
+        let model = crate::intelligence::get_mode("low").model;
+        if on && model != crate::intelligence::UNCENSORED_MODEL {
+            return format!("{} isn't installed, so Low stays on {model}.", crate::intelligence::UNCENSORED_MODEL);
+        }
+        let st = self.state();
+        if st == ON && !self.busy() && *self.loaded_level.lock() == "low" {
+            self.reload_model(None);
+            return format!("Switching Low to {model}.");
+        }
+        format!("Low will use {model} the next time it loads.")
     }
 
     pub fn set_context(&self, tokens: u32) -> String {

@@ -386,6 +386,7 @@ fn set_setting(app: AppHandle, s: State<Shared>, key: String, value: Value) -> R
         "start_with_windows" => ctl.set_autostart(value.as_bool().unwrap_or(false)),
         "keep_off_game_cores" => ctl.set_core_avoidance(value.as_bool().unwrap_or(false)),
         "context_tokens" => ctl.set_context(value.as_u64().unwrap_or(0) as u32),
+        "uncensored_model" => ctl.set_uncensored(value.as_bool().unwrap_or(false)),
         "home_url" => {
             let raw = value.as_str().unwrap_or("").trim().to_string();
             let clean = if raw.is_empty() { String::new() } else { home::clean_base_url(&raw)? };

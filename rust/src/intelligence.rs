@@ -11,6 +11,8 @@ pub const GAME_MODEL: &str = "qwen3.5:4b";
 pub const GAME_CONTEXT: u32 = 4096;
 const GAME_4B_MIB: u32 = 4300;
 pub const WRITING_MODEL: &str = "gemma4:12b";
+/// The heretic build of MAIN_MODEL (refusals removed), packaged with the official qwen3.5 renderer and parser.
+pub const UNCENSORED_MODEL: &str = "qwen3.5-heretic:9b";
 pub const MIN_OLLAMA_VERSION: (u32, u32, u32) = (0, 35, 0);
 pub const BENCHMARK_ONLY: &[&str] = &["bonsai-2:27b"];
 pub const CONTEXT_STOPS: &[u32] = &[4096, 6144, 8192, 12288, 16384];
@@ -149,6 +151,15 @@ pub fn set_context(tokens: u32) -> u32 {
 }
 
 static GAME_PICK: RwLock<&'static str> = RwLock::new(VERY_LOW_MODEL);
+static UNCENSORED: RwLock<bool> = RwLock::new(false);
+
+/// Low uses the heretic model while this is on and the model is installed.
+pub fn set_uncensored(on: bool) { *UNCENSORED.write() = on; }
+
+fn low_model() -> &'static str {
+    let known = !INSTALLED.read().is_empty();
+    if *UNCENSORED.read() && (!known || model_ready(UNCENSORED_MODEL)) { UNCENSORED_MODEL } else { MAIN_MODEL }
+}
 
 /// Choose the game-mode model for the room the game leaves: the 4B when it is
 /// installed and fits with half a gigabyte to spare, otherwise the 2B.
@@ -165,6 +176,7 @@ pub fn get_mode(id: &str) -> Mode {
         base.model = *GAME_PICK.read();
         base.vram_mib = need_mib(base.model, base.num_ctx);
     }
+    if base.id == "low" { base.model = low_model(); }
     let tokens = *CONTEXT.read();
     if tokens != 0 && level_for_context(tokens) == base.id && tokens != base.num_ctx {
         base.num_ctx = tokens;
@@ -174,9 +186,28 @@ pub fn get_mode(id: &str) -> Mode {
 }
 
 pub fn batch_for(model: &str, num_ctx: u32) -> u32 {
+    let model = if model == UNCENSORED_MODEL { MAIN_MODEL } else { model };
     MODES.iter().find(|m| m.model == model && m.num_ctx == num_ctx).map(|m| m.num_batch).unwrap_or(512)
 }
 
 pub fn model_choice() -> String {
     format!("Low stays on qwen3.5:9b: the best tool use, instructions, and screenshot reading that fits beside the voice. Game mode uses qwen3.5:4b when the game leaves room, and qwen3.5:2b when it doesn't. gemma4:12b is for longer writing, code, and hard technical questions, and only when the card is free. Only one model is loaded. {}", floor_note())
+}
+
+#[cfg(test)]
+mod uncensored_tests {
+    #[test]
+    fn low_swaps_only_when_on_and_installed() {
+        use super::*;
+        mark_installed(&["qwen3.5:9b".into(), "qwen3.5-heretic:9b".into()]);
+        set_uncensored(false);
+        assert_eq!(get_mode("low").model, MAIN_MODEL);
+        set_uncensored(true);
+        assert_eq!(get_mode("low").model, UNCENSORED_MODEL);
+        assert_eq!(get_mode("medium").model, WRITING_MODEL);
+        assert_eq!(batch_for(UNCENSORED_MODEL, LOW_CONTEXT), LOW_BATCH);
+        mark_installed(&["qwen3.5:9b".into()]);
+        assert_eq!(get_mode("low").model, MAIN_MODEL);
+        set_uncensored(false);
+    }
 }

@@ -501,6 +501,11 @@ impl Assistant {
             self.set_reply(text, "The AI is off.", "Turn it on first. Nothing was sent.");
             return;
         }
+        // Lethal appliance internals get BabySitter's own answer, never a model's.
+        if let Some((speech, detail)) = crate::electronics::lethal_refusal(text) {
+            self.local(text, &speech, &detail);
+            return;
+        }
         // Claim the model before anything else, so two lines sent together never both go.
         if self.asking.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
             self.st.lock().queued_question = text.to_string();
