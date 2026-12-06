@@ -149,6 +149,9 @@ fn after_sound_alike(words: &[String], name: &str) -> Option<String> {
     if words.len() > start && sound_key(&words[start]).chars().count() >= name_key.chars().count() && sounds_like(&words[start], name) {
         return Some(words[start + 1..].join(" ").trim().to_string());
     }
+    if start == 1 && words.len() > 1 && edits(&sound_key(&words[1]), &name_key) <= 1 && sound_key(&words[1]).chars().count() >= name_key.chars().count() {
+        return Some(words[2..].join(" ").trim().to_string());
+    }
     let piece = if start == 1 { sound_key(&words[1]) } else { String::new() };
     let allowed_short = ["car", "cars", "care", "key", "keys"];
     let w1 = if start == 1 { strip_marks(&words[1]) } else { String::new() };
@@ -194,6 +197,27 @@ fn edits(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
+/// The sound with each run of vowels made one: "Kari", "Carrie", "Kerry" and "Carey" all become "kara".
+/// The first vowel keeps its sound (a and e alike), so "Corey" and "Kyrie" stay apart, as do
+/// "Carly" ("karla"), "Carl" and "Gary".
+fn skeleton(word: &str) -> String {
+    let mut out = String::new();
+    let mut first = true;
+    let mut in_vowel = false;
+    for c in sound_key(word).chars() {
+        if "aeiou".contains(c) {
+            if in_vowel { continue; }
+            in_vowel = true;
+            out.push(if first { if c == 'e' { 'a' } else { c } } else { 'a' });
+            first = false;
+        } else {
+            in_vowel = false;
+            if !out.ends_with(c) { out.push(c); }
+        }
+    }
+    out
+}
+
 /// True when a careful hearing starts with the keyword or nickname (one letter of slack).
 pub fn first_word_is_name(text: &str, keyword: &str) -> bool { first_is_name(text, keyword, &nickname_tokens()) }
 
@@ -207,7 +231,21 @@ fn first_is_name(text: &str, keyword: &str, nick: &[String]) -> bool {
     let Ok(clean) = clean_keyword(keyword) else { return false };
     let mut names: Vec<String> = tokens(&clean).into_iter().filter(|t| !OPENERS.contains(&t.as_str())).take(1).collect();
     names.extend(nick.iter().take(1).cloned());
-    names.iter().any(|n| heard == n || heard.starts_with(n.as_str()) || (n.chars().count() >= 3 && edits(heard, n) <= 1))
+    if names.iter().any(|n| heard == n || heard.starts_with(n.as_str()) || (n.chars().count() >= 3 && edits(heard, n) <= 1)) {
+        return true;
+    }
+    // Spelled another way but said the same: "Kari" is written "Carrie", "Kerry" or "Carey".
+    let alike = names.iter().any(|n| n.chars().count() >= 3 && skeleton(heard) == skeleton(n));
+    if !alike {
+        return false;
+    }
+    // An everyday word ("carry", "care") is the name only when it's said like one:
+    // after "hey" or "okay", or set off on its own ("Carry, what time is it?").
+    if !NEVER_A_NAME.contains(&heard.as_str()) {
+        return true;
+    }
+    let set_off = text.split_whitespace().nth(start).is_some_and(|w| w.ends_with([',', '.', '!', '?']));
+    start == 1 || set_off
 }
 
 /// The sentence without the keyword or nickname it starts (or ends) with, capitals kept.
@@ -834,5 +872,60 @@ mod live {
         super::stop();
         eprintln!("phrases: {:?}\nstatuses: {:?}", got.lock().unwrap(), statuses.lock().unwrap());
         assert!(!got.lock().unwrap().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod live_wake {
+    /// Run with WAKE_DIR=<folder of 16 kHz WAVs>: what each listener hears, and whether it wakes.
+    #[test]
+    #[ignore]
+    fn wake_clips() {
+        let Ok(dir) = std::env::var("WAKE_DIR") else { return };
+        let real = std::path::PathBuf::from(std::env::var("LOCALAPPDATA").unwrap()).join("BabySitter");
+        crate::hearing::load_from(&real).expect("hearing");
+        let keyword = std::env::var("WAKE_KEYWORD").unwrap_or("kari".into());
+        let path = std::ffi::CString::new(super::model_dir().to_string_lossy().as_bytes()).unwrap();
+        let model = super::Model(unsafe { (super::vosk().unwrap().model_new)(path.as_ptr()) });
+        let (mut woke, mut total) = (0, 0);
+        let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "wav")).collect();
+        files.sort();
+        for f in files {
+            let pcm: Vec<i16> = crate::hearing::wav_samples(&std::fs::read(&f).unwrap()).iter().map(|v| (v * 32767.0) as i16).collect();
+            let mut padded = pcm.clone();
+            padded.extend(std::iter::repeat(0i16).take(16000));
+            let rec = super::Rec::new(&model);
+            let mut heard = vec![];
+            for c in padded.chunks(1600) {
+                if rec.accept(c) { heard.push(rec.text(0)); }
+            }
+            heard.push(rec.text(2));
+            let heard: Vec<String> = heard.into_iter().filter(|h| !h.is_empty()).collect();
+            let vosk_ok = heard.iter().any(|h| super::command_after_keyword(h, &keyword).is_some());
+            let careful = crate::hearing::recognize(&super::to_f32(&pcm)).unwrap_or_default();
+            let confirm = super::first_word_is_name(&careful, &keyword);
+            total += 1;
+            if vosk_ok && confirm { woke += 1; }
+            println!("{:<34} vosk {:<5} {:?} | parakeet {:<5} {:?}", f.file_name().unwrap().to_string_lossy(), vosk_ok, heard, confirm, careful);
+        }
+        println!("WOKE {woke} of {total}");
+    }
+}
+
+#[cfg(test)]
+mod spelled_alike {
+    use super::*;
+
+    #[test]
+    fn the_name_spelled_another_way_still_wakes() {
+        let nick = vec!["kari".to_string()];
+        for t in ["Carrie, what time is it?", "Hey Carrie, set a timer.", "Hey Carry.", "Okay Carrie, turn it down.", "Kerry, what's the weather?", "Carey."] {
+            assert!(first_is_name(t, "kari", &nick), "{t}");
+        }
+        for t in ["Carry the box upstairs.", "Care about it later.", "Can you help me?", "Gary went home."] {
+            assert!(!first_is_name(t, "kari", &nick), "{t}");
+        }
+        assert_eq!(after_keyword("okay carry turn the volume down", "kari", &nick).as_deref(), Some("turn the volume down"));
+        assert_eq!(after_keyword("carry the box upstairs", "kari", &nick), None);
     }
 }

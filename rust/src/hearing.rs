@@ -163,7 +163,7 @@ pub fn library() -> Result<(), String> {
 
 fn load() -> Result<(), String> { load_from(&models_root()) }
 
-fn load_from(data: &Path) -> Result<(), String> {
+pub(crate) fn load_from(data: &Path) -> Result<(), String> {
     if ENGINE.lock().is_some() {
         return Ok(());
     }
