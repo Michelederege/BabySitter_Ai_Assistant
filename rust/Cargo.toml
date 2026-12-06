@@ -1,6 +1,6 @@
 [package]
 name = "babysitter"
-version = "0.37.0"
+version = "0.37.1"
 description = "BabySitter, a voice-first personal assistant that stays off until you turn it on."
 edition = "2021"
 license = "MIT"

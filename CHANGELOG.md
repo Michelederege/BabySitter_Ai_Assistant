@@ -2,6 +2,19 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## 0.37.1 — It answers to its name again
+
+- **Wake name by sound.** A name like "Kari" is often written "Carrie", "Kerry" or "Carey" by the speech recognizer, and the final check threw those wakes away. The name is now matched by how it sounds. Names that only sound close (Carly, Gary, Corey) and everyday words ("carry the box") still don't wake it.
+- **Copy all** copies the whole conversation since the last fresh start.
+
+## 0.37.0 — Expert mode, uncensored models, electronics help
+
+- Expert mode (qwen3.6:35b) for the hardest questions, split between the graphics card and system memory.
+- Optional uncensored (heretic) models for every mode, on by default.
+- Electronics and PCB help with exact calculators: color codes, SMD markings, LED resistors, dividers, RC filters, trace widths.
+- A more natural EDITH voice that reads numbers, dates, times and units properly.
+- "Think it through" asks any mode to reason before answering.
+
 ## 0.36.1 — Follow-up listening that behaves
 
 After an answer, BabySitter listens for about 10 seconds for a follow-up without the wake word. It was glitchy, for four reasons, now fixed:
