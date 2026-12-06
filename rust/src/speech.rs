@@ -822,8 +822,13 @@ mod parity {
             let hist2 = vec![json!({"role": "user", "content": prev}), json!({"role": "assistant", "content": "Okay."})];
             let facts = vec!["a".to_string(), "b".to_string(), "c".to_string()];
             let msgs = crate::prompt::chat_messages(t, &hist2, Some(now), &facts, "", "desk", 0);
-            check("msg", t, &c["msg"], msgs.last().unwrap()["content"].clone());
-            check("tokens", t, &c["tokens"], json!(crate::prompt::reply_tokens(t, &[], 4096)));
+            // Electronics questions get BabySitter's own expert note, which Python never had.
+            if !crate::electronics::is_electronics(t, &hist2) {
+                check("msg", t, &c["msg"], msgs.last().unwrap()["content"].clone());
+            }
+            if !crate::electronics::is_electronics(t, &[]) {
+                check("tokens", t, &c["tokens"], json!(crate::prompt::reply_tokens(t, &[], 4096)));
+            }
         }
         let mut kinds: std::collections::BTreeMap<String, usize> = Default::default();
         for b in &bad { *kinds.entry(b.split(' ').next().unwrap().to_string()).or_default() += 1; }

@@ -598,7 +598,7 @@ impl Assistant {
                 self.phase("Reading the monitor you're watching.");
             }
         }
-        let tech = crate::techref::is_technician(&prompt, &history);
+        let tech = crate::prompt::is_expert(&prompt, &history);
         let facts = self.facts_for(&prompt);
         // The tone ratings and the persona, fixed for this session (persona changes apply at once).
         let personality = self.st.lock().personality.clone();

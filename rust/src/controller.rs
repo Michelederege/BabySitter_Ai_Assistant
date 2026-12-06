@@ -214,6 +214,7 @@ impl Controller {
             }
         }
         let (level, game) = self.level_for_start();
+        self.pick_game_model(&level);
         let mode = get_mode(&level);
         *self.loaded_level.lock() = level;
         self.cancel.store(false, Ordering::SeqCst);
@@ -278,11 +279,20 @@ impl Controller {
         get_mode(&l).clone()
     }
 
+    /// Game mode: the 4B when the game leaves room for it, otherwise the 2B.
+    fn pick_game_model(&self, level: &str) {
+        if level != "very_low" { return; }
+        let room = self.latest_status.lock().as_ref().and_then(|s| s.gpu.as_ref().map(|g| crate::gamebudget::room_mib(g.total_mib, g.used_mib, g.ollama_mib)));
+        let m = crate::intelligence::pick_game_model(room);
+        self.remember(&format!("Game mode uses {m}."));
+    }
+
     pub fn reload_model(&self, level: Option<&str>) {
         if self.busy() { return; }
         if level.is_none() { self.budget.lock().restore_to.clear(); }
         let mut level = level.map(String::from).unwrap_or_else(|| self.settings.lock().intelligence.clone());
         if (self.voice_wants_card.lock())() && level != "low" { level = "low".into(); }
+        self.pick_game_model(&level);
         let mode = get_mode(&level);
         *self.loaded_level.lock() = level;
         self.cancel.store(false, Ordering::SeqCst);

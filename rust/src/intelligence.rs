@@ -6,8 +6,11 @@ use std::collections::HashSet;
 
 pub const MAIN_MODEL: &str = "qwen3.5:9b";
 pub const VERY_LOW_MODEL: &str = "qwen3.5:2b";
+/// The better game-mode model, used when the game leaves room for it.
+pub const GAME_MODEL: &str = "qwen3.5:4b";
+pub const GAME_CONTEXT: u32 = 4096;
+const GAME_4B_MIB: u32 = 4300;
 pub const WRITING_MODEL: &str = "gemma4:12b";
-pub const VISION_MODEL: &str = "qwen3-vl:8b";
 pub const MIN_OLLAMA_VERSION: (u32, u32, u32) = (0, 35, 0);
 pub const BENCHMARK_ONLY: &[&str] = &["bonsai-2:27b"];
 pub const CONTEXT_STOPS: &[u32] = &[4096, 6144, 8192, 12288, 16384];
@@ -20,9 +23,9 @@ const QWEN9_HEAD_DIM: u64 = 128;
 const QWEN9_HIDDEN: u64 = 4096;
 const Q4_WEIGHT_MIB: u32 = 5734;
 const RUNTIME_OVERHEAD_MIB: u32 = 717;
-pub const LOW_CONTEXT: u32 = 4096;
+pub const LOW_CONTEXT: u32 = 8192;
 pub const LOW_BATCH: u32 = 256;
-const LOW_CACHE: &str = "q4_0";
+const LOW_CACHE: &str = "q8_0";
 const LOW_FLOOR_MIB: u32 = 4096;
 const LOW_CEILING_MIB: u32 = 7168;
 const VERY_LOW_MIB: u32 = 2400;
@@ -47,6 +50,7 @@ fn smaller_context_mib() -> u32 { Q4_WEIGHT_MIB + kv_mib(2048, LOW_CACHE) + RUNT
 pub fn need_mib(model: &str, num_ctx: u32) -> u32 {
     let name = model.to_lowercase();
     if [":2b", ":1.7b", ":1b", ":0.8b"].iter().any(|s| name.ends_with(s)) { return VERY_LOW_MIB; }
+    if name.ends_with(":4b") { return GAME_4B_MIB; }
     if name.contains("gemma") { return if num_ctx > 8192 { 11000 } else { 9500 }; }
     if name.contains("vl") { return 9000; }
     if num_ctx <= LOW_CONTEXT { return low_estimate_mib().max(LOW_FLOOR_MIB).min(LOW_CEILING_MIB); }
@@ -58,7 +62,7 @@ pub fn fits_low_band(used: u32) -> bool { (LOW_FLOOR_MIB..=LOW_CEILING_MIB).cont
 
 pub fn floor_note() -> String {
     let saved = low_estimate_mib().saturating_sub(smaller_context_mib());
-    format!("Cutting the context from 4,096 to 2,048 would save about {saved} MB and would clip a screenshot and a tool reply. Low stays at 4,096.")
+    format!("Cutting the context from 8,192 to 2,048 would save about {saved} MB and would clip a screenshot, a tool reply, or a long repair answer. Low stays at 8,192.")
 }
 
 pub fn low_load_note(name: &str, vram_bytes: u64, num_ctx: u32) -> Option<String> {
@@ -102,13 +106,13 @@ pub struct Mode {
 
 pub static MODES: Lazy<Vec<Mode>> = Lazy::new(|| vec![
     Mode { id: "very_low", label: "Very low",
-        summary: "For playing demanding games: qwen3.5:2b, about 2.4 GB of video memory, so it can stay loaded beside the game. Good for quick questions; commands like timers and reminders don't need the AI at all. Weaker at long or tricky answers. Game mode drops to it by itself when a game needs the card.",
-        model: VERY_LOW_MODEL, num_ctx: LOW_CONTEXT, num_batch: LOW_BATCH, vram_mib: need_mib(VERY_LOW_MODEL, LOW_CONTEXT), image_edge: 672 },
+        summary: "For playing demanding games. Uses qwen3.5:4b, about 4.3 GB, when the game leaves room for it (it follows commands and tools much more reliably), and qwen3.5:2b, about 2.4 GB, when the game needs nearly all the card. Commands like timers and reminders don't need the AI at all. Game mode drops to it by itself when a game needs the card.",
+        model: VERY_LOW_MODEL, num_ctx: GAME_CONTEXT, num_batch: LOW_BATCH, vram_mib: need_mib(VERY_LOW_MODEL, GAME_CONTEXT), image_edge: 672 },
     Mode { id: "low", label: "Low",
-        summary: "The default, and the best for talking: quickest to answer and the most accurate in tests on this PC. Uses qwen3.5:9b for voice, tools, and pictures, about 6.5 GB once the cache and CUDA are counted.",
+        summary: "The default, and the best for talking: quickest to answer and the most accurate in tests on this PC. Uses qwen3.5:9b for voice, tools, and pictures, with room for 8,192 tokens so a screenshot, a repair log, or a long question still fits. About 7 GB once the cache and CUDA are counted.",
         model: MAIN_MODEL, num_ctx: LOW_CONTEXT, num_batch: LOW_BATCH, vram_mib: need_mib(MAIN_MODEL, LOW_CONTEXT), image_edge: 896 },
     Mode { id: "medium", label: "Medium",
-        summary: "About 8 to 10 GB of video memory. Uses gemma4:12b for longer writing. It takes longer to load and to start answering than Low.",
+        summary: "About 8 to 10 GB of video memory. Uses gemma4:12b, the stronger reasoner, for longer writing, code, and hard repair or electronics questions. Say \"think it through\" to have any mode reason first, which takes longer. It takes longer to load and to start answering than Low.",
         model: WRITING_MODEL, num_ctx: 8192, num_batch: 512, vram_mib: need_mib(WRITING_MODEL, 8192), image_edge: 1280 },
     Mode { id: "high", label: "High",
         summary: "The writing model with a longer memory. It loads only when the card has room. A cloud brain is not used unless you turn it on, and it still asks first.",
@@ -144,8 +148,23 @@ pub fn set_context(tokens: u32) -> u32 {
     v
 }
 
+static GAME_PICK: RwLock<&'static str> = RwLock::new(VERY_LOW_MODEL);
+
+/// Choose the game-mode model for the room the game leaves: the 4B when it is
+/// installed and fits with half a gigabyte to spare, otherwise the 2B.
+pub fn pick_game_model(room_mib: Option<i64>) -> &'static str {
+    let roomy = room_mib.is_some_and(|r| need_mib(GAME_MODEL, GAME_CONTEXT) as i64 + 512 <= r);
+    let m = if model_ready(GAME_MODEL) && roomy { GAME_MODEL } else { VERY_LOW_MODEL };
+    *GAME_PICK.write() = m;
+    m
+}
+
 pub fn get_mode(id: &str) -> Mode {
     let mut base = base_mode(id);
+    if base.id == "very_low" {
+        base.model = *GAME_PICK.read();
+        base.vram_mib = need_mib(base.model, base.num_ctx);
+    }
     let tokens = *CONTEXT.read();
     if tokens != 0 && level_for_context(tokens) == base.id && tokens != base.num_ctx {
         base.num_ctx = tokens;
@@ -159,5 +178,5 @@ pub fn batch_for(model: &str, num_ctx: u32) -> u32 {
 }
 
 pub fn model_choice() -> String {
-    format!("Low stays on qwen3.5:9b. That is the smallest model here that still follows a tool, a calendar, and a short talk. A 3B or 4B model would use less video memory and would miss those. gemma4:12b is for longer writing, and only when the card is free. Only one model is loaded. {}", floor_note())
+    format!("Low stays on qwen3.5:9b: the best tool use, instructions, and screenshot reading that fits beside the voice. Game mode uses qwen3.5:4b when the game leaves room, and qwen3.5:2b when it doesn't. gemma4:12b is for longer writing, code, and hard technical questions, and only when the card is free. Only one model is loaded. {}", floor_note())
 }

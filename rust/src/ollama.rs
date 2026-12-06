@@ -117,7 +117,8 @@ pub fn server_env(num_ctx: u32) -> Vec<(&'static str, String)> {
         ("OLLAMA_HOST", format!("{LOCAL_HOST}:{OLLAMA_PORT}")),
         ("OLLAMA_CONTEXT_LENGTH", num_ctx.clamp(2048, 16384).to_string()),
         ("OLLAMA_FLASH_ATTENTION", "1".into()),
-        ("OLLAMA_KV_CACHE_TYPE", "q4_0".into()),
+        // q8_0 is near-lossless for Qwen and far gentler on Gemma 4 than q4_0.
+        ("OLLAMA_KV_CACHE_TYPE", "q8_0".into()),
         ("OLLAMA_NUM_PARALLEL", "1".into()),
         ("OLLAMA_MAX_LOADED_MODELS", "1".into()),
         ("OLLAMA_KEEP_ALIVE", "5m".into()),
@@ -242,6 +243,7 @@ impl OllamaClient {
             }
         };
         let reader = BufReader::new(resp.into_reader());
+        let mut answered = false;
         for line in reader.lines() {
             if cancel.load(Ordering::SeqCst) { break; }
             let line = match line { Ok(l) => l, Err(e) => { if cancel.load(Ordering::SeqCst) { return Ok(()); } return Err(OllamaError(friendly_network(&e.to_string()))); } };
@@ -254,9 +256,22 @@ impl OllamaClient {
             let stats = stats_from_stream_line(&v);
             if !stats.is_empty() { *self.last_turn_stats.lock() = stats; }
             if let Some(piece) = v.pointer("/message/content").and_then(Value::as_str) {
-                if !piece.is_empty() && !on_piece(piece) { break; }
+                if !piece.is_empty() {
+                    answered = true;
+                    if !on_piece(piece) { break; }
+                }
             }
             if v.get("done").and_then(Value::as_bool).unwrap_or(false) { break; }
+        }
+        // Thinking that used the whole budget leaves no answer: ask again, straight out.
+        if !answered && !cancel.load(Ordering::SeqCst) && body.get("think").and_then(Value::as_bool).unwrap_or(false) {
+            log_info!("Thinking used the whole budget with no answer; asking again without thinking.");
+            let mut plain = body.clone();
+            plain["think"] = json!(false);
+            if let Some(n) = plain.pointer("/options/num_predict").and_then(Value::as_i64) {
+                plain["options"]["num_predict"] = json!((n - crate::prompt::THINK_TOKENS).max(256));
+            }
+            return self.stream_chat(&plain, cancel, on_piece);
         }
         Ok(())
     }

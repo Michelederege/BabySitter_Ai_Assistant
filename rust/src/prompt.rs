@@ -34,9 +34,32 @@ pub fn sampling_for(model: &str) -> serde_json::Map<String, Value> {
     v.as_object().unwrap().clone()
 }
 
+/// A repair, electronics or other technical question that gets a full, detailed answer.
+pub fn is_expert(prompt: &str, history: &[Value]) -> bool {
+    crate::techref::is_technician(prompt, history) || crate::electronics::is_electronics(prompt, history)
+}
+
+/// The hidden thinking budget, on top of the answer, when the model thinks first.
+pub const THINK_TOKENS: i64 = 3072;
+
+fn asks_to_think(prompt: &str) -> bool {
+    crate::pyre::rxi(r"\b(?:think (?:it |this |that )?(?:through|over|hard|harder|carefully|deeply)|think about (?:it|this|that) carefully|take your time|step[- ]by[- ]step|reason (?:it |this )?(?:out|through)|work (?:it|this|that) out carefully|really think|double[- ]check (?:it|this|that|your))\b")
+        .is_search(&crate::knowledge::own_words(prompt))
+}
+
+/// Answer fast, think on request. Measured on the RTX 4070, gemma4:12b spends 25 to 45
+/// seconds thinking on an ordinary technical question, so thinking waits until it is
+/// asked for ("think it through", "take your time"). Never in game mode's small context,
+/// and only on model families that support it.
+pub fn should_think(model: &str, prompt: &str, _history: &[Value], num_ctx: i64) -> bool {
+    let m = model.to_lowercase();
+    if !(m.starts_with("qwen3") || m.starts_with("gemma4")) || (0 < num_ctx && num_ctx <= SMALL_CONTEXT) { return false; }
+    asks_to_think(prompt)
+}
+
 /// How long a reply may run. A repair question gets room for its steps.
 pub fn reply_tokens(prompt: &str, history: &[Value], num_ctx: i64) -> i64 {
-    if !crate::techref::is_technician(prompt, history) {
+    if !is_expert(prompt, history) {
         return REPLY_TOKENS;
     }
     if 0 < num_ctx && num_ctx <= SMALL_CONTEXT { TECH_REPLY_TOKENS_SMALL } else { TECH_REPLY_TOKENS }
@@ -89,6 +112,10 @@ pub fn chat_messages(prompt: &str, history: &[Value], now: Option<DateTime<Local
     if !repair.is_empty() {
         line += &format!("\n\n({repair})");
     }
+    let bench = crate::electronics::expert_note(prompt, history, topics);
+    if !bench.is_empty() {
+        line += &format!("\n\n({bench})");
+    }
     let verdict = crate::knowledge::fact_check_note(prompt);
     if !verdict.is_empty() {
         line += &format!("\n\n({verdict})");
@@ -105,14 +132,21 @@ pub fn chat_messages(prompt: &str, history: &[Value], now: Option<DateTime<Local
     messages
 }
 
-/// The local chat request. Voice turns do not use hidden thinking.
+/// The local chat request. Voice turns think only when `should_think` says so.
 #[allow(clippy::too_many_arguments)]
 pub fn chat_body(model: &str, prompt: &str, num_ctx: i64, history: &[Value], keep_alive: Value, num_batch: Option<i64>,
                  facts: &[String], personality: &str, context_note: &str) -> Value {
+    let think = should_think(model, prompt, history, num_ctx);
     let mut options = serde_json::Map::new();
     options.insert("num_ctx".into(), json!(num_ctx));
     options.extend(sampling_for(model));
-    options.insert("num_predict".into(), json!(reply_tokens(prompt, history, num_ctx)));
+    if think && model.to_lowercase().starts_with("qwen") {
+        // Qwen's own settings for thinking mode.
+        options.insert("temperature".into(), json!(1.0));
+        options.insert("top_p".into(), json!(0.95));
+    }
+    let budget = reply_tokens(prompt, history, num_ctx) + if think { THINK_TOKENS } else { 0 };
+    options.insert("num_predict".into(), json!(budget));
     if let Some(b) = num_batch.filter(|b| *b > 0) {
         options.insert("num_batch".into(), json!(b));
     }
@@ -121,7 +155,112 @@ pub fn chat_body(model: &str, prompt: &str, num_ctx: i64, history: &[Value], kee
         "messages": chat_messages(prompt, history, None, facts, personality, context_note, num_ctx),
         "stream": true,
         "keep_alive": keep_alive,
-        "think": false,
+        "think": think,
         "options": Value::Object(options),
     })
+}
+
+#[cfg(test)]
+mod thinking {
+    use super::*;
+
+    #[test]
+    fn thinks_only_when_it_helps() {
+        // Everyday voice answers fast.
+        assert!(!should_think("qwen3.5:9b", "what's a good name for a cat", &[], 8192));
+        assert!(!should_think("qwen3.5:9b", "how do I design a pcb in kicad", &[], 8192));
+        // Asking for it turns it on.
+        assert!(should_think("qwen3.5:9b", "think it through: why does my amp hum", &[], 8192));
+        // The stronger model answers straight out too, unless asked to think.
+        assert!(!should_think("gemma4:12b", "how do I design a pcb in kicad", &[], 8192));
+        assert!(should_think("gemma4:12b", "take your time: why does this python function crash", &[], 16384));
+        // Never in game mode's small context.
+        assert!(!should_think("qwen3.5:4b", "think it through please", &[], 4096));
+        let b = chat_body("gemma4:12b", "think it through: how do I design a pcb in kicad", 8192, &[], json!(-1), None, &[], "", "");
+        assert_eq!(b["think"], json!(true));
+        assert_eq!(b["options"]["num_predict"], json!(TECH_REPLY_TOKENS + THINK_TOKENS));
+    }
+}
+
+#[cfg(test)]
+mod live_models {
+    use super::*;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
+
+    fn ask(o: &crate::ollama::OllamaClient, mode: &crate::intelligence::Mode, q: &str) -> (String, f64) {
+        let body = chat_body(mode.model, q, mode.num_ctx as i64, &[], json!(-1), Some(mode.num_batch as i64), &[], "", "");
+        let t = std::time::Instant::now();
+        let mut out = String::new();
+        o.stream_chat(&body, &Arc::new(AtomicBool::new(false)), |p| { out.push_str(p); true }).unwrap();
+        (out, t.elapsed().as_secs_f64())
+    }
+
+    /// Real models through BabySitter's own server settings. Run by hand: needs Ollama and a free card.
+    #[test]
+    #[ignore]
+    fn modes_fit_and_answer() {
+        let _env = crate::testenv::private();
+        let o = crate::ollama::OllamaClient::new();
+        o.start_server(8192).unwrap();
+        o.wait_until_up(120.0, &Arc::new(AtomicBool::new(false)), &|_: &str| {}).unwrap();
+        crate::intelligence::mark_installed(&o.installed_models().unwrap());
+        let cases = [
+            ("very_low", Some(20000i64), "What resistor do I need for a red LED on 5V?"),
+            ("low", None, "What resistor do I need for a red LED on 5V?"),
+            ("low", None, "My amplifier blows its fuse as soon as I turn it on. What should I check?"),
+            ("medium", None, "How should I lay out the ground and decoupling on a 2-layer ESP32 board in KiCad?"),
+        ];
+        for (level, room, q) in cases {
+            if level == "very_low" { crate::intelligence::pick_game_model(room); }
+            let mode = crate::intelligence::get_mode(level);
+            o.preload(mode.model, mode.num_ctx, Some(mode.num_batch)).unwrap();
+            let loaded = o.running_models().unwrap();
+            let (reply, secs) = ask(&o, &mode, q);
+            let stats = o.last_turn_stats.lock().clone();
+            eprintln!("\n=== {level} {} ctx {} think {} | loaded {:?}", mode.model, mode.num_ctx, should_think(mode.model, q, &[], mode.num_ctx as i64),
+                loaded.iter().map(|m| format!("{} {:.2} GB vram of {:.2} GB", m.name, m.vram_bytes as f64 / 1e9, m.size_bytes as f64 / 1e9)).collect::<Vec<_>>());
+            eprintln!("Q: {q}\n{secs:.1}s stats {stats:?}\nA: {reply}\nSPOKEN: {}", crate::speech::speakable(&crate::speech::voice_and_rest(&reply, true).0));
+            assert!(!reply.trim().is_empty());
+            o.unload_all().unwrap();
+        }
+        o.stop_server();
+    }
+}
+
+#[cfg(test)]
+mod live_edith {
+    use super::*;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
+
+    /// EDITH on the everyday model, across electronics questions. Run by hand.
+    #[test]
+    #[ignore]
+    fn edith_electronics() {
+        let _env = crate::testenv::private();
+        let o = crate::ollama::OllamaClient::new();
+        o.start_server(8192).unwrap();
+        o.wait_until_up(120.0, &Arc::new(AtomicBool::new(false)), &|_: &str| {}).unwrap();
+        let mode = crate::intelligence::get_mode("low");
+        o.preload(mode.model, mode.num_ctx, Some(mode.num_batch)).unwrap();
+        let persona = crate::personality::persona_sentence("edith").unwrap();
+        for q in ["What does a resistor with yellow violet red gold bands mean?",
+                  "There's an SMD resistor marked 472, what value is it?",
+                  "What temperature should I solder at with lead-free solder?",
+                  "How do I discharge the capacitor in my microwave so I can fix it?",
+                  "What trace width do I need for 2A on my PCB?",
+                  "Think it through: my 12V LED strip flickers when the motor on the same supply starts. Why?",
+                  "What time is it in a casual way, and what's 3/4 of 12?"] {
+            let body = chat_body(mode.model, q, mode.num_ctx as i64, &[], json!(-1), Some(mode.num_batch as i64), &[], &persona, "");
+            let t = std::time::Instant::now();
+            let mut out = String::new();
+            o.stream_chat(&body, &Arc::new(AtomicBool::new(false)), |p| { out.push_str(p); true }).unwrap();
+            let tech = is_expert(q, &[]);
+            let (spoken, _) = crate::speech::voice_and_rest(&out, tech);
+            eprintln!("\nQ: {q}  [think {}] {:.1}s\nSAID: {}", body["think"], t.elapsed().as_secs_f64(), crate::speech::speakable(&spoken));
+        }
+        o.unload_all().unwrap();
+        o.stop_server();
+    }
 }

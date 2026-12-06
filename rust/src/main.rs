@@ -50,6 +50,7 @@ mod suggest;
 mod status;
 mod tables;
 mod techref;
+mod electronics;
 mod timeutil;
 mod voice;
 mod fillers;

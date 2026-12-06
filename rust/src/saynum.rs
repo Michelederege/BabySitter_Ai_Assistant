@@ -276,7 +276,35 @@ pub fn say_numbers(text: &str) -> String {
         }
     });
     t = sub(&t, r"\bNo\.\s?(?=\d)", |_| Some("number ".into()));
-    t
+    say_units(&t)
+}
+
+/// Electrical units after a number: 4.7 kΩ, 20 mA, 3.3V, 100nF, 16 MHz.
+fn say_units(text: &str) -> String {
+    let mut t = text.to_string();
+    const UNITS: [(&str, &str); 30] = [
+        ("MΩ", "megohms"), ("kΩ", "kilohms"), ("Ω", "ohms"), ("kohms?", "kilohms"),
+        ("mAh", "milliamp hours"), ("Ah", "amp hours"), ("kWh", "kilowatt hours"), ("Wh", "watt hours"),
+        ("µA", "microamps"), ("uA", "microamps"), ("mA", "milliamps"), ("A", "amps"),
+        ("mV", "millivolts"), ("kV", "kilovolts"), ("VAC", "volts AC"), ("VDC", "volts DC"), ("V", "volts"),
+        ("mW", "milliwatts"), ("kW", "kilowatts"), ("W", "watts"),
+        ("pF", "picofarads"), ("nF", "nanofarads"), ("µF", "microfarads"), ("uF", "microfarads"),
+        ("µH", "microhenries"), ("uH", "microhenries"), ("mH", "millihenries"),
+        ("kHz", "kilohertz"), ("MHz", "megahertz"), ("Hz", "hertz"),
+    ];
+    static PATTERNS: once_cell::sync::Lazy<Vec<(&'static str, &'static str)>> = once_cell::sync::Lazy::new(|| {
+        UNITS.iter().map(|(unit, words)| (&*Box::leak(format!(r"(?<=\d)\s?{unit}(?![\w/])").into_boxed_str()), *words)).collect()
+    });
+    for (pattern, words) in PATTERNS.iter() {
+        t = sub_cached(&t, pattern, words);
+    }
+    // A bare C after a temperature, as in "350 C".
+    sub(&t, r"(?<=\d)\s?C\b(?![\w+#])", |_| Some(" degrees C".into()))
+}
+
+/// Put the spoken unit in place of the symbol.
+fn sub_cached(text: &str, pattern: &'static str, words: &str) -> String {
+    sub(text, pattern, |_| Some(format!(" {words}")))
 }
 
 #[cfg(test)]
@@ -334,6 +362,14 @@ mod tests {
             ("It's No. 5.", "It's number 5."),
             ("Room 101 has 3.5 chairs.", "Room 101 has 3.5 chairs."),
             ("No digits here.", "No digits here."),
+            ("Use a 4.7 kΩ pull-up.", "Use a 4.7 kilohms pull-up."),
+            ("It draws 20mA at 3.3V.", "It draws 20 milliamps at 3.3 volts."),
+            ("A 100nF and a 10 µF cap.", "A 100 nanofarads and a 10 microfarads cap."),
+            ("Set the iron to 350 C.", "Set the iron to 350 degrees C."),
+            ("A 16 MHz crystal, 2A fuse, 5W resistor.", "A 16 megahertz crystal, 2 amps fuse, 5 watts resistor."),
+            ("A 220Ω resistor on 12 VDC.", "A 220 ohms resistor on 12 volts DC."),
+            ("A 5000 mAh pack.", "A 5000 milliamp hours pack."),
+            ("USB-C and Type C stay.", "USB-C and Type C stay."),
         ];
         let bad: Vec<String> = cases.iter().filter(|(i, o)| say_numbers(i) != *o)
             .map(|(i, o)| format!("{i:?}\n  want {o:?}\n  got  {:?}", say_numbers(i))).collect();
