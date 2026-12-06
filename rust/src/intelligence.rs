@@ -13,6 +13,19 @@ const GAME_4B_MIB: u32 = 4300;
 pub const WRITING_MODEL: &str = "gemma4:12b";
 /// The heretic build of MAIN_MODEL (refusals removed), packaged with the official qwen3.5 renderer and parser.
 pub const UNCENSORED_MODEL: &str = "qwen3.5-heretic:9b";
+/// Each model BabySitter uses, and its heretic build (refusals removed), packaged in Ollama
+/// with the official model's renderer and parser so thinking and tools behave the same.
+pub const UNCENSORED: &[(&str, &str)] = &[
+    ("qwen3.5:9b", UNCENSORED_MODEL),
+    ("qwen3.5:4b", "qwen3.5-heretic:4b"),
+    ("qwen3.5:2b", "qwen3.5-heretic:2b"),
+    ("gemma4:12b", "gemma4-heretic:12b"),
+];
+
+/// The heretic build of an official model, if there is one.
+pub fn uncensored_for(model: &str) -> Option<&'static str> { UNCENSORED.iter().find(|(o, _)| *o == model).map(|(_, h)| *h) }
+/// The official model behind a heretic build (or the model itself).
+pub fn official_for(model: &str) -> &str { UNCENSORED.iter().find(|(_, h)| *h == model).map(|(o, _)| *o).unwrap_or(model) }
 pub const MIN_OLLAMA_VERSION: (u32, u32, u32) = (0, 35, 0);
 pub const BENCHMARK_ONLY: &[&str] = &["bonsai-2:27b"];
 pub const CONTEXT_STOPS: &[u32] = &[4096, 6144, 8192, 12288, 16384];
@@ -151,14 +164,18 @@ pub fn set_context(tokens: u32) -> u32 {
 }
 
 static GAME_PICK: RwLock<&'static str> = RwLock::new(VERY_LOW_MODEL);
-static UNCENSORED: RwLock<bool> = RwLock::new(false);
+static UNCENSORED_ON: RwLock<bool> = RwLock::new(false);
 
-/// Low uses the heretic model while this is on and the model is installed.
-pub fn set_uncensored(on: bool) { *UNCENSORED.write() = on; }
+/// Every mode uses its model's heretic build while this is on and the build is installed.
+pub fn set_uncensored(on: bool) { *UNCENSORED_ON.write() = on; }
+pub fn uncensored_on() -> bool { *UNCENSORED_ON.read() }
 
-fn low_model() -> &'static str {
+/// The model to load in place of `model`: its heretic build when that is on and installed
+/// (or before the installed list is known).
+pub fn chosen_model(model: &'static str) -> &'static str {
+    if !uncensored_on() { return model; }
     let known = !INSTALLED.read().is_empty();
-    if *UNCENSORED.read() && (!known || model_ready(UNCENSORED_MODEL)) { UNCENSORED_MODEL } else { MAIN_MODEL }
+    match uncensored_for(model) { Some(h) if !known || model_ready(h) => h, _ => model }
 }
 
 /// Choose the game-mode model for the room the game leaves: the 4B when it is
@@ -176,7 +193,7 @@ pub fn get_mode(id: &str) -> Mode {
         base.model = *GAME_PICK.read();
         base.vram_mib = need_mib(base.model, base.num_ctx);
     }
-    if base.id == "low" { base.model = low_model(); }
+    base.model = chosen_model(base.model);
     let tokens = *CONTEXT.read();
     if tokens != 0 && level_for_context(tokens) == base.id && tokens != base.num_ctx {
         base.num_ctx = tokens;
@@ -186,7 +203,7 @@ pub fn get_mode(id: &str) -> Mode {
 }
 
 pub fn batch_for(model: &str, num_ctx: u32) -> u32 {
-    let model = if model == UNCENSORED_MODEL { MAIN_MODEL } else { model };
+    let model = official_for(model);
     MODES.iter().find(|m| m.model == model && m.num_ctx == num_ctx).map(|m| m.num_batch).unwrap_or(512)
 }
 
@@ -197,17 +214,27 @@ pub fn model_choice() -> String {
 #[cfg(test)]
 mod uncensored_tests {
     #[test]
-    fn low_swaps_only_when_on_and_installed() {
+    fn every_mode_swaps_only_when_on_and_installed() {
         use super::*;
-        mark_installed(&["qwen3.5:9b".into(), "qwen3.5-heretic:9b".into()]);
+        let all: Vec<String> = UNCENSORED.iter().flat_map(|(o, h)| [o.to_string(), h.to_string()]).collect();
+        mark_installed(&all);
         set_uncensored(false);
         assert_eq!(get_mode("low").model, MAIN_MODEL);
+        assert_eq!(get_mode("medium").model, WRITING_MODEL);
         set_uncensored(true);
         assert_eq!(get_mode("low").model, UNCENSORED_MODEL);
-        assert_eq!(get_mode("medium").model, WRITING_MODEL);
+        assert_eq!(get_mode("medium").model, "gemma4-heretic:12b");
+        assert_eq!(get_mode("high").model, "gemma4-heretic:12b");
+        pick_game_model(Some(20_000));
+        assert_eq!(get_mode("very_low").model, "qwen3.5-heretic:4b");
+        pick_game_model(Some(3_000));
+        assert_eq!(get_mode("very_low").model, "qwen3.5-heretic:2b");
         assert_eq!(batch_for(UNCENSORED_MODEL, LOW_CONTEXT), LOW_BATCH);
-        mark_installed(&["qwen3.5:9b".into()]);
+        assert_eq!(get_mode("very_low").vram_mib, need_mib(VERY_LOW_MODEL, GAME_CONTEXT));
+        // A heretic build that isn't installed leaves that mode on the official model.
+        mark_installed(&["qwen3.5:9b".into(), "gemma4:12b".into(), "gemma4-heretic:12b".into()]);
         assert_eq!(get_mode("low").model, MAIN_MODEL);
+        assert_eq!(get_mode("medium").model, "gemma4-heretic:12b");
         set_uncensored(false);
     }
 }

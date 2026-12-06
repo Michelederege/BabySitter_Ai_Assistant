@@ -205,6 +205,7 @@ mod live_models {
         o.start_server(8192).unwrap();
         o.wait_until_up(120.0, &Arc::new(AtomicBool::new(false)), &|_: &str| {}).unwrap();
         crate::intelligence::mark_installed(&o.installed_models().unwrap());
+        crate::intelligence::set_uncensored(std::env::var("HERETIC").is_ok());
         let cases = [
             ("very_low", Some(20000i64), "What resistor do I need for a red LED on 5V?"),
             ("low", None, "What resistor do I need for a red LED on 5V?"),

@@ -368,24 +368,30 @@ impl Controller {
         if st == GAME { self.remember("Intelligence saved. It applies the next time the model loads."); }
     }
 
-    /// Low on the heretic model or the official one. Reloads at once when Low is loaded.
+    /// Every mode on the heretic builds, or on the official models. Reloads at once when the AI is on.
     pub fn set_uncensored(&self, on: bool) -> String {
         self.settings.lock().uncensored_model = on;
         self.save();
         crate::intelligence::set_uncensored(on);
-        if on && !crate::intelligence::model_ready(crate::intelligence::UNCENSORED_MODEL) && self.ollama.port_open() {
+        if self.ollama.port_open() {
             if let Ok(names) = self.ollama.installed_models() { crate::intelligence::mark_installed(&names); }
         }
-        let model = crate::intelligence::get_mode("low").model;
-        if on && model != crate::intelligence::UNCENSORED_MODEL {
-            return format!("{} isn't installed, so Low stays on {model}.", crate::intelligence::UNCENSORED_MODEL);
-        }
+        let missing: Vec<&str> = if on {
+            crate::intelligence::UNCENSORED.iter().map(|(_, h)| *h).filter(|h| !crate::intelligence::model_ready(h)).collect()
+        } else { vec![] };
+        let level = self.loaded_level.lock().clone();
         let st = self.state();
-        if st == ON && !self.busy() && *self.loaded_level.lock() == "low" {
-            self.reload_model(None);
-            return format!("Switching Low to {model}.");
+        let mut note = if on { "Uncensored models are on for every mode.".to_string() } else { "Back to the official models.".to_string() };
+        if !missing.is_empty() && self.ollama.port_open() {
+            note += &format!(" Not installed, so those modes stay official: {}.", missing.join(", "));
         }
-        format!("Low will use {model} the next time it loads.")
+        if st == ON && !self.busy() && !level.is_empty() {
+            self.reload_model(Some(&level));
+            note += &format!(" Reloading {}.", crate::intelligence::get_mode(&level).model);
+        } else {
+            note += " It applies the next time a model loads.";
+        }
+        note
     }
 
     pub fn set_context(&self, tokens: u32) -> String {
