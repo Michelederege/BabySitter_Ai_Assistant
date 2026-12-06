@@ -211,7 +211,10 @@ mod live_models {
             ("low", None, "What resistor do I need for a red LED on 5V?"),
             ("low", None, "My amplifier blows its fuse as soon as I turn it on. What should I check?"),
             ("medium", None, "How should I lay out the ground and decoupling on a 2-layer ESP32 board in KiCad?"),
+            ("expert", None, "My 12V switching power supply output sits at 3V and the controller IC gets hot. The output caps test fine. What should I check, in order?"),
         ];
+        let only = std::env::var("LEVEL").ok();
+        let cases: Vec<_> = cases.into_iter().filter(|c| only.as_deref().map_or(true, |l| l == c.0)).collect();
         for (level, room, q) in cases {
             if level == "very_low" { crate::intelligence::pick_game_model(room); }
             let mode = crate::intelligence::get_mode(level);

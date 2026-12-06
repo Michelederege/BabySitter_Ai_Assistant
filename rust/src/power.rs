@@ -161,7 +161,7 @@ impl PowerService {
         let running = self.ollama.running_models().ok()?;
         let family = model.split(':').next().unwrap_or(model);
         let m = running.iter().find(|m| m.name.contains(family))?;
-        if let Some(sp) = spill_problem(m) {
+        if let Some(sp) = spill_problem(m).filter(|_| !crate::intelligence::splits_by_design(model)) {
             let _ = self.ollama.unload_all();
             self.stop_if_we_started();
             return Some(self.fail(&sp));

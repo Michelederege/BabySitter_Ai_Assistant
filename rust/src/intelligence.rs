@@ -11,6 +11,12 @@ pub const GAME_MODEL: &str = "qwen3.5:4b";
 pub const GAME_CONTEXT: u32 = 4096;
 const GAME_4B_MIB: u32 = 4300;
 pub const WRITING_MODEL: &str = "gemma4:12b";
+/// Expert: a 35B mixture-of-experts model that thinks with about 3B at a time. Its shared
+/// layers fill the card and its experts sit in system memory, so it splits by design.
+pub const EXPERT_MODEL: &str = "qwen3.6:35b";
+pub const EXPERT_CONTEXT: u32 = 16384;
+/// Expert takes the whole card (Ollama fills it, then uses system memory).
+const EXPERT_MIB: u32 = 11500;
 /// The heretic build of MAIN_MODEL (refusals removed), packaged with the official qwen3.5 renderer and parser.
 pub const UNCENSORED_MODEL: &str = "qwen3.5-heretic:9b";
 /// Each model BabySitter uses, and its heretic build (refusals removed), packaged in Ollama
@@ -20,7 +26,11 @@ pub const UNCENSORED: &[(&str, &str)] = &[
     ("qwen3.5:4b", "qwen3.5-heretic:4b"),
     ("qwen3.5:2b", "qwen3.5-heretic:2b"),
     ("gemma4:12b", "gemma4-heretic:12b"),
+    ("qwen3.6:35b", "qwen3.6-heretic:35b"),
 ];
+
+/// Models that are meant to run partly in system memory (Ollama places them itself).
+pub fn splits_by_design(model: &str) -> bool { official_for(model) == EXPERT_MODEL }
 
 /// The heretic build of an official model, if there is one.
 pub fn uncensored_for(model: &str) -> Option<&'static str> { UNCENSORED.iter().find(|(o, _)| *o == model).map(|(_, h)| *h) }
@@ -64,6 +74,7 @@ fn smaller_context_mib() -> u32 { Q4_WEIGHT_MIB + kv_mib(2048, LOW_CACHE) + RUNT
 
 pub fn need_mib(model: &str, num_ctx: u32) -> u32 {
     let name = model.to_lowercase();
+    if splits_by_design(model) { return EXPERT_MIB; }
     if [":2b", ":1.7b", ":1b", ":0.8b"].iter().any(|s| name.ends_with(s)) { return VERY_LOW_MIB; }
     if name.ends_with(":4b") { return GAME_4B_MIB; }
     if name.contains("gemma") { return if num_ctx > 8192 { 11000 } else { 9500 }; }
@@ -95,6 +106,7 @@ pub fn low_load_note(name: &str, vram_bytes: u64, num_ctx: u32) -> Option<String
 }
 
 pub fn room_for_model(free_mib: Option<i64>, model: &str, num_ctx: u32) -> Option<String> {
+    if splits_by_design(model) { return None; }
     let free = free_mib?;
     let need = need_mib(model, num_ctx) as i64;
     if free < need {
@@ -132,6 +144,9 @@ pub static MODES: Lazy<Vec<Mode>> = Lazy::new(|| vec![
     Mode { id: "high", label: "High",
         summary: "The writing model with a longer memory. It loads only when the card has room. A cloud brain is not used unless you turn it on, and it still asks first.",
         model: WRITING_MODEL, num_ctx: 16384, num_batch: 512, vram_mib: need_mib(WRITING_MODEL, 16384), image_edge: 1280 },
+    Mode { id: "expert", label: "Expert",
+        summary: "For the hardest questions: complex repairs, circuit design, long code. Uses qwen3.6:35b, the strongest model this PC can run. It fills the graphics card and about 13 GB of system memory, takes about 20 seconds to load, and answers a little slower than Medium. Say \"think it through\" for its best work. Not for gaming or everyday chat.",
+        model: EXPERT_MODEL, num_ctx: EXPERT_CONTEXT, num_batch: 512, vram_mib: EXPERT_MIB, image_edge: 1280 },
 ]);
 
 pub fn is_mode(id: &str) -> bool { MODES.iter().any(|m| m.id == id) }
@@ -208,7 +223,7 @@ pub fn batch_for(model: &str, num_ctx: u32) -> u32 {
 }
 
 pub fn model_choice() -> String {
-    format!("Low stays on qwen3.5:9b: the best tool use, instructions, and screenshot reading that fits beside the voice. Game mode uses qwen3.5:4b when the game leaves room, and qwen3.5:2b when it doesn't. gemma4:12b is for longer writing, code, and hard technical questions, and only when the card is free. Only one model is loaded. {}", floor_note())
+    format!("Low stays on qwen3.5:9b: the best tool use, instructions, and screenshot reading that fits beside the voice. Game mode uses qwen3.5:4b when the game leaves room, and qwen3.5:2b when it doesn't. gemma4:12b is for longer writing, code, and hard technical questions, and only when the card is free. Expert uses qwen3.6:35b, split between the card and system memory, for the hardest questions. Only one model is loaded. {}", floor_note())
 }
 
 #[cfg(test)]
@@ -225,6 +240,9 @@ mod uncensored_tests {
         assert_eq!(get_mode("low").model, UNCENSORED_MODEL);
         assert_eq!(get_mode("medium").model, "gemma4-heretic:12b");
         assert_eq!(get_mode("high").model, "gemma4-heretic:12b");
+        assert_eq!(get_mode("expert").model, "qwen3.6-heretic:35b");
+        assert!(splits_by_design("qwen3.6-heretic:35b") && splits_by_design(EXPERT_MODEL) && !splits_by_design(WRITING_MODEL));
+        assert!(room_for_model(Some(2_000), "qwen3.6-heretic:35b", EXPERT_CONTEXT).is_none());
         pick_game_model(Some(20_000));
         assert_eq!(get_mode("very_low").model, "qwen3.5-heretic:4b");
         pick_game_model(Some(3_000));

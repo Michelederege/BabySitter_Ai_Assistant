@@ -358,7 +358,7 @@ impl Controller {
     pub fn quit_after_stopping(&self) { self.inner.lock().quit_after_off = true; self.turn_off(false, "close"); }
 
     pub fn set_intelligence(&self, id: &str) {
-        if !["very_low", "low", "medium", "high"].contains(&id) { return; }
+        if !crate::intelligence::is_mode(id) { return; }
         { let mut s = self.settings.lock(); s.intelligence = id.into(); s.context_tokens = 0; }
         crate::intelligence::set_context(0);
         self.save();

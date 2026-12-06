@@ -2,7 +2,7 @@
 
 use crate::intelligence::{get_mode, model_ready, MODES};
 
-pub const ORDER: [&str; 4] = ["high", "medium", "low", "very_low"];
+pub const ORDER: [&str; 5] = ["expert", "high", "medium", "low", "very_low"];
 pub const SETTLE_READINGS: u32 = 3;
 pub const CLOSED_READINGS: u32 = 5;
 pub const RAM_FLOOR_BYTES: u64 = 1024 * 1024 * 1024;
