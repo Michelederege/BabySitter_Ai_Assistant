@@ -37,7 +37,7 @@ pub struct Settings {
     pub smart_turn: bool,
     pub echo_cancel: bool,
     pub talk_over: bool,
-    /// Low uses the heretic build of its model, with refusals removed.
+    /// Every mode uses the heretic build of its model (refusals removed). On by default.
     pub uncensored_model: bool,
     pub proactivity: i64,
     pub last_weekly_review: String,
@@ -95,7 +95,7 @@ impl Default for Settings {
             smart_turn: false,
             echo_cancel: false,
             talk_over: false,
-            uncensored_model: false,
+            uncensored_model: true,
             proactivity: 1,
             last_weekly_review: String::new(),
             google_enabled: false,
@@ -291,7 +291,7 @@ pub fn settings_from_map(d: &Map<String, Value>) -> Settings {
         smart_turn: truthy(d.get("smart_turn"), false),
         echo_cancel: truthy(d.get("echo_cancel"), false),
         talk_over: truthy(d.get("talk_over"), false),
-        uncensored_model: truthy(d.get("uncensored_model"), false),
+        uncensored_model: truthy(d.get("uncensored_model"), true),
         proactivity: as_int(d.get("proactivity")).unwrap_or(1).clamp(0, 3),
         last_weekly_review: weekly,
         google_enabled: truthy(d.get("google_enabled"), false),
