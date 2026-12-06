@@ -205,6 +205,10 @@ $("b-copy").onclick = async () => {
   const text = [lastReply.spoken, lastReply.detail].filter(Boolean).join("\n\n");
   if (text && (await invoke("copy_text", { text }))) toast("Copied.");
 };
+$("b-copy-all").onclick = async () => {
+  const n = await invoke("copy_conversation");
+  toast(n ? `Copied the whole conversation (${n} ${n === 1 ? "answer" : "answers"}).` : "Nothing to copy yet.");
+};
 $("b-fresh").onclick = () => invoke("fresh_start");
 
 // ---- board -------------------------------------------------------------------------

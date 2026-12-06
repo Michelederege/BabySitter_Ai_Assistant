@@ -261,6 +261,13 @@ fn fresh_start(s: State<Shared>) {
 fn copy_text(text: String) -> bool { platform::set_clipboard(&text) }
 
 #[tauri::command]
+fn copy_conversation(s: State<Shared>) -> usize {
+    let text = s.a.conversation_text();
+    if text.is_empty() || !platform::set_clipboard(&text) { return 0; }
+    text.matches("BabySitter: ").count()
+}
+
+#[tauri::command]
 fn speak_text(s: State<Shared>, text: String) { s.a.speak(&text); }
 
 #[tauri::command]
@@ -835,7 +842,7 @@ fn main() {
             packs_status,
             download_pack, 
             listen_start, listen_stop, microphones,
-            app_state, send_line, power, stop, pin_reply, fresh_start, copy_text, speak_text, briefing, start_timer,
+            app_state, send_line, power, stop, pin_reply, fresh_start, copy_text, copy_conversation, speak_text, briefing, start_timer,
             list_items, list_add, list_update, list_remove, reminder_lines, goal_rows, request_lines, request_remove,
             sessions_list, session_load, session_delete, journal_day, set_setting, voices, set_voice, rate_tone,
             open_data_folder, wipe_history, quit, quit_leave_running, show_orb, show_window,

@@ -1,4 +1,4 @@
-"""Follow-up listening (0.36.1): the glitches Michele heard, simulated.
+"""Follow-up listening (0.36.1): the glitches heard in testing, simulated.
 
 The microphone hears BabySitter's own voice (echo cancellation is off by
 default), "okay, thank you" read as a yes, a sentence begun late in the window

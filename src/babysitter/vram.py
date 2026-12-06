@@ -68,7 +68,7 @@ def low_estimate_mib() -> int:
 
 # Very low (0.35.7): qwen3.5:2b. An ESTIMATE until it is measured on this PC:
 # about 1.5 to 1.9 GB of Q4 weights, a small cache at 4,096 tokens, and the
-# CUDA runtime. Michele asked for a level that fits in 2 to 2.5 GB beside a
+# CUDA runtime. The owner asked for a level that fits in 2 to 2.5 GB beside a
 # demanding game.
 VERY_LOW_MIB = 2400
 

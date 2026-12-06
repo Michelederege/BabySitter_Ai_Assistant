@@ -57,6 +57,8 @@ struct State {
     weekly_offered: bool,
     running_line: String,
     reply: (String, String, String),
+    /// Every reply shown since the last fresh start, for Copy all: (heard, spoken, detail).
+    transcript: Vec<(String, String, String)>,
     pending_tool: Option<crate::intents::ToolIntent>,
     found_files: Vec<String>,
     found_at: Option<Instant>,
@@ -185,9 +187,16 @@ impl Assistant {
     pub fn phase(&self, text: &str) { self.emit("phase", json!({"state": self.ctl.state(), "text": text})); }
 
     pub fn set_reply(&self, heard: &str, spoken: &str, detail: &str) {
-        self.st.lock().reply = (heard.into(), spoken.into(), detail.into());
+        {
+            let mut s = self.st.lock();
+            s.reply = (heard.into(), spoken.into(), detail.into());
+            record_turn(&mut s.transcript, heard, spoken, detail);
+        }
         self.emit("reply", json!({"heard": heard, "spoken": spoken, "detail": detail}));
     }
+
+    /// The whole conversation since the last fresh start, as plain text to paste elsewhere.
+    pub fn conversation_text(&self) -> String { transcript_text(&self.st.lock().transcript) }
 
     pub fn current_reply(&self) -> Value {
         let s = self.st.lock();
@@ -291,6 +300,7 @@ impl Assistant {
     pub fn fresh_start(&self) {
         let mut s = self.st.lock();
         s.history.clear();
+        s.transcript.clear();
         s.full_reply.clear();
         s.more_text.clear();
         s.queued_question.clear();
@@ -2655,5 +2665,46 @@ impl Assistant {
             me.note_local("draft", &speech);
             me.speak(&speech);
         });
+    }
+}
+
+/// Add a shown reply to the transcript. A status line ("Thinking on this PC…") is replaced
+/// by the answer that follows it for the same question.
+fn record_turn(t: &mut Vec<(String, String, String)>, heard: &str, spoken: &str, detail: &str) {
+    if spoken.trim().is_empty() && detail.trim().is_empty() { return; }
+    let entry = (heard.trim().to_string(), spoken.trim().to_string(), detail.trim().to_string());
+    match t.last_mut() {
+        Some(last) if last.0 == entry.0 && !entry.0.is_empty() => *last = entry,
+        _ => t.push(entry),
+    }
+    if t.len() > 300 { t.remove(0); }
+}
+
+fn transcript_text(t: &[(String, String, String)]) -> String {
+    t.iter()
+        .map(|(heard, spoken, detail)| {
+            let mut block = String::new();
+            if !heard.is_empty() { block += &format!("You: {heard}\n"); }
+            let answer = [spoken.as_str(), detail.as_str()].iter().filter(|x| !x.is_empty()).cloned().collect::<Vec<_>>().join("\n\n");
+            block += &format!("BabySitter: {answer}");
+            block
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+#[cfg(test)]
+mod transcript_tests {
+    use super::*;
+
+    #[test]
+    fn keeps_each_answer_once() {
+        let mut t = vec![];
+        record_turn(&mut t, "what is ohms law", "", "Thinking on this PC…");
+        record_turn(&mut t, "what is ohms law", "Voltage equals current times resistance.", "V = I × R.");
+        record_turn(&mut t, "", "", "");
+        record_turn(&mut t, "set a timer for 5 minutes", "Timer set for five minutes.", "");
+        assert_eq!(t.len(), 2);
+        assert_eq!(transcript_text(&t), "You: what is ohms law\nBabySitter: Voltage equals current times resistance.\n\nV = I × R.\n\nYou: set a timer for 5 minutes\nBabySitter: Timer set for five minutes.");
     }
 }
