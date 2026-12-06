@@ -34,8 +34,8 @@ pub fn voice_names() -> Vec<String> {
     BLENDS.iter().map(|b| b.0.to_string()).chain(ENGLISH.iter().map(|(_, l)| format!("Kokoro: {l}"))).collect()
 }
 
-/// (speed factor, pause factor): the EDITH-style blend is measured and unhurried.
-pub fn cadence(name: &str) -> (f64, f64) { if name == "EDITH-style blend" { (0.94, 1.3) } else { (1.0, 1.0) } }
+/// (speed factor, pause factor): the EDITH-style blend is calm but at a natural, conversational pace.
+pub fn cadence(name: &str) -> (f64, f64) { if name == "EDITH-style blend" { (0.98, 1.1) } else { (1.0, 1.0) } }
 
 /// The stock voice behind a single-voice name, like "Kokoro: Bella" or "af_heart".
 fn single(name: &str) -> Option<&'static str> {

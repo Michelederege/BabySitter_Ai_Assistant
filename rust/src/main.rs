@@ -45,6 +45,7 @@ mod security;
 mod sessions;
 mod settings;
 mod speech;
+mod saynum;
 mod suggest;
 mod status;
 mod tables;

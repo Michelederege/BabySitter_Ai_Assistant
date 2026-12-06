@@ -368,9 +368,15 @@ fn say_names(spoken: &str) -> String {
 }
 
 /// The words as a person would say them. Only the voice hears this.
-pub fn speakable(text: &str) -> String {
+pub fn speakable(text: &str) -> String { speakable_with(text, true) }
+
+/// `numbers` off gives the Python app's reading, which kept digits for the voice to guess.
+pub fn speakable_with(text: &str, numbers: bool) -> String {
     let mut spoken = T.re("_EMOJI").sub(text, "", 0);
     spoken = say_names(&spoken);
+    if numbers {
+        spoken = crate::saynum::say_numbers(&spoken);
+    }
     if let Some(pairs) = T.value("_SAY_AS").as_array() {
         for pair in pairs {
             spoken = rx(pair[0].as_str().unwrap_or("")).sub(&spoken, pair[1].as_str().unwrap_or(""), 0);
@@ -785,7 +791,7 @@ mod parity {
             check("closed", t, &c["closed"], json!(closed_lead(t)));
             check("var", t, &c["var"], json!(voice_and_rest(t, false)));
             check("vard", t, &c["vard"], json!(voice_and_rest(t, true)));
-            check("speak", t, &c["speak"], json!(speakable(t)));
+            check("speak", t, &c["speak"], json!(speakable_with(t, false)));
             check("chunks", t, &c["chunks"], json!(speech_chunks(t, 400, true)));
             check("chunks2", t, &c["chunks2"], json!(speech_chunks(t, 120, false)));
             check("offer", t, &c["offer"], json!(trim_closing_offer(t)));
@@ -830,5 +836,18 @@ mod parity {
             *n += 1;
         }
         assert!(bad.is_empty(), "{} differences", bad.len());
+    }
+}
+
+#[cfg(test)]
+mod spoken_numbers {
+    #[test]
+    fn units_and_numbers_together() {
+        assert_eq!(super::speakable("It's 3:45 PM and 72°F, about $12.50 for 16GB."),
+            "It's three forty-five P M and 72 degrees, about twelve dollars and fifty cents for 16 gigabytes.");
+        assert_eq!(super::speakable("Call 555-123-4567 between 9-5."), "Call five five five, one two three, four five six seven between 9 to 5.");
+        let c = super::speech_chunks("It's due Dec. 5th at 3:45 p.m. tomorrow. Then rest.", 400, false);
+        assert_eq!(c.iter().map(|x| super::speakable(x)).collect::<Vec<_>>().join(" "),
+            "It's due December fifth at three forty-five P M tomorrow. Then rest.");
     }
 }
