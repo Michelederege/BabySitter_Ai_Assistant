@@ -279,7 +279,7 @@ $("b-goal-add").onclick = () => {
   const v = $("goal-in").value.trim();
   if (!v) return;
   $("goal-in").value = "";
-  invoke("list_add", { name: "goals.json", fields: { text: v, done: "" } });
+  invoke("list_add", { name: "goals.json", fields: { text: v.charAt(0).toUpperCase() + v.slice(1), done: "" } });
 };
 $("goal-in").addEventListener("keydown", (e) => { if (e.key === "Enter") $("b-goal-add").click(); });
 $("b-goal-done").onclick = async () => {

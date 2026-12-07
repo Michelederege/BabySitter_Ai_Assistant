@@ -435,7 +435,7 @@ pub type OnStatus = Arc<dyn Fn(&str) + Send + Sync>;
 static STOP: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
 static FOLLOWUP_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
 static YES_NO: AtomicBool = AtomicBool::new(false);
-static ANY_LINE: AtomicBool = AtomicBool::new(false);
+static ANY_LINE_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
 static PAUSED: AtomicBool = AtomicBool::new(false);
 
 /// The listening extras (Settings, Voice), read when listening starts.
@@ -481,7 +481,9 @@ fn followup_open() -> bool { FOLLOWUP_UNTIL.lock().map(|t| Instant::now() < t).u
 pub fn expect_yes_no(on: bool) { YES_NO.store(on, Ordering::SeqCst); }
 
 /// After a question that wants words back (a reminder's title), any phrase counts without the keyword.
-pub fn expect_any_line(on: bool) { ANY_LINE.store(on, Ordering::SeqCst); }
+/// It closes by itself after a minute, so a question left unanswered never leaves the microphone wide open.
+pub fn expect_any_line(on: bool) { *ANY_LINE_UNTIL.lock() = if on { Some(Instant::now() + Duration::from_secs(60)) } else { None }; }
+fn any_line_open() -> bool { ANY_LINE_UNTIL.lock().map(|t| Instant::now() < t).unwrap_or(false) }
 
 /// While Talk is held, the keyword listener lets that recording have the microphone.
 pub fn pause(on: bool) { PAUSED.store(on, Ordering::SeqCst); }
@@ -754,7 +756,7 @@ fn listen(keyword: &str, mic: &str, extras: Extras, stop: &AtomicBool, on_phrase
         let command = command_after_keyword(&heard, keyword);
         let (followup_ok, yes_no_ok) = window.finish(followup_open());
         let Some(mut command) = command else {
-            let plain_followup = followup_ok && (crate::speech::followup_phrase(&heard).is_some() || (ANY_LINE.load(Ordering::SeqCst) && !heard.trim().is_empty()));
+            let plain_followup = followup_ok && (crate::speech::followup_phrase(&heard).is_some() || (any_line_open() && !heard.trim().is_empty()));
             let yes_no = YES_NO.load(Ordering::SeqCst) && yes_no_ok && matches!(crate::speech::more_answer(&heard), Some("yes") | Some("no"));
             if plain_followup || yes_no {
                 on_phrase(heard, to_f32(&clip), false);

@@ -14,6 +14,7 @@ BabySitter uses version numbers like v1.2.3.
 - **The title question doesn't swallow commands.** While it waits for a title, "undo", "stop", "what time is it" or a question are handled as usual; anything else ("check my email later") is the title.
 - **Help** ("what can you do") lists undo, the title question and the new goal commands.
 - **Your default browser, always.** Links already opened through Windows, so in your default browser. Now "cite this" and the Google Doc reader also recognize whatever your Windows default browser is (not only a fixed list), and "open the page in …" names your default instead of always saying DuckDuckGo.
+- **Working together, checked.** Undo takes back your last change only, whichever kind it was (a timer, a reminder, a goal, a memory). Undo right after finishing a goal opens it again and takes one off the tally. Alarms and wake-ups say "alarm", not "timer". "Yes" or "okay" to the title question keeps the name Reminder. Listening without the wake word for a title closes after a minute, so an unanswered question never leaves it open to a TV. Goals are saved with a capital letter, matching how they're spoken.
 - **Goals on the Talk page.** The side panel shows up to four open goals and the tally.
 - **Fixed:** the Board's goal list showed each goal's internal code instead of its words, and Done and Remove pointed at the wrong goal.
 

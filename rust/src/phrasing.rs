@@ -79,6 +79,10 @@ impl PhraseBook {
     /// Said after a reminder is saved. Kept short: how to undo it is in the details.
     pub fn reminder_saved_reply(&mut self, when_text: &str, note: &str) -> String {
         let title = reminder_title(note);
+        let lower = squash(note).to_lowercase();
+        if lower == "alarm" || lower == "wake up" {
+            return format!("Alright, the alarm will be set for {when_text}.");
+        }
         if title.is_empty() {
             return format!("Alright, the timer will be set for {when_text}.");
         }
@@ -157,7 +161,8 @@ pub fn spoken_title(said: &str) -> String {
     let clean = squash(said).trim_matches(|c: char| c == '.' || c == '!' || c == ',' || c.is_whitespace()).to_string();
     let lower = clean.to_lowercase();
     let declines = ["no", "nope", "no thanks", "skip", "skip it", "skip that", "none", "no title", "nothing", "doesn't matter",
-        "it doesn't matter", "leave it", "leave it blank", "just reminder", "never mind", "nevermind"];
+        "it doesn't matter", "leave it", "leave it blank", "just reminder", "never mind", "nevermind",
+        "yes", "yeah", "yep", "ok", "okay", "sure", "fine", "that's fine", "thats fine", "keep it", "keep it as reminder", "reminder"];
     if declines.contains(&lower.as_str()) {
         return String::new();
     }

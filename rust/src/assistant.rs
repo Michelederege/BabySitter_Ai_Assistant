@@ -31,6 +31,8 @@ struct SoftUndo {
     file: String,
     id: String,
     until: Instant,
+    /// A goal was just marked done: undo opens it again and takes one off the tally, instead of deleting it.
+    reopen_goal: bool,
 }
 
 /// A change from the PC scan that undo can speak to: a closed app, or a startup item.
@@ -1489,13 +1491,14 @@ impl Assistant {
             s.goal_last = turn.last_id.clone();
             s.goals_open = true;
             if !turn.added_id.is_empty() {
-                s.soft_undo = Some(SoftUndo { file: "goals.json".into(), id: turn.added_id.clone(), until: Instant::now() + Duration::from_secs(UNDO_SECS) });
+                s.soft_undo = Some(SoftUndo { file: "goals.json".into(), id: turn.added_id.clone(), until: Instant::now() + Duration::from_secs(UNDO_SECS), reopen_goal: false });
             }
         }
         let mut speech = turn.speech.clone();
         let mut detail = turn.detail.clone();
         if turn.newly_done {
             let total = crate::goals::add_completed();
+            self.st.lock().soft_undo = Some(SoftUndo { file: "goals.json".into(), id: turn.last_id.clone(), until: Instant::now() + Duration::from_secs(UNDO_SECS), reopen_goal: true });
             speech = format!("{speech} {}", crate::goals::cheer(total));
             detail = format!("Goals completed: {total}\n\n{detail}");
         }
@@ -1574,7 +1577,7 @@ impl Assistant {
             fields.push(("due", json!(due)));
         }
         let item = add_item(file, &fields);
-        self.st.lock().soft_undo = Some(SoftUndo { file: file.into(), id: get(&item, "id"), until: Instant::now() + Duration::from_secs(UNDO_SECS) });
+        self.st.lock().soft_undo = Some(SoftUndo { file: file.into(), id: get(&item, "id"), until: Instant::now() + Duration::from_secs(UNDO_SECS), reopen_goal: false });
         self.changed(if file.starts_with("schedule") { "schedule" } else { "memory" });
         let s = if !speech_override.is_empty() {
             speech_override.to_string()
@@ -1606,7 +1609,7 @@ impl Assistant {
         }
         self.changed("schedule");
         // Undo now takes back the whole reminder, as it would have before the title.
-        self.st.lock().soft_undo = Some(SoftUndo { file: "schedule.json".into(), id: id.to_string(), until: Instant::now() + Duration::from_secs(UNDO_SECS) });
+        self.st.lock().soft_undo = Some(SoftUndo { file: "schedule.json".into(), id: id.to_string(), until: Instant::now() + Duration::from_secs(UNDO_SECS), reopen_goal: false });
         let s = format!("Alright, the title is: {title}.");
         self.local(said, &s, &format!("Say undo within {UNDO_SECS} seconds to cancel the reminder. It stays on this PC."));
     }
@@ -1656,25 +1659,33 @@ impl Assistant {
 
     pub fn undo(self: &Arc<Self>) {
         let now = Instant::now();
-        let (timer_until, timer_id) = {
+        let (timer_until, timer_id, newest_soft, scan_until) = {
             let s = self.st.lock();
-            (s.timer_undo_until, s.timer_id.clone())
+            (s.timer_undo_until, s.timer_id.clone(), s.soft_undo.as_ref().map(|x| (x.id.clone(), x.until)), s.scan_undo.as_ref().map(|x| x.1))
         };
-        if timer_until.is_some_and(|u| now <= u) && self.timer_waiting() {
+        // Undo takes back the newest change only. Every window is the same length, so the latest deadline is the newest change.
+        let soft_is_newer = |t: Instant| newest_soft.as_ref().is_some_and(|(id, u)| *u > t && *id != timer_id);
+        let timer_newest = timer_until.is_some_and(|u| !soft_is_newer(u) && scan_until.map_or(true, |s| s <= u));
+        if timer_newest && timer_until.is_some_and(|u| now <= u) && self.timer_waiting() {
             {
                 let mut s = self.st.lock();
                 s.timer_undo_until = None;
                 s.timer_id.clear();
-                if s.soft_undo.as_ref().is_some_and(|x| x.id == timer_id) {
-                    s.soft_undo = None;
-                }
+                // Undo takes back one change: the last one. Nothing older is left to undo after it.
+                s.soft_undo = None;
+                s.scan_undo = None;
             }
             remove_item("schedule.json", &timer_id);
             self.changed("schedule");
             self.local("undo", "Alright, I cancelled the timer.", "Nothing else was changed.");
             return;
         }
-        let scan = self.st.lock().scan_undo.take();
+        let scan = if scan_until.is_some_and(|t| soft_is_newer(t)) { None } else { self.st.lock().scan_undo.take() };
+        if scan.as_ref().is_some_and(|s| now <= s.1) {
+            let mut st = self.st.lock();
+            st.soft_undo = None;
+            st.timer_undo_until = None;
+        }
         if let Some((u, until)) = scan.filter(|s| now <= s.1) {
             let s = match u {
                 ScanUndo::Closed => "I can't reopen it. It is already closed.",
@@ -1686,8 +1697,22 @@ impl Assistant {
             self.local("undo", s, "Nothing else was changed.");
             return;
         }
-        let soft = self.st.lock().soft_undo.take();
+        let soft = {
+            let mut st = self.st.lock();
+            st.timer_undo_until = None;
+            st.scan_undo = None;
+            st.soft_undo.take()
+        };
         if let Some(u) = soft.filter(|u| now <= u.until) {
+            if u.reopen_goal {
+                crate::deskstore::update_item("goals.json", &u.id, &[("done", json!(""))]);
+                let total = crate::goals::set_completed_count(crate::goals::completed_count() - 1);
+                self.changed("goals");
+                let name = load_list("goals.json").iter().find(|g| get(g, "id") == u.id).map(|g| get(g, "text")).unwrap_or_default();
+                let s = format!("Alright, I undid that. {} is open again.", crate::goals::capital(&name));
+                self.local("undo", &s, &format!("Goals completed: {total}"));
+                return;
+            }
             remove_item(&u.file, &u.id);
             if u.id == timer_id {
                 self.st.lock().timer_id.clear();
@@ -2576,9 +2601,102 @@ Bring goggles.").unwrap();
         let s = say("check off goal 1");
         assert!(s.starts_with("Alright, Water the plants is done."), "{s}");
         say("create a goal to fix the bike");
-        assert_eq!(say("get rid of goal 1"), "Alright, I removed the goal: fix the bike.");
+        assert_eq!(say("get rid of goal 1"), "Alright, I removed the goal: Fix the bike.");
 
         for f in ["schedule.json", "goals.json", "goal_count.json"] {
+            let _ = std::fs::remove_file(crate::paths::data_dir().join(f));
+        }
+        crate::sessions::wipe_sessions();
+    }
+
+    /// The new pieces next to the old ones: undo order, goal undo, alarms, the title wait next to other commands.
+    #[test]
+    fn features_work_together() {
+        let _env = crate::testenv::private();
+        for f in ["schedule.json", "goals.json", "goal_count.json", "memory.json"] {
+            let _ = std::fs::remove_file(crate::paths::data_dir().join(f));
+        }
+        let replies: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(vec![]));
+        let r2 = replies.clone();
+        let emit: Emit = Arc::new(move |ev: &str, v: Value| {
+            if ev == "reply" {
+                r2.lock().push(v);
+            }
+        });
+        let ctl = Controller::new(crate::settings::Settings::default(), emit.clone());
+        let a = Assistant::new(ctl, emit);
+        let say = |line: &str| -> String {
+            replies.lock().clear();
+            a.on_line(line);
+            let r = replies.lock().last().cloned().unwrap_or(Value::Null);
+            r["spoken"].as_str().unwrap_or("").to_string()
+        };
+        let reminders = || load_list("schedule.json").iter().map(|i| get(i, "text")).collect::<Vec<_>>();
+
+        // Alarms say alarm, not timer, and never ask for a title.
+        assert!(say("set an alarm for 7 am").starts_with("Alright, the alarm will be set for 7:00 AM"));
+        assert!(say("wake me up at 6").starts_with("Alright, the alarm will be set for 6:00 AM"));
+        assert_eq!(say("undo"), "Alright, I undid that.");
+        // Undo takes back the last change only; the alarm before it stays.
+        assert_eq!(say("undo"), "There's nothing to undo. A change can be undone for 30 seconds after it's made.");
+        assert_eq!(reminders().len(), 1);
+        let _ = std::fs::remove_file(crate::paths::data_dir().join("schedule.json"));
+
+        // "Yes" or "okay" to the title question keeps Reminder.
+        for answer in ["yes", "okay", "sure"] {
+            say("remind me in 5 minutes");
+            assert_eq!(say(answer), "Alright, it stays as Reminder.", "{answer}");
+        }
+        assert_eq!(reminders(), vec!["Reminder", "Reminder", "Reminder"]);
+        let _ = std::fs::remove_file(crate::paths::data_dir().join("schedule.json"));
+
+        // A command while the title is awaited is answered; the next line is not taken as a title.
+        say("remind me in 5 minutes");
+        assert!(say("what time is it").starts_with("It's "));
+        assert_eq!(reminders(), vec!["Reminder"]);
+        let s = say("laundry");
+        assert_ne!(s, "Alright, the title is: Laundry.");
+        assert_eq!(reminders(), vec!["Reminder"]);
+        let _ = std::fs::remove_file(crate::paths::data_dir().join("schedule.json"));
+
+        // Undo takes back the newest change: a reminder made after a timer, not the timer.
+        say("set a timer for 5 minutes");
+        say("remind me in 10 minutes to call the bank");
+        assert_eq!(reminders().len(), 2);
+        assert_eq!(say("undo"), "Alright, I undid that.");
+        assert_eq!(reminders(), vec!["Timer"]);
+        assert_eq!(say("undo"), "There's nothing to undo. A change can be undone for 30 seconds after it's made.");
+        assert_eq!(say("cancel the timer"), "Alright, I cancelled the timer.");
+        assert!(reminders().is_empty());
+
+        // Finishing a goal, then undo: the goal opens again and the tally goes back.
+        crate::goals::set_completed_count(9);
+        say("add a goal to water the plants");
+        let s = say("I finished goal 1");
+        assert!(s.contains("10"), "{s}");
+        assert_eq!(say("undo"), "Alright, I undid that. Water the plants is open again.");
+        assert_eq!(crate::goals::completed_count(), 9);
+        assert_eq!(load_list("goals.json").len(), 1, "undo must not delete the goal");
+        assert_eq!(get(&load_list("goals.json")[0], "done"), "");
+        // A timer, then a finished goal, then undo: the goal (newest), not the timer.
+        say("set a timer for 3 minutes");
+        say("I finished goal 1");
+        assert_eq!(crate::goals::completed_count(), 10);
+        assert!(say("undo").contains("is open again"));
+        assert_eq!(reminders(), vec!["Timer"], "the timer stays");
+        assert_eq!(say("cancel the timer"), "Alright, I cancelled the timer.");
+
+        // A memory saved, then undo, still works next to all of this.
+        say("remember that my locker is 42");
+        assert_eq!(load_list("memory.json").len(), 1);
+        assert_eq!(say("undo"), "Alright, I undid that.");
+        assert!(load_list("memory.json").is_empty());
+
+        // The briefing still reads reminders and goals.
+        say("remind me in 20 minutes to stretch");
+        assert!(!say("brief me").is_empty());
+
+        for f in ["schedule.json", "goals.json", "goal_count.json", "memory.json"] {
             let _ = std::fs::remove_file(crate::paths::data_dir().join(f));
         }
         crate::sessions::wipe_sessions();

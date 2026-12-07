@@ -265,7 +265,7 @@ pub struct GoalTurn {
     pub newly_done: bool,
 }
 
-fn capital(name: &str) -> String {
+pub fn capital(name: &str) -> String {
     let mut c = name.chars();
     match c.next() { Some(f) => f.to_uppercase().collect::<String>() + c.as_str(), None => String::new() }
 }
@@ -309,7 +309,7 @@ pub fn apply_spoken(items: &[Item], command: &QuickCommand, last_id: &str) -> Go
             };
         }
         "goal_add" => {
-            let detail = clean_goal(&command.detail);
+            let detail = capital(&clean_goal(&command.detail));
             if detail.is_empty() {
                 speech = "Say the goal after add a goal. Nothing was saved.".into();
             } else if open_goals(&stored).iter().any(|i| val(i, "text").trim().to_lowercase() == detail.to_lowercase()) {
