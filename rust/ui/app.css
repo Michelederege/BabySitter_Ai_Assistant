@@ -194,3 +194,17 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
 ::-webkit-scrollbar-thumb { background: #39446a; border-radius: 5px; border: 2px solid var(--body); }
 ::-webkit-scrollbar-track { background: transparent; }
 .btn:disabled { opacity: .45; cursor: default; }
+
+/* Goals: the Board card, the running tally, and the Talk page's short list */
+.goals-card { margin: 4px 0 6px; }
+.goals-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.goals-head h2 { margin: 0; }
+.goal-tally { display: flex; align-items: baseline; gap: 8px; background: var(--input); border: 1px solid var(--line); border-radius: 12px; padding: 6px 14px; }
+.goal-tally .n { font-size: 26px; font-weight: 800; color: var(--good); font-variant-numeric: tabular-nums; }
+.goal-tally .cap { font-size: 13px; color: var(--hint); }
+.goal-tally.bump .n { animation: goal-bump 0.6s ease-out; }
+@keyframes goal-bump { 0% { transform: scale(1); } 35% { transform: scale(1.45); } 100% { transform: scale(1); } }
+.mini-goals { margin-bottom: 26px; font-size: 14px; }
+.mini-goals .g { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; margin-bottom: 6px; }
+.mini-goals .tally { color: var(--hint); font-size: 13px; margin-top: 4px; }
+.mini-goals .tally b { color: var(--good); }

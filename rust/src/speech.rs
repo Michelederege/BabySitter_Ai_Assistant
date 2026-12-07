@@ -328,7 +328,7 @@ pub fn followup_phrase(text: &str) -> Option<String> {
     if phrase == "tell me more" || phrase == "read the rest" || is_resume(text) || more_answer(text) == Some("yes") {
         return Some(phrase);
     }
-    if w.len() == 1 && ["why", "how", "when", "where", "who"].contains(&w[0].as_str()) {
+    if w.len() == 1 && ["why", "how", "when", "where", "who", "undo"].contains(&w[0].as_str()) {
         return Some(w[0].clone());
     }
     if w.len() < 2 {

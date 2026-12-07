@@ -23,38 +23,24 @@ impl PhraseBook {
         let weekday = now.format("%A").to_string();
         let month_day = now.format("%B %d").to_string().replace(" 0", " ");
         let clock = crate::timeutil::clock12(&now);
-        self.pick("time", &[
-            format!("It's {clock} on {weekday}, {month_day}."),
-            format!("It's {weekday}, {month_day}, {clock}."),
-            format!("Right now, it's {clock} — {weekday}, {month_day}."),
-        ])
+        // One fixed wording per command, so the same question always gets the same kind of answer.
+        format!("It's {clock} on {weekday}, {month_day}.")
     }
 
     pub fn vram_reply(&mut self, used: i64, total: i64) -> String {
         let (u, t) = (grouped(used), grouped(total));
-        self.pick("vram", &[
-            format!("Video memory is using {u} of {t} megabytes right now."),
-            format!("Your graphics card has {u} of {t} megabytes in use."),
-            format!("Right now, {u} out of {t} megabytes of video memory are in use."),
-        ])
+        format!("Video memory is using {u} of {t} megabytes right now.")
     }
 
     pub fn vram_missing_reply(&mut self) -> String {
-        self.pick("vram_missing", &[
-            "I can't see the video memory from here right now.".into(),
-            "I couldn't get a video memory reading from the graphics driver.".into(),
-        ])
+        "I can't read the video memory right now.".into()
     }
 
     pub fn memory_saved_reply(&mut self, text: &str) -> String {
         let snippet = squash(text);
         let n = snippet.chars().count();
         let short = if n > 0 && n <= 48 { format!("“{snippet}”") } else { "that".into() };
-        self.pick("memory_saved", &[
-            format!("Got it — I'll remember {short}. Say undo in the next 10 seconds if you want me to drop it."),
-            format!("Saved {short} on this PC. Say undo within 10 seconds to remove it."),
-            format!("Noted, I've tucked {short} away here. Say undo in the next 10 seconds to take it back."),
-        ])
+        format!("Alright, I'll remember {short}.")
     }
 
     /// A saved fact turned round to be said to you: "my sister is Anna" -> "your sister is Anna".
@@ -90,38 +76,30 @@ impl PhraseBook {
         }
     }
 
+    /// Said after a reminder is saved. Kept short: how to undo it is in the details.
     pub fn reminder_saved_reply(&mut self, when_text: &str, note: &str) -> String {
-        let mut clean = squash(note);
-        if clean.to_lowercase().starts_with("to ") {
-            clean = clean[3..].trim().to_string();
+        let title = reminder_title(note);
+        if title.is_empty() {
+            return format!("Alright, the timer will be set for {when_text}.");
         }
-        let subject = if !clean.is_empty() && !["reminder", "timer", "alarm", "wake up"].contains(&clean.to_lowercase().as_str()) {
-            format!(" to {clean}")
-        } else {
-            String::new()
-        };
-        self.pick("reminder_saved", &[
-            format!("All set — I'll remind you{subject} at {when_text}, even if the AI is off. Say undo in the next 10 seconds to cancel it."),
-            format!("Reminder set for {when_text}{subject}. I'll say it here and show a notification, even with the AI off. Say undo within 10 seconds to remove it."),
-            format!("Got it, {when_text}{subject}. It stays on this PC and still rings if the AI is off. Say undo in the next 10 seconds to drop it."),
-        ])
+        format!("Alright, the timer will be set for {when_text}. Title: {title}.")
+    }
+
+    /// A reminder said without a title: confirm the time, then ask for one.
+    pub fn reminder_title_question(when_text: &str) -> String {
+        format!("Alright, the timer will be set for {when_text}. What should the title for this reminder be?")
     }
 
     pub fn timer_saved_reply(&mut self, label: &str, note: &str) -> String {
-        let clean = squash(note);
-        let for_part = if !clean.is_empty() && clean.to_lowercase() != "timer" { format!(" for {clean}") } else { String::new() };
-        self.pick("timer_saved", &[
-            format!("Timer set for {label}{for_part}. I'll let you know when it's up, even if the AI is off. Say undo in the next 10 seconds to cancel it."),
-            format!("Starting {label}{for_part} now. Say undo within 10 seconds if you want to cancel it."),
-            format!("Got a {label} timer going{for_part}. It'll ring right here while BabySitter is open. Say undo in the next 10 seconds to stop it."),
-        ])
+        let title = reminder_title(note);
+        if title.is_empty() {
+            return format!("Alright, the timer will be set for {label}.");
+        }
+        format!("Alright, the timer will be set for {label}. Title: {title}.")
     }
 
     pub fn untimed_reminder_reply(&mut self) -> String {
-        self.pick("untimed_reminder", &[
-            "Saved the reminder, though there's no time on it yet so it won't ring. You can add a time on the Today page, or say undo in the next 10 seconds.".into(),
-            "I've put that on your Reminders list without a clock time. Add a time on the Today page if you want it to ring, or say undo within 10 seconds.".into(),
-        ])
+        "Alright, I saved it. It has no time, so it won't ring. Say it again with a time if you want it to ring.".into()
     }
 
     pub fn thanks_reply(&mut self) -> String {
@@ -140,8 +118,7 @@ impl PhraseBook {
     }
 
     pub fn fresh_start_reply(&mut self) -> String {
-        let c: Vec<String> = ["Fresh start. What's next?", "Clean slate. What's on your mind?", "Okay, new topic. Go ahead."].iter().map(|s| s.to_string()).collect();
-        self.pick("fresh", &c)
+        "Fresh start. What's next?".into()
     }
 
     pub fn hush_reply(&mut self) -> String {
@@ -150,18 +127,58 @@ impl PhraseBook {
     }
 
     pub fn repeat_missing_reply(&mut self) -> String {
-        let c: Vec<String> = ["I haven't said anything yet in this session.", "There's nothing to repeat yet — ask me something first."].iter().map(|s| s.to_string()).collect();
-        self.pick("repeat_missing", &c)
+        "There's nothing to repeat yet. Ask me something first.".into()
     }
 
     pub fn undo_note_reply(&mut self) -> String {
-        let c: Vec<String> = ["Removed that for you.", "Took that right off the list.", "Done — removed that."].iter().map(|s| s.to_string()).collect();
-        self.pick("undo_note", &c)
+        "Alright, I undid that.".into()
     }
 
     pub fn undo_empty_reply(&mut self) -> String {
-        let c: Vec<String> = ["Nothing recent to undo.", "There isn't a recent change left to undo."].iter().map(|s| s.to_string()).collect();
-        self.pick("undo_empty", &c)
+        "There's nothing to undo. A change can be undone for 30 seconds after it's made.".into()
+    }
+}
+
+/// The words of a reminder worth saying back; "" for a stand-in like "Reminder" or "Timer".
+pub fn reminder_title(note: &str) -> String {
+    let mut clean = squash(note).trim_end_matches('.').trim().to_string();
+    if clean.to_lowercase().starts_with("to ") {
+        clean = clean[3..].trim().to_string();
+    }
+    if ["", "reminder", "timer", "alarm", "wake up"].contains(&clean.to_lowercase().as_str()) {
+        return String::new();
+    }
+    clean
+}
+
+/// What was said as a reminder's title, without "call it", "the title is", "it's"…
+/// "" when the words decline a title ("no", "skip", "no title").
+pub fn spoken_title(said: &str) -> String {
+    let clean = squash(said).trim_matches(|c: char| c == '.' || c == '!' || c == ',' || c.is_whitespace()).to_string();
+    let lower = clean.to_lowercase();
+    let declines = ["no", "nope", "no thanks", "skip", "skip it", "skip that", "none", "no title", "nothing", "doesn't matter",
+        "it doesn't matter", "leave it", "leave it blank", "just reminder", "never mind", "nevermind"];
+    if declines.contains(&lower.as_str()) {
+        return String::new();
+    }
+    let leads = ["the title should be ", "the title is ", "title it ", "title ", "call it ", "name it ", "make it ",
+        "it should be ", "it's ", "its ", "it is ", "label it ", "to "];
+    let mut rest = clean.as_str();
+    let mut again = true;
+    while again {
+        again = false;
+        for lead in leads {
+            if rest.len() > lead.len() && rest.to_lowercase().starts_with(lead) {
+                rest = rest[lead.len()..].trim_start();
+                again = true;
+            }
+        }
+    }
+    let rest = rest.trim();
+    let mut c = rest.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => String::new(),
     }
 }
 

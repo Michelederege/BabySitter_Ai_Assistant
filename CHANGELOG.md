@@ -2,6 +2,20 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## Unreleased — Shorter reminders, an undo that listens, and a goals tally
+
+- **Reminders are short now.** "Remind me in 10 minutes" answers "Alright, the timer will be set for 10 minutes. What should the title for this reminder be?" Your next words become the title, no wake word needed ("take out the trash", "call it laundry"). Say "no" to keep it as Reminder. A reminder that already has a title ("…to stretch") is one sentence: "Alright, the timer will be set for 15 minutes. Title: stretch." The reminder is saved straight away, so it rings even if you never answer. The "say undo in the next 10 seconds" part moved to the details under the reply.
+- **Undo works when you say it.** Two problems: a single word like "undo" after a reply, without the wake word, was thrown away by the follow-up listener, and the 10-second undo window started before the reply was even spoken, so it had often closed by the time you answered. "Undo" now counts on its own, the window is 30 seconds, and more ways of saying it work: "yes undo that", "undo it please", "cancel that", "scratch that", "take it back", "never mind that", "oops undo".
+- **Goals tally.** The Board opens with your goals and a count of every goal you've finished. Finishing one (by voice or the Mark done button) adds one and cheers you on: "That's 10 goals completed. Huge milestone, keep it going!" The count only goes up; removing a goal later doesn't lower it.
+- **Rename a reminder** on the Today page: point at it and choose Rename. Adding a reminder there without a title takes you to Talk, where the title question is asked.
+- **More phrasings understood:** "reminder in 5 minutes", "goal 1 is done", "I completed my first goal", finishing a goal by its words ("I'm done with clean my room"), "how many goals have I completed", "can I get a citation for this page".
+- **The same command gets the same answer.** Replies used to rotate between two or three wordings (the time, "I'll remember that", undo, fresh start…). Each command now has one fixed reply, and confirmations all start the same way: "Alright, I cancelled the timer.", "Alright, I added the goal: …", "Alright, I undid that." Saying undo too late now explains why: "A change can be undone for 30 seconds after it's made."
+- **Even more phrasings:** "create / make / I need a reminder in 5 minutes", "create a goal to …", "check off / cross off / tick off goal 1", "get rid of goal 1", "what commands can I say". A test now checks about 125 everyday phrasings land on the right command.
+- **The title question doesn't swallow commands.** While it waits for a title, "undo", "stop", "what time is it" or a question are handled as usual; anything else ("check my email later") is the title.
+- **Help** ("what can you do") lists undo, the title question and the new goal commands.
+- **Goals on the Talk page.** The side panel shows up to four open goals and the tally.
+- **Fixed:** the Board's goal list showed each goal's internal code instead of its words, and Done and Remove pointed at the wrong goal.
+
 ## 0.37.1 — It answers to its name again
 
 - **Wake name by sound.** A name like "Kari" is often written "Carrie", "Kerry" or "Carey" by the speech recognizer, and the final check threw those wakes away. The name is now matched by how it sounds. Names that only sound close (Carly, Gary, Corey) and everyday words ("carry the box") still don't wake it.

@@ -23530,7 +23530,7 @@
 },
 {
 "text": "give me a reminder at 7:15 pm to feed the dog",
-"q": null,
+"q": ["remind", "", "to feed the dog", 0, "2026-12-05T19:15:00-05:00"],
 "f": null,
 "lead": "give me a reminder at 7:15 pm to feed the dog",
 "spoken": "give me a reminder at 7:15 pm to feed the dog",

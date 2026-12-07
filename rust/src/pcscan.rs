@@ -536,7 +536,7 @@ pub fn apply_startup(s: &Suggestion) -> (String, Option<String>) {
             }
         }
     }
-    (format!("Turned {} off at startup. Say undo in the next 10 seconds to put it back.", s.name), Some(previous))
+    (format!("Turned {} off at startup. Say undo to put it back.", s.name), Some(previous))
 }
 
 /// Undo: the startup item goes back exactly as it was.

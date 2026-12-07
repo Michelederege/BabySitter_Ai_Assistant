@@ -435,6 +435,7 @@ pub type OnStatus = Arc<dyn Fn(&str) + Send + Sync>;
 static STOP: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
 static FOLLOWUP_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
 static YES_NO: AtomicBool = AtomicBool::new(false);
+static ANY_LINE: AtomicBool = AtomicBool::new(false);
 static PAUSED: AtomicBool = AtomicBool::new(false);
 
 /// The listening extras (Settings, Voice), read when listening starts.
@@ -478,6 +479,9 @@ fn followup_open() -> bool { FOLLOWUP_UNTIL.lock().map(|t| Instant::now() < t).u
 
 /// After an offer of more, a plain yes or no counts without the keyword.
 pub fn expect_yes_no(on: bool) { YES_NO.store(on, Ordering::SeqCst); }
+
+/// After a question that wants words back (a reminder's title), any phrase counts without the keyword.
+pub fn expect_any_line(on: bool) { ANY_LINE.store(on, Ordering::SeqCst); }
 
 /// While Talk is held, the keyword listener lets that recording have the microphone.
 pub fn pause(on: bool) { PAUSED.store(on, Ordering::SeqCst); }
@@ -750,7 +754,7 @@ fn listen(keyword: &str, mic: &str, extras: Extras, stop: &AtomicBool, on_phrase
         let command = command_after_keyword(&heard, keyword);
         let (followup_ok, yes_no_ok) = window.finish(followup_open());
         let Some(mut command) = command else {
-            let plain_followup = followup_ok && crate::speech::followup_phrase(&heard).is_some();
+            let plain_followup = followup_ok && (crate::speech::followup_phrase(&heard).is_some() || (ANY_LINE.load(Ordering::SeqCst) && !heard.trim().is_empty()));
             let yes_no = YES_NO.load(Ordering::SeqCst) && yes_no_ok && matches!(crate::speech::more_answer(&heard), Some("yes") | Some("no"));
             if plain_followup || yes_no {
                 on_phrase(heard, to_f32(&clip), false);

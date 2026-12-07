@@ -55,6 +55,8 @@
         <aside class="talk-side">
           <div class="sect"><span class="label">Up next</span><button class="link" data-go="today">Today</button></div>
           <div class="next" id="upnext">No reminder is counting down.</div>
+          <div class="sect"><span class="label">Goals</span><button class="link" data-go="board">Board</button></div>
+          <div class="mini-goals" id="mini-goals"><div class="hint">No goals yet. Say "add a goal".</div></div>
           <div class="sect"><span class="label">Pinned</span><button class="link" data-go="board">Board</button></div>
           <div id="mini-pins" class="hint">Nothing is pinned yet.</div>
         </aside>
@@ -79,12 +81,19 @@
         </div>
         <button class="btn big" id="b-addnote">Add a note</button>
       </div>
-      <div class="pins" id="pins"></div>
+      <div class="card goals-card">
+        <div class="goals-head">
+          <h2>Goals</h2>
+          <div class="goal-tally" title="Every goal you've finished. It only goes up."><span class="n" id="goal-total">0</span><span class="cap">goals completed</span></div>
+        </div>
+        <div style="margin:10px 0"><input id="goal-in" placeholder="Add a goal, like: finish the bracket"></div>
+        <div class="row"><button class="btn" id="b-goal-add">Add goal</button><button class="btn primary" id="b-goal-done">Mark done</button><button class="btn" id="b-goal-rm">Remove</button></div>
+        <div class="list" id="goals" style="margin-top:8px"></div>
+        <p class="hint">Click a goal, then Mark done. Or say "I finished goal 1".</p>
+      </div>
+      <h2 style="margin-top:18px">Pinned</h2>
+      <div class="pins" id="pins" style="margin-top:10px"></div>
       <p class="hint" id="pins-empty">Nothing is pinned yet. Add a note, or say 'pin that' after a reply.</p>
-      <h2 style="margin-top:14px">Goals</h2>
-      <div style="margin:10px 0"><input id="goal-in" placeholder="Add a goal, like: finish the bracket"></div>
-      <div class="row"><button class="btn" id="b-goal-add">Add goal</button><button class="btn" id="b-goal-done">Done</button><button class="btn" id="b-goal-rm">Remove</button></div>
-      <div class="list" id="goals" style="margin-top:8px; border-bottom:1px solid var(--line)"></div>
       <h2 style="margin-top:24px">Requests</h2>
       <p class="sub">Things you asked for that BabySitter can't do yet. When one of these is built into the app, it's taken off this list.</p>
       <div class="list" id="requests" style="margin:10px 0; min-height:60px"></div>

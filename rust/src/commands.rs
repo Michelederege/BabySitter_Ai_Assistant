@@ -258,7 +258,13 @@ fn canonical_command(phrase: &str) -> String {
     if full(r"(?:sorry )?(?:what did you (?:just )?say|what was that|say (?:it|that) again|repeat(?: that| it)?|could you say that again|sorry what|can you repeat(?: that)?)") {
         return "say that again".into();
     }
-    if full(r"(?:no )?undo(?: that| it| the last thing)?|take that back") {
+    if full(r"what (?:commands|things) can i (?:say|use|ask(?: you)?)|what can i (?:say|ask)(?: you)?|(?:list|show me|tell me) (?:your|the) commands|how do i use (?:you|this)") {
+        return "what can you do".into();
+    }
+    if full(r"(?:can|could|may) (?:i|you) (?:please )?(?:get|have|make|give me|grab)(?: me)? (?:a |the )?citation(?: for)?(?: (?:this|the) (?:page|website|site|article|tab))?(?: please)?|i need (?:a |the )?citation(?: for)?(?: (?:this|the) (?:page|website|site|article|tab))?") {
+        return "cite this page".into();
+    }
+    if full(r"(?:(?:yes|yeah|yep|yup|ok|okay|no|actually|oh|oops|wait|please|can you|could you|go ahead and)[ ,]+)*(?:undo(?: that| it| this| the last thing| the last one| that one| that reminder| the reminder| that timer)?|(?:cancel|scratch)(?: that| it| this| the last thing| the last one| that one))(?: back)?(?:,? please)?|take (?:that|it) back(?:,? please)?|never ?mind that|i (?:didn'?t|did not) mean (?:that|to)|that'?s (?:wrong|not right|a mistake)") {
         return "undo".into();
     }
     if full(r"copy (?:that|it|this|your answer|that answer|the answer)") {
@@ -409,6 +415,8 @@ fn same_as(phrase: &str) -> String {
     }
     for (pattern, lead) in [
         (r"reminder (?!for |to |at |in |on )(.+)", "remind me "),
+        (r"(?:a )?reminder ((?:in|at) .+)", "remind me "),
+        (r"(?:please )?(?:create|make|add|start|set up|give me|i need|i want|new)(?: me)?(?: a| an)?(?: new)? reminder ((?:in|at|for|on|tomorrow|tonight|to) .+)", "set a reminder "),
         (r"(?:tell me|let me know|buzz me|alert me) (to .+)", "remind me "),
         (r"(?:tell me|let me know|buzz me|alert me) ((?:in|at|on|tomorrow|tonight) .+)", "remind me "),
         (r"(?:don't|dont|do not) let me forget (?:to )?(.+)", "remind me to "),
@@ -1748,5 +1756,107 @@ mod button_phrases {
         let web = crate::intents::match_tool("search the web for cheap 12v power supplies");
         assert!(match_quick_command("search the web for cheap 12v power supplies").is_none());
         assert_eq!(web.map(|w| w.query), Some("cheap 12v power supplies".to_string()));
+    }
+}
+
+/// Prints how everyday phrasings are read. Run: cargo test probe_phrasings -- --ignored --nocapture
+#[cfg(test)]
+mod probe {
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn probe_phrasings() {
+        let lines = [
+            // reminders and timers
+            "remind me in 10 minutes", "set a reminder for 10 minutes", "set a reminder in 10 minutes", "remind me at 3pm",
+            "set a reminder for 3 pm", "can you remind me in an hour", "remind me tomorrow at 9", "reminder in 5 minutes", "a reminder at 6",
+            "remind me in half an hour to call mom", "set a 10 minute timer", "set a timer for 10 minutes", "timer 5 minutes",
+            "start a timer for 2 minutes", "how long is left on my timer", "how much time is left", "cancel the timer",
+            "stop the timer", "what's my next reminder", "what reminders do I have", "cancel my reminder", "delete the reminder",
+            "wake me up at 7", "set an alarm for 7 am",
+            // undo
+            "undo", "undo that", "yes undo", "yes undo that", "undo it please", "please undo that", "cancel that", "cancel it",
+            "scratch that", "take it back", "never mind that", "oops undo", "no undo", "i didn't mean that",
+            // goals
+            "add a goal", "add a goal to finish the bracket", "new goal clean my room", "my goals", "what are my goals",
+            "show my goals", "i finished goal 1", "mark goal 1 done", "goal 1 is done", "i completed my first goal",
+            "i finished the bracket", "complete goal two", "remove goal 1", "delete goal 2", "how many goals have i completed",
+            // memory, pins, misc
+            "remember that my locker is 42", "what do you remember", "pin that", "copy that", "say that again", "stop",
+            "what time is it", "what's the date", "brief me", "what can you do", "help", "fresh start", "thank you",
+            // citations
+            "cite this", "cite this page", "cite this in apa", "give me a citation", "can i get a citation for this page",
+            "make a citation", "cite this website in mla", "now in apa", "citation please", "what's the source",
+            "give me the sources", "cite your sources", "where did you get that",
+        ];
+        for l in lines {
+            let k = match match_quick_command(l) {
+                Some(q) => format!("{} | {} | {}", q.kind, q.detail, q.when),
+                None => match crate::goals::match_goal(l) {
+                    Some(q) => format!("goal:{} | {}", q.kind, q.detail),
+                    None => "-- (goes to the AI)".to_string(),
+                },
+            };
+            println!("{l:45} => {k}");
+        }
+    }
+}
+
+/// Every everyday way of saying a command lands on the same command. Run: cargo test same_intent -- --nocapture
+#[cfg(test)]
+mod same_intent {
+    use super::*;
+
+    fn kind_of(line: &str) -> String {
+        match_quick_command(line).map(|q| q.kind).or_else(|| crate::goals::match_goal(line).map(|q| q.kind)).unwrap_or_else(|| "AI".into())
+    }
+
+    #[test]
+    fn same_intent() {
+        let groups: &[(&str, &[&str])] = &[
+            ("time", &["what time is it", "what's the time", "tell me the time", "do you know what time it is", "what time is it right now", "time please"]),
+            ("timer", &["set a timer for 5 minutes", "5 minute timer", "set a 5 minute timer", "start a 5 minute timer", "timer for 5 minutes",
+                "can you set a timer for 5 minutes", "start a timer for 5 minutes", "put a timer on for 5 minutes"]),
+            ("remind", &["remind me in 5 minutes", "set a reminder for 5 minutes", "reminder in 5 minutes", "can you remind me in 5 minutes",
+                "remind me in 5 minutes to stretch", "please remind me in 5 minutes", "create a reminder for 5 minutes", "make a reminder for 5 minutes",
+                "add a reminder for 5 minutes", "new reminder in 5 minutes", "i need a reminder in 5 minutes", "set a reminder in 5 minutes to stretch",
+                "remind me at 6 to stretch", "remind me tomorrow at 9", "set a reminder for 6 pm"]),
+            ("next_reminder", &["what's my next reminder", "what reminders do i have", "do i have any reminders", "list my reminders", "show my reminders",
+                "when is my next reminder", "read my reminders"]),
+            ("cancel_reminder", &["cancel my reminder", "cancel the reminder", "delete the reminder", "remove my reminder", "cancel my next reminder"]),
+            ("cancel_timer", &["cancel the timer", "stop the timer", "cancel my timer", "turn off the timer", "end the timer"]),
+            ("undo", &["undo", "undo that", "yes undo", "undo it please", "please undo that", "cancel that", "scratch that", "take it back", "never mind that", "oops undo"]),
+            ("goal_add", &["add a goal to finish the bracket", "new goal finish the bracket", "set a goal to finish the bracket", "add goal finish the bracket",
+                "create a goal to finish the bracket", "make a goal to finish the bracket", "my new goal is to finish the bracket"]),
+            ("goals", &["my goals", "what are my goals", "show my goals", "list my goals", "read my goals", "what goals do i have", "tell me my goals"]),
+            ("goal_done", &["i finished goal 1", "mark goal 1 done", "goal 1 is done", "i completed goal 1", "complete goal 1", "check off goal 1",
+                "finished goal 1", "mark goal 1 as complete", "cross off goal 1", "tick off goal 1", "i completed my first goal", "mark the first goal done"]),
+            ("goal_count", &["how many goals have i completed", "how many goals have i finished", "how many goals did i complete", "what's my goal count",
+                "how many goals have i done"]),
+            ("goal_drop", &["remove goal 1", "delete goal 1", "drop goal 1", "get rid of goal 1"]),
+            ("remember", &["remember that my locker is 42", "remember my locker is 42", "don't forget that my locker is 42", "please remember that my locker is 42"]),
+            ("memories", &["what do you remember", "what do you know about me", "what have you remembered", "what do you remember about me"]),
+            ("briefing", &["brief me", "give me a briefing", "morning briefing", "what's the plan for today", "catch me up on today"]),
+            ("help", &["what can you do", "help", "what are your commands", "what commands can i say", "how can you help me"]),
+            ("cite", &["cite this", "cite this page", "give me a citation", "make a citation", "citation please", "can i get a citation for this page",
+                "cite this website", "i need a citation for this page"]),
+            ("repeat", &["say that again", "repeat that", "what did you say", "can you repeat that"]),
+            ("pin", &["pin that", "pin this", "pin it"]),
+            ("copy", &["copy that", "copy it", "copy the answer"]),
+        ];
+        let mut bad = vec![];
+        for (want, lines) in groups {
+            for l in lines.iter() {
+                let got = kind_of(l);
+                if &got != want {
+                    bad.push(format!("{l:45} wanted {want:16} got {got}"));
+                }
+            }
+        }
+        for b in &bad {
+            eprintln!("{b}");
+        }
+        assert!(bad.is_empty(), "{} phrasings land somewhere else", bad.len());
     }
 }

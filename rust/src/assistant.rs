@@ -22,6 +22,10 @@ const HISTORY_KEEP: usize = 12;
 pub const PIN_LIMIT: usize = 12;
 const LOCAL: &str = "Read from this PC. The model was not asked.";
 const NOT_YET: &str = "That part of BabySitter isn't in this version yet.";
+/// How long "undo" still works after a change. Long enough to hear the reply out and answer.
+pub const UNDO_SECS: u64 = 30;
+/// How long a reminder waits for its title after the question.
+const TITLE_WAIT_SECS: u64 = 60;
 
 struct SoftUndo {
     file: String,
@@ -92,6 +96,8 @@ struct State {
     /// What the Citation window shows: its note and the style it was opened in.
     cite_note: String,
     cite_shown: String,
+    /// A reminder saved without a title, waiting for one: (its id, until when).
+    title_wanted: Option<(String, Instant)>,
 }
 
 pub struct Assistant {
@@ -155,6 +161,36 @@ pub fn weekly_review(memories: &[String], notes: &[String]) -> String {
 
 fn or_text(s: String, other: &str) -> String {
     if s.is_empty() { other.to_string() } else { s }
+}
+
+/// While a reminder waits for its title: a line that is really a command ("what time is it") or a question,
+/// so it is handled as usual instead of becoming the title. "No" and "skip" are answers, not requests.
+fn looks_like_request(line: &str) -> bool {
+    let lower = crate::pyre::squash(&line.to_lowercase());
+    if crate::phrasing::spoken_title(line).is_empty() {
+        return false;
+    }
+    // Only commands that steer the conversation skip the title; "check my email later" is a title.
+    let steering = ["undo", "hush", "repeat", "help", "time", "next_reminder", "cancel_reminder", "cancel_timer", "timer", "remind",
+        "fresh_start", "power_off", "game_mode", "leave_game", "timer_left"];
+    if match_quick_command(line).is_some_and(|q| steering.contains(&q.kind.as_str())) {
+        return true;
+    }
+    let first = lower.split_whitespace().next().unwrap_or("");
+    let asking = ["what", "what's", "whats", "how", "why", "when", "where", "who", "is", "are", "can", "could", "would", "will", "do", "does", "should"];
+    asking.contains(&first) && lower.split_whitespace().count() > 2
+}
+
+/// When a reminder rings, said the way it was asked: "10 minutes" for "in 10 minutes", else the clock time.
+fn reminder_when_words(due: &str, said: &str) -> String {
+    let Some(moment) = parse_iso(due) else { return due.to_string() };
+    let relative = crate::pyre::rxi(r"\b(?:in|for)\s+(?:(?:an?|\d+|[a-z]+(?:[ -][a-z]+)?|a couple of)\s+)?(?:half\s+an?\s+)?(?:minutes?|mins?|hours?|hrs?|seconds?|secs?)\b").is_search(said);
+    let ahead = (moment - Local::now()).num_seconds() + 1;
+    if relative && (1..=12 * 3600).contains(&ahead) {
+        let rounded = if ahead >= 60 { ((ahead + 30) / 60) * 60 } else { ahead };
+        return timer_label(rounded);
+    }
+    spoken_when(&moment, None)
 }
 
 impl Assistant {
@@ -232,7 +268,11 @@ impl Assistant {
                 me.emit("speaking", json!(false));
                 if finished && crate::keyword::running() {
                     // For a few seconds a normal sentence counts without the keyword; after an offer of more, a yes or no does.
-                    let secs = me.ctl.settings.lock().followup_seconds;
+                    // A reminder waiting for its title gets a little longer to think of one.
+                    let mut secs = me.ctl.settings.lock().followup_seconds;
+                    if me.st.lock().title_wanted.is_some() {
+                        secs = secs.max(15);
+                    }
                     crate::keyword::expect_followup(secs);
                     let st = me.st.lock();
                     crate::keyword::expect_yes_no(st.awaiting_more || st.pending_tool.is_some() || st.suggestion_at < st.suggestions.len());
@@ -327,8 +367,19 @@ impl Assistant {
         }
         self.st.lock().latest_line = text.clone();
         if match_quick_command(&text).is_some_and(|q| q.kind == "undo") {
+            self.st.lock().title_wanted = None;
+            crate::keyword::expect_any_line(false);
             self.undo();
             return;
+        }
+        // A reminder just asked for its title: this line is the title, unless it is a command or a question.
+        let wanted = self.st.lock().title_wanted.take();
+        crate::keyword::expect_any_line(false);
+        if let Some((id, _)) = wanted.filter(|w| Instant::now() <= w.1 && !w.0.is_empty()) {
+            if !looks_like_request(&text) {
+                self.name_reminder(&id, &text);
+                return;
+            }
         }
         // A scan suggestion waits for one yes or no; anything else drops the rest.
         let suggesting = {
@@ -1034,7 +1085,7 @@ impl Assistant {
 
     fn do_quick(self: &Arc<Self>, q: &QuickCommand, text: &str) -> bool {
         let k = q.kind.as_str();
-        if ["goals", "goal_add", "goal_done", "goal_drop", "goal_show"].contains(&k) {
+        if ["goals", "goal_add", "goal_done", "goal_drop", "goal_show", "goal_count"].contains(&k) {
             self.apply_goal(q, text);
             return true;
         }
@@ -1264,6 +1315,24 @@ impl Assistant {
                 if k == "remind" && shown.to_lowercase().starts_with("to ") && shown.len() > 3 {
                     shown = shown[3..].trim().to_string();
                 }
+                if k == "remind" && !q.when.is_empty() {
+                    let when = reminder_when_words(&q.when, text);
+                    let lower = shown.to_lowercase();
+                    let asks = crate::phrasing::reminder_title(&shown).is_empty() && !["alarm", "wake up", "timer"].contains(&lower.as_str());
+                    if asks {
+                        // No title given: confirm the time and ask for one. It is saved now, so it rings either way.
+                        let s = PhraseBook::reminder_title_question(&when);
+                        self.st.lock().title_wanted = Some((String::new(), Instant::now() + Duration::from_secs(TITLE_WAIT_SECS)));
+                        let item = self.save_local(file, &shown, "the reminder", &q.when, &s);
+                        self.st.lock().title_wanted = Some((get(&item, "id"), Instant::now() + Duration::from_secs(TITLE_WAIT_SECS)));
+                        crate::keyword::expect_any_line(true);
+                        self.set_reply(text, &s, "Say the title, like: take out the trash. Say no to keep it as Reminder, or undo to cancel it.");
+                    } else {
+                        let s = self.phrases.lock().reminder_saved_reply(&when, &shown);
+                        self.save_local(file, &shown, "the reminder", &q.when, &s);
+                    }
+                    return true;
+                }
                 self.save_local(file, &shown, if k == "remember" { "that" } else { "the reminder" }, &q.when, "");
             }
             "journal_today" | "journal_yesterday" => {
@@ -1420,14 +1489,21 @@ impl Assistant {
             s.goal_last = turn.last_id.clone();
             s.goals_open = true;
             if !turn.added_id.is_empty() {
-                s.soft_undo = Some(SoftUndo { file: "goals.json".into(), id: turn.added_id.clone(), until: Instant::now() + Duration::from_secs(10) });
+                s.soft_undo = Some(SoftUndo { file: "goals.json".into(), id: turn.added_id.clone(), until: Instant::now() + Duration::from_secs(UNDO_SECS) });
             }
+        }
+        let mut speech = turn.speech.clone();
+        let mut detail = turn.detail.clone();
+        if turn.newly_done {
+            let total = crate::goals::add_completed();
+            speech = format!("{speech} {}", crate::goals::cheer(total));
+            detail = format!("Goals completed: {total}\n\n{detail}");
         }
         self.changed("goals");
         let heard: String = text.chars().take(80).collect();
-        self.set_reply(if heard.is_empty() { "goals" } else { &heard }, &turn.speech, &turn.detail);
-        self.note_local(text, &turn.speech);
-        self.speak(&turn.speech);
+        self.set_reply(if heard.is_empty() { "goals" } else { &heard }, &speech, &detail);
+        self.note_local(text, &speech);
+        self.speak(&speech);
     }
 
     pub fn save_request(&self, text: &str) -> bool {
@@ -1498,7 +1574,7 @@ impl Assistant {
             fields.push(("due", json!(due)));
         }
         let item = add_item(file, &fields);
-        self.st.lock().soft_undo = Some(SoftUndo { file: file.into(), id: get(&item, "id"), until: Instant::now() + Duration::from_secs(10) });
+        self.st.lock().soft_undo = Some(SoftUndo { file: file.into(), id: get(&item, "id"), until: Instant::now() + Duration::from_secs(UNDO_SECS) });
         self.changed(if file.starts_with("schedule") { "schedule" } else { "memory" });
         let s = if !speech_override.is_empty() {
             speech_override.to_string()
@@ -1511,10 +1587,28 @@ impl Assistant {
             self.phrases.lock().memory_saved_reply(if noun == "that" { text } else { "" })
         };
         let heard: String = text.chars().take(80).collect();
-        self.set_reply(&heard, &s, "It stays on this PC. Nothing was sent.");
+        self.set_reply(&heard, &s, &format!("Say undo within {UNDO_SECS} seconds to take it back. It stays on this PC. Nothing was sent."));
         self.note_local(text, &s);
         self.speak(&s);
         item
+    }
+
+    /// The answer to "What should the title for this reminder be?".
+    fn name_reminder(self: &Arc<Self>, id: &str, said: &str) {
+        let title: String = crate::phrasing::spoken_title(said).chars().take(200).collect();
+        if title.is_empty() {
+            self.local(said, "Alright, it stays as Reminder.", "You can rename it on the Today page.");
+            return;
+        }
+        if !crate::deskstore::update_item("schedule.json", id, &[("text", json!(title))]) {
+            self.local(said, "That reminder is gone already, so there's nothing to name.", "Nothing was changed.");
+            return;
+        }
+        self.changed("schedule");
+        // Undo now takes back the whole reminder, as it would have before the title.
+        self.st.lock().soft_undo = Some(SoftUndo { file: "schedule.json".into(), id: id.to_string(), until: Instant::now() + Duration::from_secs(UNDO_SECS) });
+        let s = format!("Alright, the title is: {title}.");
+        self.local(said, &s, &format!("Say undo within {UNDO_SECS} seconds to cancel the reminder. It stays on this PC."));
     }
 
     /// Add a memory fact or a reminder from the pages (no speech).
@@ -1539,9 +1633,9 @@ impl Assistant {
         {
             let mut st = self.st.lock();
             st.timer_id = get(&item, "id");
-            st.timer_undo_until = Some(Instant::now() + Duration::from_secs(10));
+            st.timer_undo_until = Some(Instant::now() + Duration::from_secs(UNDO_SECS));
         }
-        self.set_reply("timer", &s, &format!("It is a reminder for {label}. It stays on this PC and rings while BabySitter is open."));
+        self.set_reply("timer", &s, &format!("It is a reminder for {label}. It rings while BabySitter is open, even with the AI off. Say undo within {UNDO_SECS} seconds to cancel it."));
     }
 
     fn timer_waiting(&self) -> bool {
@@ -1554,7 +1648,7 @@ impl Assistant {
             let id = std::mem::take(&mut self.st.lock().timer_id);
             remove_item("schedule.json", &id);
             self.changed("schedule");
-            self.local("undo", "Cancelled the timer.", "Nothing else was changed.");
+            self.local("undo", "Alright, I cancelled the timer.", "Nothing else was changed.");
             return;
         }
         self.local(text, "There isn't a timer running.", "Nothing was changed.");
@@ -1577,7 +1671,7 @@ impl Assistant {
             }
             remove_item("schedule.json", &timer_id);
             self.changed("schedule");
-            self.local("undo", "Cancelled the timer.", "Nothing else was changed.");
+            self.local("undo", "Alright, I cancelled the timer.", "Nothing else was changed.");
             return;
         }
         let scan = self.st.lock().scan_undo.take();
@@ -1675,7 +1769,7 @@ impl Assistant {
         }
         self.changed("schedule");
         let words = or_text(crate::pyre::squash(&get(target, "text")), "Reminder");
-        let s = if words.eq_ignore_ascii_case("alarm") { "Cancelled the alarm.".to_string() } else { format!("Cancelled the reminder: {words}.") };
+        let s = if words.eq_ignore_ascii_case("alarm") { "Alright, I cancelled the alarm.".to_string() } else { format!("Alright, I cancelled the reminder: {words}.") };
         self.local(text, &s, "It was removed on this PC. Nothing was sent.");
     }
 
@@ -1814,13 +1908,13 @@ impl Assistant {
         } else if item.kind == "close_app" {
             let s = crate::pcscan::close_named(&item.name);
             if s.starts_with("Closed") {
-                self.st.lock().scan_undo = Some((ScanUndo::Closed, Instant::now() + Duration::from_secs(10)));
+                self.st.lock().scan_undo = Some((ScanUndo::Closed, Instant::now() + Duration::from_secs(UNDO_SECS)));
             }
             s
         } else if item.kind == "startup" {
             let (s, previous) = crate::pcscan::apply_startup(&item);
             if let Some(p) = previous {
-                self.st.lock().scan_undo = Some((ScanUndo::Startup(item.name.clone(), p), Instant::now() + Duration::from_secs(10)));
+                self.st.lock().scan_undo = Some((ScanUndo::Startup(item.name.clone(), p), Instant::now() + Duration::from_secs(UNDO_SECS)));
             }
             s
         } else {
@@ -2321,7 +2415,7 @@ mod tests {
         assert!(say("remember that my sister is Anna").contains("my sister is Anna"));
         assert_eq!(load_list("memory.json").len(), 1);
         assert!(say("what do you know about me").contains("your sister is Anna"));
-        // Undo within ten seconds takes the fact back.
+        // Undo soon after takes the fact back.
         say("remember that I like green tea");
         assert_eq!(load_list("memory.json").len(), 2);
         say("undo");
@@ -2329,7 +2423,7 @@ mod tests {
         // A timer, then undo cancels it.
         assert!(say("set a timer for 5 minutes").contains("5 minutes"));
         assert_eq!(load_list("schedule.json").len(), 1);
-        assert_eq!(say("undo"), "Cancelled the timer.");
+        assert_eq!(say("undo"), "Alright, I cancelled the timer.");
         // Tools: the town is saved here; the weather is only offered, and "no" sends nothing.
         assert_eq!(say("my town is leeds"), "Got it, Leeds. Ask me for the weather any time.");
         assert_eq!(say("what's the weather"), "Check the weather for Leeds? The town name goes to Open-Meteo.");
@@ -2377,6 +2471,112 @@ Bring goggles.").unwrap();
         assert!(say("why is the sky blue").starts_with("Loading the model"));
         // Leave the shared folder as it was found.
         for f in ["memory.json", "schedule.json", "goals.json", "persona.json"] {
+            let _ = std::fs::remove_file(crate::paths::data_dir().join(f));
+        }
+        crate::sessions::wipe_sessions();
+    }
+
+    /// The reminder title question, the friendlier undo, and the goals tally, as typed lines.
+    #[test]
+    fn reminder_title_undo_and_goal_tally() {
+        let _env = crate::testenv::private();
+        for f in ["schedule.json", "goals.json", "goal_count.json"] {
+            let _ = std::fs::remove_file(crate::paths::data_dir().join(f));
+        }
+        let replies: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(vec![]));
+        let r2 = replies.clone();
+        let emit: Emit = Arc::new(move |ev: &str, v: Value| {
+            if ev == "reply" {
+                r2.lock().push(v);
+            }
+        });
+        let ctl = Controller::new(crate::settings::Settings::default(), emit.clone());
+        let a = Assistant::new(ctl, emit);
+        let say = |line: &str| -> String {
+            replies.lock().clear();
+            a.on_line(line);
+            let r = replies.lock().last().cloned().unwrap_or(Value::Null);
+            r["spoken"].as_str().unwrap_or("").to_string()
+        };
+        let texts = || load_list("schedule.json").iter().map(|i| get(i, "text")).collect::<Vec<_>>();
+
+        // No title: the time is confirmed, then the title is asked for and the next line names it.
+        for line in ["remind me in 10 minutes", "set a reminder for 10 minutes", "set a reminder in 10 minutes"] {
+            let _ = std::fs::remove_file(crate::paths::data_dir().join("schedule.json"));
+            let s = say(line);
+            assert_eq!(s, "Alright, the timer will be set for 10 minutes. What should the title for this reminder be?", "{line}");
+            assert_eq!(say("take out the trash"), "Alright, the title is: Take out the trash.", "{line}");
+            assert_eq!(texts(), vec!["Take out the trash"], "{line}");
+        }
+        // "Call it ..." works; "no" keeps the stand-in.
+        let _ = std::fs::remove_file(crate::paths::data_dir().join("schedule.json"));
+        say("remind me in 5 minutes");
+        assert_eq!(say("call it laundry"), "Alright, the title is: Laundry.");
+        say("remind me in 20 minutes");
+        assert_eq!(say("no"), "Alright, it stays as Reminder.");
+        assert_eq!(texts(), vec!["Laundry", "Reminder"]);
+        // Undo right after the question cancels the reminder, not names it "undo".
+        say("remind me in 30 minutes");
+        assert_eq!(texts().len(), 3);
+        let s = say("yes undo that");
+        assert_eq!(s, "Alright, I undid that.");
+        assert_eq!(texts().len(), 2);
+        // With a title it is one short sentence.
+        let s = say("remind me in 15 minutes to stretch");
+        assert_eq!(s, "Alright, the timer will be set for 15 minutes. Title: stretch.");
+        assert!(!s.contains("undo"));
+        // Other ways of saying undo.
+        for line in ["undo it please", "please undo", "cancel that", "scratch that", "take it back", "never mind that", "oops undo"] {
+            say("remind me in 40 minutes to call the bank");
+            let before = texts().len();
+            let s = say(line);
+            assert_eq!(texts().len(), before - 1, "{line} -> {s}");
+        }
+        // A timer is short too.
+        assert_eq!(say("set a timer for 5 minutes"), "Alright, the timer will be set for 5 minutes.");
+        assert_eq!(say("undo"), "Alright, I cancelled the timer.");
+
+        // Goals: the tally starts where it was left and goes up by one per finished goal.
+        crate::goals::set_completed_count(9);
+        say("add a goal to finish the bracket");
+        let done = say("I finished goal 1");
+        assert!(done.contains("10 goals completed"), "{done}");
+        assert_eq!(crate::goals::completed_count(), 10);
+        // Finishing it twice doesn't count twice.
+        say("mark goal 1 done");
+        assert_eq!(crate::goals::completed_count(), 10);
+        // Other ways of saying it: by its words, and "goal 1 is done".
+        say("add a goal to clean my room");
+        say("add a goal to read chapter four");
+        let s = say("I finished cleaning my room");
+        assert!(!s.contains("goals completed"), "a loose match should not count: {s}");
+        let s = say("I'm done with clean my room");
+        assert!(s.contains("11"), "{s}");
+        let s = say("goal 1 is done");
+        assert!(s.contains("12"), "{s}");
+        let s = say("how many goals have I completed");
+        assert_eq!(s, "You've completed 12 goals so far. Keep it up!");
+        // "Reminder in 5 minutes" is a reminder, not a question for the AI.
+        assert!(say("reminder in 5 minutes").starts_with("Alright, the timer will be set for 5 minutes."));
+        say("no");
+        // Every way of asking for a reminder gets the same answer.
+        for line in ["create a reminder for 5 minutes", "make a reminder for 5 minutes", "i need a reminder in 5 minutes",
+            "new reminder in 5 minutes", "can you remind me in 5 minutes", "please remind me in 5 minutes", "set a reminder for 5 minutes"] {
+            assert_eq!(say(line), "Alright, the timer will be set for 5 minutes. What should the title for this reminder be?", "{line}");
+            assert_eq!(say("no"), "Alright, it stays as Reminder.", "{line}");
+        }
+        // Same answer every time for the same command.
+        let first = say("what time is it");
+        assert!(first.starts_with("It's "));
+        assert_eq!(&say("what time is it")[..5], &first[..5]);
+        // Goals by other words.
+        say("add a goal to water the plants");
+        let s = say("check off goal 1");
+        assert!(s.starts_with("Alright, Water the plants is done."), "{s}");
+        say("create a goal to fix the bike");
+        assert_eq!(say("get rid of goal 1"), "Alright, I removed the goal: fix the bike.");
+
+        for f in ["schedule.json", "goals.json", "goal_count.json"] {
             let _ = std::fs::remove_file(crate::paths::data_dir().join(f));
         }
         crate::sessions::wipe_sessions();
@@ -2712,5 +2912,28 @@ mod transcript_tests {
         record_turn(&mut t, "set a timer for 5 minutes", "Timer set for five minutes.", "");
         assert_eq!(t.len(), 2);
         assert_eq!(transcript_text(&t), "You: what is ohms law\nBabySitter: Voltage equals current times resistance.\n\nV = I × R.\n\nYou: set a timer for 5 minutes\nBabySitter: Timer set for five minutes.");
+    }
+}
+
+#[cfg(test)]
+mod title_or_request {
+    use super::looks_like_request;
+
+    #[test]
+    fn everyday_titles_stay_titles() {
+        for t in ["take out the trash", "call mom", "laundry", "check the oven", "stretch", "drink water", "feed the dog", "homework",
+            "pick up the kids", "meeting", "start dinner", "turn off the stove", "study for the test", "pay rent", "email the professor",
+            "take my medicine", "call it laundry", "it's the dentist", "no", "skip", "move the car", "water the plants", "dentist appointment",
+            "finish the bracket", "go to bed", "take a break", "clean my room", "read chapter four", "check my email later"] {
+            assert!(!looks_like_request(t), "{t} should become the title");
+        }
+    }
+
+    #[test]
+    fn commands_and_questions_still_work() {
+        for t in ["what time is it", "undo", "what's my next reminder", "stop", "say that again", "what can you do",
+            "how long is left on my timer", "what's the weather like today", "is it going to rain"] {
+            assert!(looks_like_request(t), "{t} should be handled as usual");
+        }
     }
 }

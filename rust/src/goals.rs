@@ -45,7 +45,10 @@ pub fn match_goal(text: &str) -> Option<QuickCommand> {
     if T.has("_LIST", &phrase) {
         return Some(QuickCommand::new("goals"));
     }
-    for label in T.list("_ADD") {
+    // More ways to start a goal, beyond the list from the Python app.
+    let extra_add = ["add a new goal to", "add a new goal", "create a goal to", "create a new goal", "create a goal", "make a goal to", "make a new goal",
+        "make a goal", "my new goal is to", "my new goal is", "i have a new goal", "start a goal to", "new goal is to"];
+    for label in T.list("_ADD").into_iter().chain(extra_add.iter().map(|s| s.to_string())) {
         if phrase == label {
             return Some(QuickCommand::new("goal_add"));
         }
@@ -71,6 +74,35 @@ pub fn match_goal(text: &str) -> Option<QuickCommand> {
     if let Some(c) = rx(&placed).fullmatch(&phrase) {
         let kind = if T.has("_DROP_WORDS", gs(&c, 1)) { "goal_drop" } else { "goal_done" };
         return Some(QuickCommand::new(kind).detail(gs(&c, 2)));
+    }
+    // More everyday ways of saying a goal is finished, and asking for the tally.
+    let finished = r"(?:i (?:just )?(?:finished|completed|did)|i'?ve (?:just )?(?:finished|completed|done)|i'?m done with|i am done with|completed|(?:check|cross|tick|mark) off)";
+    if rx(r"how many goals (?:have i|did i|i'?ve|have i got|are|have been)(?: (?:completed|complete|finished|finish|done|do|got done|ticked off))?(?: so far)?(?: now)?|(?:what'?s |what is )?my goal (?:count|tally|score|total)|goals completed|how many goals (?:are )?done").fullmatch(&phrase).is_some() {
+        return Some(QuickCommand::new("goal_count"));
+    }
+    if let Some(c) = rx(&format!(r"(?:goal (?:number )?({INDEX})|(?:the |my )?({INDEX}) goal) is (?:done|finished|complete|completed)")).fullmatch(&phrase) {
+        let n = if gs(&c, 1).is_empty() { gs(&c, 2) } else { gs(&c, 1) };
+        return Some(QuickCommand::new("goal_done").detail(n));
+    }
+    if let Some(c) = rx(&format!(r"{finished} (?:the |my )?(?:goal (?:number )?({INDEX})|({INDEX}) goal)")).fullmatch(&phrase) {
+        let n = if gs(&c, 1).is_empty() { gs(&c, 2) } else { gs(&c, 1) };
+        return Some(QuickCommand::new("goal_done").detail(n));
+    }
+    if let Some(c) = rx(&format!(r"(?:get rid of|take off|cancel|forget) (?:the |my )?(?:goal (?:number )?({INDEX})|({INDEX}) goal)")).fullmatch(&phrase) {
+        let n = if gs(&c, 1).is_empty() { gs(&c, 2) } else { gs(&c, 1) };
+        return Some(QuickCommand::new("goal_drop").detail(n));
+    }
+    // "I finished the bracket": only when those words name exactly one open goal, so ordinary talk isn't caught.
+    if let Some(c) = rx(&format!(r"{finished} (.+)")).fullmatch(&phrase) {
+        let words = clean_goal(gs(&c, 1));
+        let items = crate::deskstore::load_list("goals.json");
+        if !words.is_empty() && !open_goals(&items).is_empty() {
+            if let (Some(_), _) = resolve(&words, &items, "", false) {
+                if words.split_whitespace().any(|w| w.len() > 3) {
+                    return Some(QuickCommand::new("goal_done").detail(&words));
+                }
+            }
+        }
     }
     None
 }
@@ -120,6 +152,54 @@ pub fn goal_followup(text: &str) -> Option<QuickCommand> {
 fn is_done(item: &Item) -> bool { val(item, "done") == "yes" }
 fn text_of(item: &Item) -> String { squash(&val(item, "text")) }
 fn name_of(item: &Item) -> String { let t = text_of(item); if t.is_empty() { "Goal".into() } else { t } }
+
+/// The running count of finished goals. It only goes up: removing a goal later doesn't take one off.
+const COUNT_FILE: &str = "goal_count.json";
+
+pub fn completed_count() -> i64 {
+    let path = crate::paths::data_dir().join(COUNT_FILE);
+    std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v.get("completed").and_then(|n| n.as_i64()))
+        .unwrap_or(0)
+        .max(0)
+}
+
+pub fn set_completed_count(n: i64) -> i64 {
+    let n = n.max(0);
+    let path = crate::paths::data_dir().join(COUNT_FILE);
+    let _ = crate::paths::write_text_safely(&path, &format!("{}\n", serde_json::json!({ "completed": n })));
+    n
+}
+
+/// One more goal finished: the new total.
+pub fn add_completed() -> i64 { set_completed_count(completed_count() + 1) }
+
+/// A cheer for the count just reached, said after "is done".
+pub fn cheer(total: i64) -> String {
+    match total {
+        1 => "That's your first goal completed. Nice start!".into(),
+        t if t % 10 == 0 => format!("That's {t} goals completed. Huge milestone, keep it going!"),
+        t if t % 5 == 0 => format!("That's {t} goals completed. You're on a roll!"),
+        t => match t % 3 {
+            0 => format!("That's goal number {t} completed. Nice work!"),
+            1 => format!("That's your {} goal done. Keep it up!", ordinal(t)),
+            _ => format!("{t} goals completed now. Great job!"),
+        },
+    }
+}
+
+fn ordinal(n: i64) -> String {
+    let suffix = match (n % 10, n % 100) {
+        (_, 11..=13) => "th",
+        (1, _) => "st",
+        (2, _) => "nd",
+        (3, _) => "rd",
+        _ => "th",
+    };
+    format!("{n}{suffix}")
+}
 
 pub fn open_goals(items: &[Item]) -> Vec<Item> {
     items.iter().filter(|i| !is_done(i) && !val(i, "text").trim().is_empty()).cloned().collect()
@@ -181,6 +261,8 @@ pub struct GoalTurn {
     pub items: Vec<Item>,
     pub last_id: String,
     pub added_id: String,
+    /// A goal went from open to done in this turn (the completed count goes up).
+    pub newly_done: bool,
 }
 
 fn capital(name: &str) -> String {
@@ -194,12 +276,27 @@ pub fn apply_spoken(items: &[Item], command: &QuickCommand, last_id: &str) -> Go
     let kind = command.kind.as_str();
     let mut last_id = last_id.to_string();
     let mut added_id = String::new();
+    let mut newly_done = false;
     let speech;
     match kind {
         "goals" => {
             speech = goals_speech(&stored);
             let pending = open_goals(&stored);
             last_id = if pending.len() == 1 { val(&pending[0], "id") } else { String::new() };
+        }
+        "goal_count" => {
+            let total = completed_count();
+            let open = open_goals(&stored).len();
+            let left = match open {
+                0 => String::new(),
+                1 => " One goal is still open.".into(),
+                n => format!(" {n} goals are still open."),
+            };
+            speech = match total {
+                0 => format!("You haven't finished a goal yet. You've got this!{left}"),
+                1 => format!("You've completed 1 goal so far. Keep it up!{left}"),
+                t => format!("You've completed {t} goals so far. Keep it up!{left}"),
+            };
         }
         "goal_show" => {
             let (found, reason) = resolve(&command.detail, &stored, &last_id, false);
@@ -228,7 +325,7 @@ pub fn apply_spoken(items: &[Item], command: &QuickCommand, last_id: &str) -> Go
                 item.insert("done".into(), Value::String(String::new()));
                 stored.push(item);
                 last_id = added_id.clone();
-                speech = format!("Added the goal, {detail}. It is on the Board. Say undo in the next 10 seconds to remove it.");
+                speech = format!("Alright, I added the goal: {detail}.");
             }
         }
         "goal_done" | "goal_drop" => {
@@ -242,12 +339,13 @@ pub fn apply_spoken(items: &[Item], command: &QuickCommand, last_id: &str) -> Go
                         let id = last_id.clone();
                         stored.retain(|it| val(it, "id") != id);
                         last_id.clear();
-                        format!("Dropped {name}.")
+                        format!("Alright, I removed the goal: {name}.")
                     } else if is_done(&stored[i]) {
                         format!("{} is already done.", capital(&name))
                     } else {
                         stored[i].insert("done".into(), Value::String("yes".into()));
-                        format!("{} is done. It stays on the Board.", capital(&name))
+                        newly_done = true;
+                        format!("Alright, {} is done.", capital(&name))
                     }
                 }
             };
@@ -255,7 +353,7 @@ pub fn apply_spoken(items: &[Item], command: &QuickCommand, last_id: &str) -> Go
         _ => speech = goals_speech(&stored),
     }
     let detail = goals_detail(&stored);
-    GoalTurn { route: kind.into(), speech, detail, items: stored, last_id, added_id }
+    GoalTurn { route: kind.into(), speech, detail, items: stored, last_id, added_id, newly_done }
 }
 
 fn goal_target(detail: &str) -> String {
@@ -383,7 +481,7 @@ mod tests {
         assert_eq!(turn.items.len(), 1);
         let done = goal_followup("done with that").unwrap();
         let turn = apply_spoken(&turn.items, &done, &turn.last_id);
-        assert!(turn.speech.starts_with("Finish my essay is done"));
+        assert!(turn.speech.starts_with("Alright, Finish my essay is done"));
         assert_eq!(match_goal("what are my goals").unwrap().kind, "goals");
     }
 }

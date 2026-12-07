@@ -323,17 +323,41 @@ fn reminder_lines() -> Vec<Value> {
     let now = chrono::Local::now();
     deskstore::load_list("schedule.json")
         .iter()
-        .map(|i| json!({"id": deskstore::get(i, "id"), "line": deskstore::reminder_line(i, now), "fired": deskstore::get(i, "fired") == "yes"}))
+        .map(|i| json!({"id": deskstore::get(i, "id"), "text": deskstore::get(i, "text"), "line": deskstore::reminder_line(i, now), "fired": deskstore::get(i, "fired") == "yes"}))
         .collect()
 }
 
 #[tauri::command]
 fn goal_rows() -> Vec<Value> {
+    // goal_rows gives (shown line, id, text); a done goal's line starts with "Done.".
     goals::goal_rows(&deskstore::load_list("goals.json"))
         .into_iter()
-        .map(|(id, line, done)| json!({"id": id, "line": line, "done": done}))
+        .map(|(line, id, text)| {
+            let done = line.starts_with("Done. ");
+            json!({"id": id, "line": line, "text": text, "done": if done { "yes" } else { "" }})
+        })
         .collect()
 }
+
+/// How many goals have been finished, all time.
+#[tauri::command]
+fn goal_count() -> i64 { goals::completed_count() }
+
+/// The Board's Done button: mark the goal done and count it. Returns the new total, or None if it was already done.
+#[tauri::command]
+fn goal_complete(app: AppHandle, id: String) -> Option<i64> {
+    let items = deskstore::load_list("goals.json");
+    let open = items.iter().any(|i| deskstore::get(i, "id") == id && deskstore::get(i, "done") != "yes");
+    if !open || !deskstore::update_item("goals.json", &id, &[("done", json!("yes"))]) {
+        return None;
+    }
+    let total = goals::add_completed();
+    let _ = app.emit("changed", "goals");
+    Some(total)
+}
+
+#[tauri::command]
+fn goal_cheer(total: i64) -> String { goals::cheer(total) }
 
 #[tauri::command]
 fn request_lines() -> Vec<String> {
@@ -863,7 +887,7 @@ fn main() {
             download_pack, 
             listen_start, listen_stop, microphones,
             app_state, send_line, power, stop, pin_reply, fresh_start, copy_text, copy_conversation, speak_text, briefing, start_timer,
-            list_items, list_add, list_update, list_remove, reminder_lines, goal_rows, request_lines, request_remove,
+            list_items, list_add, list_update, list_remove, reminder_lines, goal_rows, goal_count, goal_complete, goal_cheer, request_lines, request_remove,
             sessions_list, session_load, session_delete, journal_day, set_setting, voices, set_voice, rate_tone,
             open_data_folder, wipe_history, quit, quit_leave_running, show_orb, show_window,
             natural_setup, record_own, record_own_stop, delete_own,

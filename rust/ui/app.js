@@ -254,12 +254,26 @@ $("b-addnote").onclick = async () => {
   invoke("list_add", { name: "pins.json", fields: { title: first, body: text.trim(), kind: "note", pinned: new Date().toISOString().slice(0, 16) } })
     .catch((e) => toast(e));
 };
+let goalTotalShown = null;
 async function loadGoals() {
-  const rows = await invoke("goal_rows");
+  const [rows, total] = await Promise.all([invoke("goal_rows"), invoke("goal_count")]);
   $("goals").innerHTML = rows.length
     ? rows.map((r) => `<div class="item${r.done === "yes" ? " done" : ""}${goalSel === r.id ? " sel" : ""}" data-id="${esc(r.id)}"><span class="t">${esc(r.line)}</span></div>`).join("")
     : `<div class="empty">No goals yet.</div>`;
   $("goals").querySelectorAll(".item").forEach((el) => (el.onclick = () => { goalSel = el.dataset.id; loadGoals(); }));
+  // The tally: a little bump when it goes up.
+  $("goal-total").textContent = total;
+  if (goalTotalShown !== null && total > goalTotalShown) {
+    const t = $("goal-total").parentElement;
+    t.classList.remove("bump"); void t.offsetWidth; t.classList.add("bump");
+  }
+  goalTotalShown = total;
+  // The Talk page's short list: up to four open goals and the tally.
+  const open = rows.filter((r) => r.done !== "yes");
+  const shown = open.slice(0, 4).map((r) => `<div class="g">${esc(r.line)}</div>`).join("");
+  const more = open.length > 4 ? `<div class="hint">and ${open.length - 4} more on the Board</div>` : "";
+  const none = open.length ? "" : `<div class="hint">${rows.length ? "Every goal is done." : 'No goals yet. Say "add a goal".'}</div>`;
+  $("mini-goals").innerHTML = shown + more + none + `<div class="tally"><b>${total}</b> goals completed</div>`;
 }
 $("b-goal-add").onclick = () => {
   const v = $("goal-in").value.trim();
@@ -268,7 +282,12 @@ $("b-goal-add").onclick = () => {
   invoke("list_add", { name: "goals.json", fields: { text: v, done: "" } });
 };
 $("goal-in").addEventListener("keydown", (e) => { if (e.key === "Enter") $("b-goal-add").click(); });
-$("b-goal-done").onclick = () => { if (goalSel) invoke("list_update", { name: "goals.json", id: goalSel, fields: { done: "yes" } }); else toast("Pick a goal first."); };
+$("b-goal-done").onclick = async () => {
+  if (!goalSel) { toast("Click a goal first, then Mark done."); return; }
+  const total = await invoke("goal_complete", { id: goalSel }).catch((e) => { toast(String(e)); return null; });
+  if (total == null) { toast("That goal is already done."); return; }
+  toast(await invoke("goal_cheer", { total }));
+};
 $("b-goal-rm").onclick = () => { if (goalSel) { invoke("list_remove", { name: "goals.json", id: goalSel }); goalSel = null; } else toast("Pick a goal first."); };
 async function loadRequests() {
   const lines = await invoke("request_lines");
@@ -287,15 +306,22 @@ async function loadAgenda() {
   $("today-date").textContent = d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   const rows = await invoke("reminder_lines");
   $("agenda").innerHTML = rows.length
-    ? rows.map((r) => `<div class="item${r.fired ? " done" : ""}"><span class="t grow">${esc(r.line)}</span><button class="link x" data-rm="${esc(r.id)}">Remove</button></div>`).join("")
+    ? rows.map((r) => `<div class="item${r.fired ? " done" : ""}"><span class="t grow">${esc(r.line)}</span><button class="link x" data-rename="${esc(r.id)}" data-text="${esc(r.text || "")}">Rename</button><button class="link x" data-rm="${esc(r.id)}">Remove</button></div>`).join("")
     : `<div class="empty">No reminders yet. Say "remind me at 6 to stretch", or add one here.</div>`;
   $("agenda").querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => invoke("list_remove", { name: "schedule.json", id: b.dataset.rm })));
+  $("agenda").querySelectorAll("[data-rename]").forEach((b) => (b.onclick = async () => {
+    const v = await dialog("Rename the reminder", "This is what it says when it rings.", [["Cancel", null], ["Save", "@input", true]], b.dataset.text);
+    if (v && v.trim()) invoke("list_update", { name: "schedule.json", id: b.dataset.rename, fields: { text: v.trim() } });
+  }));
 }
 $("b-brief").onclick = () => { go("talk"); invoke("briefing"); };
 $("b-timer10").onclick = () => invoke("start_timer", { seconds: 600 });
 $("b-addrem").onclick = async () => {
   const v = await dialog("Add a reminder", 'Say it the way you would out loud, like "at 6 to stretch" or "in 20 minutes to check the oven".', [["Cancel", null], ["Add", "@input", true]], "");
-  if (v && v.trim()) invoke("send_line", { text: "remind me " + v.trim() });
+  if (!v || !v.trim()) return;
+  // Without a title BabySitter asks for one on the Talk page, so go there to answer it.
+  if (!/\b(to|about)\b/i.test(v)) go("talk");
+  invoke("send_line", { text: "remind me " + v.trim() });
 };
 $("b-inbox").onclick = () => invoke("inbox_check");
 
@@ -504,7 +530,7 @@ async function askQuit() {
 // ---- refresh --------------------------------------------------------------------------
 function refresh(what) {
   if (what === "talk" || what === "pins" || what === "board") loadPins();
-  if (what === "board" || what === "goals") loadGoals();
+  if (what === "talk" || what === "board" || what === "goals") loadGoals();
   if (what === "board" || what === "requests") loadRequests();
   if (what === "today" || what === "schedule") loadAgenda();
   if (what === "memory") { loadFacts(); }
@@ -573,6 +599,7 @@ document.addEventListener("keydown", (e) => {
   showState(st.state, null);
   showReply(st.reply);
   loadPins();
+  loadGoals();
   loadSettings();
   if (st.settings.orb_always_on_top) invoke("show_orb", { show: true });
   $("typed").focus();
