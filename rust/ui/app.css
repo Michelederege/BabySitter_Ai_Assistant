@@ -208,3 +208,16 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
 .mini-goals .g { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; margin-bottom: 6px; }
 .mini-goals .tally { color: var(--hint); font-size: 13px; margin-top: 4px; }
 .mini-goals .tally b { color: var(--good); }
+
+/* Sources: the Desk card with saved citations by project */
+.sources-card { grid-column: 1 / -1; }
+.sources-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sources-head h2 { margin: 0 8px 0 0; }
+.sources-head select { width: auto; min-width: 150px; }
+.sources-list { margin-top: 12px; }
+.sources-list .src { display: flex; gap: 12px; align-items: flex-start; padding: 10px 6px; border-bottom: 1px solid var(--line); }
+.sources-list .src:last-child { border-bottom: 0; }
+.sources-list .src .body { flex: 1; min-width: 0; }
+.sources-list .src .cite { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.sources-list .src .used { font-size: 13px; color: var(--hint); margin-top: 4px; }
+.sources-list .src .acts { display: flex; gap: 6px; flex: none; }

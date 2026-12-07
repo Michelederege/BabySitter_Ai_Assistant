@@ -20,6 +20,7 @@
 <div class="row" style="flex-wrap:nowrap">
   <button class="btn primary" id="copy" title="Copies it with the italics kept, for Word or Google Docs.">Copy</button>
   <button class="btn" id="plain">Copy as plain text</button>
+  <button class="btn" id="save" title="Keeps it in your current project, on the Desk page under Sources.">Save to sources</button>
   <span class="grow"></span>
   <button class="btn" id="close">Close</button>
 </div>
@@ -38,6 +39,7 @@ async function show(style) {
 $("style").onchange = () => show($("style").value);
 $("copy").onclick = async () => { $("note").textContent = await T.core.invoke("cite_copy", { style: $("style").value, plain: false }); };
 $("plain").onclick = async () => { $("note").textContent = await T.core.invoke("cite_copy", { style: $("style").value, plain: true }); };
+$("save").onclick = async () => { $("note").textContent = await T.core.invoke("cite_save"); };
 $("close").onclick = () => T.window.getCurrentWindow().hide();
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") T.window.getCurrentWindow().hide(); });
 T.event.listen("cite_show", () => show());

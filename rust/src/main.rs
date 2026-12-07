@@ -61,6 +61,7 @@ mod piper;
 mod supertonic;
 mod natural;
 mod accounts;
+mod sources;
 mod updates;
 mod packs;
 mod winhotkey;
@@ -673,6 +674,67 @@ fn cite_view(s: State<Shared>, style: Option<String>) -> Option<Value> { s.a.cit
 #[tauri::command]
 fn cite_copy(s: State<Shared>, style: String, plain: bool) -> String { s.a.cite_copy(&style, plain) }
 
+/// The Citation window's "Save to sources" button.
+#[tauri::command]
+fn cite_save(s: State<Shared>) -> String { s.a.cite_save() }
+
+/// The Desk's Sources card: every project (the current one marked), and the styles to pick from.
+#[tauri::command]
+fn sources_overview() -> Value {
+    let current = sources::current_project();
+    let mut projects: Vec<Value> = sources::projects().into_iter().map(|(n, c)| json!({"name": n, "count": c})).collect();
+    if !projects.iter().any(|p| p["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(&current))) {
+        projects.insert(0, json!({"name": current, "count": 0}));
+    }
+    let styles: Vec<Value> = citations::style_keys().into_iter().map(|k| json!([k.clone(), citations::style_name(&k)])).collect();
+    json!({"current": current, "projects": projects, "styles": styles})
+}
+
+/// One project's sources, each with its citation in the style picked and the question it was saved for.
+#[tauri::command]
+fn sources_in(project: String, style: String) -> Vec<Value> {
+    sources::in_project(&project)
+        .iter()
+        .map(|i| {
+            let src = sources::to_source(i);
+            let cite = citations::cite(&src, &style);
+            json!({"id": deskstore::get(i, "id"), "title": src.title, "site": src.site, "url": src.url,
+                   "question": deskstore::get(i, "question"), "html": citations::rich(&cite), "plain": citations::plain(&cite)})
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn source_remove(app: AppHandle, id: String) {
+    sources::remove(&id);
+    let _ = app.emit("changed", "sources");
+}
+
+#[tauri::command]
+fn source_set_project(app: AppHandle, name: String) -> String {
+    let n = sources::set_current_project(&name);
+    let _ = app.emit("changed", "sources");
+    n
+}
+
+/// Copy one saved citation (rich text, italics kept).
+#[tauri::command]
+fn source_copy(id: String, style: String) -> String {
+    let Some(item) = sources::in_project_all().into_iter().find(|i| deskstore::get(i, "id") == id) else { return "That source is gone.".into() };
+    let cite = citations::cite(&sources::to_source(&item), &style);
+    if platform::set_clipboard_rich(&citations::plain(&cite), &citations::rich(&cite)) { "Copied.".into() } else { "The clipboard was busy. Try again.".into() }
+}
+
+/// Copy a project's works cited / references list.
+#[tauri::command]
+fn works_cited_copy(s: State<Shared>, project: String, style: String) -> String {
+    if sources::in_project(&project).is_empty() {
+        return "This project has no sources yet.".into();
+    }
+    let (ok, _) = s.a.copy_works_cited(&project, &style);
+    if ok { format!("{} copied.", sources::list_heading(&style)) } else { "The clipboard was busy. Try again.".into() }
+}
+
 // ---- updates ----------------------------------------------------------------------------
 
 static UPDATE_PLAN: parking_lot::Mutex<Option<updates::Plan>> = parking_lot::Mutex::new(None);
@@ -892,7 +954,8 @@ fn main() {
             open_data_folder, wipe_history, quit, quit_leave_running, show_orb, show_window,
             natural_setup, record_own, record_own_stop, delete_own,
             accounts_status, google_client_file, account_sign_in, account_sign_out, blackboard_save, blackboard_delete, inbox_check,
-            update_check, update_install, cite_view, cite_copy
+            update_check, update_install, cite_view, cite_copy, cite_save, sources_overview, sources_in, source_remove, source_set_project,
+            source_copy, works_cited_copy
         ])
         .setup(move |app| {
             let _ = APP.set(app.handle().clone());

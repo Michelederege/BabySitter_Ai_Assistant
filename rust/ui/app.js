@@ -533,6 +533,7 @@ function refresh(what) {
   if (what === "talk" || what === "board" || what === "goals") loadGoals();
   if (what === "board" || what === "requests") loadRequests();
   if (what === "today" || what === "schedule") loadAgenda();
+  if (what === "desk" || what === "sources") loadSources();
   if (what === "memory") { loadFacts(); }
   if (what === "history" && $("mem-history").style.display !== "none") loadSessions();
   if (what === "journal" && $("mem-journal").style.display !== "none") { loadJournal(0); journalButton(); }
@@ -823,3 +824,30 @@ listen("update_offer", async () => {
   const plan = await checkUpdates();
   if (plan && plan.can_install) installUpdate();
 });
+
+// ---- sources (Desk) ---------------------------------------------------------------------
+let srcStylesSet = false;
+async function loadSources() {
+  const o = await invoke("sources_overview");
+  const sel = $("src-project");
+  sel.innerHTML = o.projects.map((p) => `<option value="${esc(p.name)}"${p.name === o.current ? " selected" : ""}>${esc(p.name)} (${p.count})</option>`).join("");
+  if (!srcStylesSet) {
+    $("src-style").innerHTML = o.styles.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join("");
+    srcStylesSet = true;
+  }
+  const rows = await invoke("sources_in", { project: o.current, style: $("src-style").value || "mla" });
+  $("src-list").innerHTML = rows.length
+    ? rows.map((r) => `<div class="src"><div class="body"><div class="cite selectable">${r.html}</div>${r.question ? `<div class="used">Used for: ${esc(r.question)}</div>` : ""}</div>
+        <div class="acts"><button class="btn" data-src-copy="${esc(r.id)}">Copy</button><button class="btn" data-src-rm="${esc(r.id)}">Remove</button></div></div>`).join("")
+    : `<div class="empty">No sources in ${esc(o.current)} yet. Cite a page or look something up, then say "save that citation".</div>`;
+  $("src-list").querySelectorAll("[data-src-copy]").forEach((b) => (b.onclick = async () => toast(await invoke("source_copy", { id: b.dataset.srcCopy, style: $("src-style").value }))));
+  $("src-list").querySelectorAll("[data-src-rm]").forEach((b) => (b.onclick = () => invoke("source_remove", { id: b.dataset.srcRm })));
+}
+$("src-project").onchange = () => invoke("source_set_project", { name: $("src-project").value });
+$("src-style").onchange = () => loadSources();
+$("b-src-new").onclick = async () => {
+  const v = await dialog("New project", 'A name for it, like "History paper". Citations you save go there.', [["Cancel", null], ["Create", "@input", true]], "");
+  if (v && v.trim()) invoke("source_set_project", { name: v.trim() });
+};
+$("b-src-works").onclick = async () => toast(await invoke("works_cited_copy", { project: $("src-project").value, style: $("src-style").value }));
+

@@ -140,6 +140,18 @@
         <div class="card"><h2>Find a file</h2><p class="hint">Searches Documents, Desktop, Downloads, Pictures, Music and Videos by name. Nothing is opened.</p>
           <input id="findq" placeholder="Part of the file name, like: essay pdf">
           <div class="row" style="margin-top:10px"><button class="btn" id="b-find">Find</button></div></div>
+        <div class="card sources-card">
+          <div class="sources-head">
+            <h2>Sources</h2>
+            <label class="hint" for="src-project">Project</label><select id="src-project" aria-label="Project"></select>
+            <button class="btn" id="b-src-new">New project</button>
+            <label class="hint" for="src-style">Style</label><select id="src-style" aria-label="Citation style"></select>
+            <div class="grow"></div>
+            <button class="btn primary" id="b-src-works">Copy works cited</button>
+          </div>
+          <div class="list sources-list" id="src-list"></div>
+          <p class="hint">Only real pages go here: one you cited with "cite this", or the pages a "look up" answer came from. Say "cite your sources" after an answer, then "save those sources". Say "I'm working on my history paper" to switch projects.</p>
+        </div>
       </div>
     </section>
 

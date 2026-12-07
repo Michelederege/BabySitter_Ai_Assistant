@@ -2,6 +2,13 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## Unreleased — Sources you can keep
+
+- **Cite your sources.** After a "look up" answer, say "cite your sources" (or "what are your sources", "where did that come from"). BabySitter lists the web pages that answer was actually built from, as citations in your style. If the answer came only from the AI on this PC, it says so instead of making up a source: a local AI can't cite its own knowledge, and a made-up author or link is worse than none.
+- **A sources library, by project.** Say "save those sources" or "save that citation" to keep them. Each source remembers the question it answered ("Used for: why are bees important"). Say "I'm working on my history paper" to switch projects, or "save that to my biology report" to save and switch in one go. The same page is never saved twice in one project.
+- **Works cited in one step.** "Make a works cited" copies the whole project's list to the clipboard, with its heading (Works Cited, References or Bibliography) and italics kept, sorted the way the style wants. "Give me a bibliography for my essay in APA" picks the project and style. "What are my sources" reads them back.
+- **Sources on the Desk page.** A new Sources card: pick the project and style, copy one citation or the whole list, remove one, or start a new project. The Citation window has a Save to sources button.
+
 ## Unreleased — Shorter reminders, an undo that listens, and a goals tally
 
 - **Reminders are short now.** "Remind me in 10 minutes" answers "Alright, the timer will be set for 10 minutes. What should the title for this reminder be?" Your next words become the title, no wake word needed ("take out the trash", "call it laundry"). Say "no" to keep it as Reminder. A reminder that already has a title ("…to stretch") is one sentence: "Alright, the timer will be set for 15 minutes. Title: stretch." The reminder is saved straight away, so it rings even if you never answer. The "say undo in the next 10 seconds" part moved to the details under the reply.

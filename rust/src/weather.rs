@@ -155,6 +155,19 @@ pub fn check(place: &str, tomorrow: bool) -> Result<String, String> {
 
 /// A search through the SearXNG you run on this PC (searx.py): five titles and links.
 pub fn searx(port: i64, query: &str) -> Result<String, String> {
+    Ok(results_text(&searx_results(port, query)?))
+}
+
+/// The lines shown under a search: "Title — address", or a note when there were none.
+pub fn results_text(results: &[(String, String)]) -> String {
+    if results.is_empty() {
+        return "No results from SearXNG.".into();
+    }
+    results.iter().map(|(t, l)| if l.is_empty() { t.clone() } else { format!("{t} — {l}") }).collect::<Vec<_>>().join("\n")
+}
+
+/// The top five results as (title, address), kept so an answer built from them can cite them.
+pub fn searx_results(port: i64, query: &str) -> Result<Vec<(String, String)>, String> {
     if !(1..=65535).contains(&port) {
         return Err("That SearXNG port is not allowed.".into());
     }
@@ -172,13 +185,13 @@ pub fn searx(port: i64, query: &str) -> Result<String, String> {
             continue;
         }
         let title: String = item.get("title").and_then(Value::as_str).filter(|t| !t.is_empty()).unwrap_or("Result").chars().take(140).collect();
-        let link = item.get("url").and_then(Value::as_str).unwrap_or("");
-        lines.push(if link.is_empty() { title } else { format!("{title} — {link}") });
+        let link = item.get("url").and_then(Value::as_str).unwrap_or("").to_string();
+        lines.push((title, link));
         if lines.len() == 5 {
             break;
         }
     }
-    Ok(if lines.is_empty() { "No results from SearXNG.".into() } else { lines.join("\n") })
+    Ok(lines)
 }
 
 #[cfg(test)]

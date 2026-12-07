@@ -98,6 +98,11 @@ struct State {
     /// What the Citation window shows: its note and the style it was opened in.
     cite_note: String,
     cite_shown: String,
+    /// The pages the last web-search answer was built from: (the question, [(title, address)]). Cleared by any other question.
+    web_sources: Option<(String, Vec<(String, String)>)>,
+    /// Pages "cite your sources" just listed, waiting for "save those sources".
+    shown_sources: Vec<crate::citations::Source>,
+    shown_sources_for: String,
     /// A reminder saved without a title, waiting for one: (its id, until when).
     title_wanted: Option<(String, Instant)>,
 }
@@ -539,6 +544,10 @@ impl Assistant {
         if !skip_quick && self.run_quick(text) {
             return;
         }
+        if !skip_quick {
+            // A new question for the AI on its own: the last search's pages are no longer behind the answer.
+            self.st.lock().web_sources = None;
+        }
         let state = self.ctl.state();
         if state == "game" {
             self.st.lock().queued_after_load = text.to_string();
@@ -854,6 +863,11 @@ impl Assistant {
                 return true;
             }
         }
+        if let Some(q) = crate::sources::command(text) {
+            self.st.lock().goals_open = false;
+            self.do_sources(&q, text);
+            return true;
+        }
         match match_quick_command(text) {
             Some(q) if q.kind == "undo" => false,
             Some(q) => self.do_quick(&q, text),
@@ -1049,9 +1063,13 @@ impl Assistant {
                     self.local(text, "Web search is off. Turn on SearXNG in Settings. Nothing was sent.", "Settings, Connections: SearXNG on this PC.");
                     return;
                 }
-                match crate::weather::searx(port, &intent.query) {
+                match crate::weather::searx_results(port, &intent.query) {
                     Err(e) => self.local(text, &e, ""),
-                    Ok(detail) => {
+                    Ok(results) => {
+                        let detail = crate::weather::results_text(&results);
+                        // Keep the pages, so "cite your sources" can cite exactly these and nothing invented.
+                        let found: Vec<(String, String)> = results.into_iter().filter(|r| !r.1.is_empty()).collect();
+                        self.st.lock().web_sources = if found.is_empty() { None } else { Some((intent.query.clone(), found)) };
                         if !intent.summary.is_empty() && self.ctl.state() == "on" {
                             let cut: String = detail.chars().take(2000).collect();
                             self.send_heard(&crate::intents::guarded_prompt(&intent.summary, &cut), true);
@@ -2611,6 +2629,63 @@ Bring goggles.").unwrap();
 
     /// The new pieces next to the old ones: undo order, goal undo, alarms, the title wait next to other commands.
     #[test]
+    fn sources_are_real_and_kept() {
+        let _env = crate::testenv::private();
+        for f in ["sources.json", "sources_meta.json"] {
+            let _ = std::fs::remove_file(crate::paths::data_dir().join(f));
+        }
+        let replies: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(vec![]));
+        let r2 = replies.clone();
+        let emit: Emit = Arc::new(move |ev: &str, v: Value| {
+            if ev == "reply" {
+                r2.lock().push(v);
+            }
+        });
+        let ctl = Controller::new(crate::settings::Settings::default(), emit.clone());
+        let a = Assistant::new(ctl, emit);
+        let said = |line: &str| -> (String, String) {
+            replies.lock().clear();
+            a.on_line(line);
+            let r = replies.lock().last().cloned().unwrap_or(Value::Null);
+            (r["spoken"].as_str().unwrap_or("").to_string(), r["detail"].as_str().unwrap_or("").to_string())
+        };
+        let say = |line: &str| said(line).0;
+
+        // No search behind the answer: say so, and invent nothing.
+        assert!(say("cite your sources").starts_with("That answer came from the AI on this PC"));
+        assert_eq!(say("save that citation"), "There's nothing to save yet. Say cite this on a web page, or look something up first.");
+
+        // A search answer: its pages are cited, and kept with the question.
+        a.st.lock().web_sources = Some(("why are bees important".into(), vec![
+            ("Honeybee - Wikipedia".into(), "https://en.wikipedia.org/wiki/Honeybee".into()),
+            ("Why bees matter".into(), "https://www.example.org/bees".into()),
+        ]));
+        let (s, d) = said("what are your sources");
+        assert!(s.starts_with("That answer used 2 web pages."), "{s}");
+        assert!(d.contains("Honeybee") && d.contains("example.org"), "{d}");
+        assert_eq!(say("i'm working on my bee essay"), "Alright, you're working on Bee essay. Citations you save go there.");
+        assert_eq!(say("save those sources"), "Alright, I saved 2 sources to Bee essay.");
+        assert_eq!(say("save those sources"), "Those are already saved in Bee essay.");
+        assert!(say("what are my sources").starts_with("Bee essay has 2 sources"));
+        assert!(said("show my sources").1.contains("Used for: why are bees important"));
+        assert!(say("make a works cited").contains("for Bee essay"));
+        assert!(say("what project am i on").starts_with("You're working on Bee essay. It has 2 saved sources."));
+
+        // A new project by name, from the window's citation.
+        a.st.lock().web_sources = None;
+        a.st.lock().last_source = Some(crate::sources::from_result("Cells", "https://example.com/cells"));
+        assert_eq!(a.cite_save(), "Saved to Bee essay.");
+        assert_eq!(a.cite_save(), "Already saved in Bee essay.");
+        assert_eq!(say("save that to my biology report"), "Alright, I saved that to Biology report.");
+        assert!(say("list my projects").contains("Biology report, 1"));
+        // Other commands still work around it.
+        assert!(say("what time is it").starts_with("It's "));
+        for f in ["sources.json", "sources_meta.json"] {
+            let _ = std::fs::remove_file(crate::paths::data_dir().join(f));
+        }
+    }
+
+    #[test]
     fn features_work_together() {
         let _env = crate::testenv::private();
         for f in ["schedule.json", "goals.json", "goal_count.json", "memory.json"] {
@@ -3055,5 +3130,160 @@ mod title_or_request {
             "how long is left on my timer", "what's the weather like today", "is it going to rain"] {
             assert!(looks_like_request(t), "{t} should be handled as usual");
         }
+    }
+}
+
+// ---- the sources library ----------------------------------------------------------------------------
+
+impl Assistant {
+    fn cite_style_now(&self) -> String {
+        let s = self.st.lock().cite_style.clone();
+        if s.is_empty() || s == "all" { "mla".into() } else { s }
+    }
+
+    fn do_sources(self: &Arc<Self>, q: &QuickCommand, text: &str) {
+        use crate::sources as src;
+        match q.kind.as_str() {
+            "cite_sources" => self.cite_sources(text),
+            "source_save" => self.save_sources(&q.detail, text),
+            "source_project" => {
+                if q.detail.trim().is_empty() {
+                    let p = src::current_project();
+                    let n = src::in_project(&p).len();
+                    self.local(text, &format!("You're working on {p}. It has {n} saved {}.", if n == 1 { "source" } else { "sources" }),
+                        "Say: I'm working on my history paper, to switch.");
+                } else {
+                    let p = src::set_current_project(&q.detail);
+                    self.changed("sources");
+                    self.local(text, &format!("Alright, you're working on {p}. Citations you save go there."), "Saved on this PC.");
+                }
+            }
+            "source_projects" => {
+                let all = src::projects();
+                let s = match all.len() {
+                    0 => "You don't have any saved sources yet.".to_string(),
+                    _ => format!("Your projects: {}.", all.iter().map(|(n, c)| format!("{n}, {c}")).collect::<Vec<_>>().join("; ")),
+                };
+                self.local(text, &s, &format!("Working on: {}", src::current_project()));
+            }
+            "sources_list" => {
+                let p = if q.detail.trim().is_empty() { src::current_project() } else { src::project_name(&q.detail) };
+                let items = src::in_project(&p);
+                let detail = if items.is_empty() { String::new() } else { src::list_detail(&items, &self.cite_style_now()) };
+                self.local(text, &src::list_speech(&p, &items), &detail);
+            }
+            "works_cited" => {
+                let (project, style) = q.detail.split_once('|').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((q.detail.clone(), String::new()));
+                let p = if project.trim().is_empty() { src::current_project() } else { src::project_name(&project) };
+                let style = if style.is_empty() { self.cite_style_now() } else { style };
+                let items = src::in_project(&p);
+                if items.is_empty() {
+                    self.local(text, &format!("{p} has no saved sources yet, so there's no list to make."), "After a citation, say save that citation.");
+                    return;
+                }
+                let (copied, plain) = self.copy_works_cited(&p, &style);
+                let label = Self::style_label(&style);
+                let n = items.len();
+                let s = if copied {
+                    format!("Alright, the {label} {} for {p} is on your clipboard. It has {n} {}.", src::list_heading(&style).to_lowercase(), if n == 1 { "source" } else { "sources" })
+                } else {
+                    format!("The {} for {p} is below. I couldn't reach the clipboard.", src::list_heading(&style).to_lowercase())
+                };
+                self.local(text, &s, &plain);
+            }
+            _ => {}
+        }
+    }
+
+    /// Copy a project's list (with its heading) as rich text. (copied, the plain text).
+    pub fn copy_works_cited(&self, project: &str, style: &str) -> (bool, String) {
+        use crate::citations as c;
+        let items = crate::sources::in_project(project);
+        let body = crate::sources::works_cited(&items, style);
+        let heading = crate::sources::list_heading(style);
+        let plain = format!("{heading}\n\n{}", c::plain(&body));
+        let html = format!("<p style=\"text-align:center\">{heading}</p>{}", body.split("\n\n").map(|p| format!("<p>{}</p>", c::rich(p))).collect::<String>());
+        let ok = crate::platform::set_clipboard_rich(&plain, &html);
+        self.st.lock().last_copy = plain.clone();
+        (ok, plain)
+    }
+
+    /// "Cite your sources": the pages the last answer came from, or an honest "there were none".
+    fn cite_sources(self: &Arc<Self>, text: &str) {
+        use crate::citations as c;
+        let web = self.st.lock().web_sources.clone();
+        let Some((question, pages)) = web else {
+            let (last, was_citation) = {
+                let st = self.st.lock();
+                (st.last_source.clone(), st.reply.0 == "citation")
+            };
+            if let Some(s) = last.filter(|_| was_citation) {
+                let title = if s.title.is_empty() { s.url.clone() } else { s.title.clone() };
+                self.local(text, &format!("The citation is for {title}. Say save that citation to keep it."), &c::plain(&c::cite(&s, &self.cite_style_now())));
+                return;
+            }
+            self.local(text,
+                "That answer came from the AI on this PC, not from a web page, so there's no real source to cite. Say look up, and your question, to get an answer with sources.",
+                "BabySitter only cites pages it actually used. It never makes up an author, title, date or link.");
+            return;
+        };
+        let style = self.cite_style_now();
+        let sources: Vec<c::Source> = pages.iter().map(|(t, u)| crate::sources::from_result(t, u)).collect();
+        let detail = sources.iter().enumerate().map(|(i, s)| format!("{}. {}", i + 1, c::plain(&c::cite(s, &style)))).collect::<Vec<_>>().join("\n\n");
+        let n = sources.len();
+        {
+            let mut st = self.st.lock();
+            st.last_source = sources.first().cloned();
+            st.shown_sources = sources;
+            st.shown_sources_for = question;
+        }
+        let s = format!("That answer used {n} web {}. {} below, in {}. Say save those sources to keep {}.",
+            if n == 1 { "page" } else { "pages" }, if n == 1 { "It's" } else { "They're" }, Self::style_label(&style), if n == 1 { "it" } else { "them" });
+        self.local(text, &s, &format!("{detail}\n\nMade from each page's title and address. Check the author and date before you hand it in."));
+    }
+
+    /// "Save that citation" / "save those sources to my history paper".
+    fn save_sources(self: &Arc<Self>, target: &str, text: &str) {
+        use crate::sources as src;
+        let (shown, shown_for, last, web) = {
+            let st = self.st.lock();
+            (st.shown_sources.clone(), st.shown_sources_for.clone(), st.last_source.clone(), st.web_sources.clone())
+        };
+        let last_was_citation = self.st.lock().reply.0 == "citation";
+        // The pages just listed by "cite your sources" first; then the last web answer's pages; then the last citation.
+        let (sources, question): (Vec<crate::citations::Source>, String) = if !shown.is_empty() {
+            (shown, shown_for)
+        } else if let Some((q, pages)) = web.filter(|_| !last_was_citation) {
+            (pages.iter().map(|(t, u)| src::from_result(t, u)).collect(), q)
+        } else if let Some(s) = last {
+            (vec![s], String::new())
+        } else {
+            self.local(text, "There's nothing to save yet. Say cite this on a web page, or look something up first.", "");
+            return;
+        };
+        let project = if target.trim().is_empty() { src::current_project() } else { src::set_current_project(target) };
+        let added = sources.iter().filter(|s| src::save(s, &project, &question)).count();
+        {
+            let mut st = self.st.lock();
+            st.shown_sources.clear();
+            st.shown_sources_for.clear();
+        }
+        self.changed("sources");
+        let s = match (added, sources.len()) {
+            (0, 1) => format!("That's already saved in {project}."),
+            (0, _) => format!("Those are already saved in {project}."),
+            (1, 1) => format!("Alright, I saved that to {project}."),
+            (a, _) => format!("Alright, I saved {a} {} to {project}.", if a == 1 { "source" } else { "sources" }),
+        };
+        self.local(text, &s, "On the Desk page, under Sources. Say make a works cited when you're ready.");
+    }
+
+    /// The Citation window's Save button: the citation on show, into the current project.
+    pub fn cite_save(&self) -> String {
+        let Some(s) = self.st.lock().last_source.clone() else { return "There is no citation yet.".into() };
+        let project = crate::sources::current_project();
+        let added = crate::sources::save(&s, &project, "");
+        self.changed("sources");
+        if added { format!("Saved to {project}.") } else { format!("Already saved in {project}.") }
     }
 }
