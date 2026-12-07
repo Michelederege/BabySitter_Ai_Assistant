@@ -1242,10 +1242,15 @@ pub fn title_from_window(title: &str) -> String {
     let trim = |s: &str| s.trim_matches(|c| " -|–—".contains(c)).to_string();
     let mut head = trim(&text[..at]);
     let mut changed = true;
+    // The listed browsers plus whatever the Windows default browser is called.
+    let mut names: Vec<String> = BROWSERS.iter().map(|b| b.to_string()).collect();
+    if let Some((_, name)) = crate::platform::default_browser() {
+        names.insert(0, name.to_lowercase());
+    }
     while !head.is_empty() && changed {
         changed = false;
         let lh = head.to_lowercase();
-        'outer: for b in BROWSERS {
+        'outer: for b in &names {
             for sep in [" — ", " – ", " - ", " | "] {
                 let token = format!("{b}{sep}");
                 if lh.starts_with(&token) {

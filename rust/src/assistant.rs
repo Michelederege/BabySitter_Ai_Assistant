@@ -1989,7 +1989,9 @@ impl Assistant {
         // Test runs give a made-up page ("title|address"), so the real browser is never read.
         let fake = std::env::var("BABYSITTER_FAKE_PAGE").ok().and_then(|v| v.split_once('|').map(|(t, u)| crate::screen::BrowserPage { title: t.into(), url: u.into(), browser: "test".into() }));
         let Some(page) = fake.or_else(|| crate::screen::browser_page(&monitors)) else {
-            self.local("citation", "I don't see a browser window. Open the page in DuckDuckGo and ask again.", "");
+            // Name the user's own default browser, not a fixed one.
+            let browser = crate::platform::default_browser().map(|d| d.1).unwrap_or_else(|| "your browser".into());
+            self.local("citation", &format!("I don't see a browser window. Open the page in {browser} and ask again."), "");
             return;
         };
         if page.url.is_empty() {

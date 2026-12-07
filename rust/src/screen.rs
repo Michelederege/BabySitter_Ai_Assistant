@@ -465,8 +465,18 @@ pub fn page_title(window_title: &str) -> String {
         regex::Regex::new(r"(?i)\s+[-—–]\s+(?:DuckDuckGo|Google Chrome|Microsoft\u{200b}?\s*Edge|Mozilla Firefox|Brave|Opera|Vivaldi|Arc)$|\s+and \d+ more pages?$").unwrap()
     });
     let mut title = window_title.to_string();
+    // Whatever the Windows default browser is called, its name comes off the end too.
+    let default_name = crate::platform::default_browser().map(|d| d.1).unwrap_or_default();
     for _ in 0..2 {
         title = TAIL.replace(&title, "").trim().to_string();
+        if !default_name.is_empty() {
+            for sep in [" - ", " — ", " – "] {
+                let tail = format!("{sep}{default_name}");
+                if title.to_lowercase().ends_with(&tail.to_lowercase()) {
+                    title.truncate(title.len() - tail.len());
+                }
+            }
+        }
     }
     title.replace("Personal - Microsoft", "").trim_matches(|c| " -—–".contains(c)).to_string()
 }
@@ -498,6 +508,8 @@ fn browser_windows() -> Vec<(isize, String, String, (i32, i32, i32, i32))> {
     struct Ctx {
         names: std::collections::HashMap<u32, String>,
         found: Vec<(isize, String, String, (i32, i32, i32, i32))>,
+        /// The Windows default browser's program, so any default counts, not only the ones listed.
+        default: String,
     }
     unsafe extern "system" fn each(hwnd: HWND, data: LPARAM) -> BOOL {
         let ctx = &mut *(data.0 as *mut Ctx);
@@ -507,7 +519,7 @@ fn browser_windows() -> Vec<(isize, String, String, (i32, i32, i32, i32))> {
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
         let Some(exe) = ctx.names.get(&pid).cloned() else { return BOOL(1) };
-        if !BROWSERS.contains(&exe.as_str()) {
+        if !BROWSERS.contains(&exe.as_str()) && (ctx.default.is_empty() || exe != ctx.default) {
             return BOOL(1);
         }
         let len = GetWindowTextLengthW(hwnd);
@@ -521,7 +533,8 @@ fn browser_windows() -> Vec<(isize, String, String, (i32, i32, i32, i32))> {
         ctx.found.push((hwnd.0 as isize, exe, String::from_utf16_lossy(&buf[..n as usize]), (r.left, r.top, r.right, r.bottom)));
         BOOL(1)
     }
-    let mut ctx = Ctx { names, found: vec![] };
+    let default = crate::platform::default_browser().map(|d| d.0).unwrap_or_default();
+    let mut ctx = Ctx { names, found: vec![], default };
     unsafe {
         let _ = EnumWindows(Some(each), LPARAM(&mut ctx as *mut Ctx as isize));
     }

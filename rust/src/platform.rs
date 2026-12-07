@@ -223,6 +223,50 @@ pub fn process_name(pid: u32) -> Option<String> {
 
 pub fn foreground_process_name() -> Option<String> { foreground_pid().and_then(process_name) }
 
+/// The Windows default browser for web links: (its program file in lower case, like "duckduckgo.exe", and its name,
+/// like "DuckDuckGo"). Read fresh each time, so changing the default in Windows Settings counts at once.
+pub fn default_browser() -> Option<(String, String)> {
+    #[cfg(windows)]
+    {
+        let prog = reg_string(true, r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice", "ProgId")
+            .or_else(|| reg_string(true, r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice", "ProgId"))?;
+        let command = reg_string(false, &format!(r"{prog}\shell\open\command"), "")?;
+        let exe_path = if let Some(rest) = command.strip_prefix('"') {
+            rest.split('"').next().unwrap_or("").to_string()
+        } else {
+            command.split(".exe").next().map(|s| format!("{s}.exe")).unwrap_or_default()
+        };
+        let exe = std::path::Path::new(&exe_path).file_name()?.to_string_lossy().to_lowercase();
+        if !exe.ends_with(".exe") {
+            return None;
+        }
+        let name = reg_string(false, &format!(r"{prog}\Application"), "ApplicationName")
+            .filter(|n| !n.is_empty() && !n.starts_with('@'))
+            .unwrap_or_else(|| exe.trim_end_matches(".exe").to_string());
+        return Some((exe, name));
+    }
+    #[allow(unreachable_code)]
+    None
+}
+
+/// A text value from the current user's registry (`user`) or from HKEY_CLASSES_ROOT. "" names the default value.
+#[cfg(windows)]
+fn reg_string(user: bool, sub: &str, value: &str) -> Option<String> {
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Registry::*;
+    let root = if user { HKEY_CURRENT_USER } else { HKEY_CLASSES_ROOT };
+    let sub_w = wide(sub);
+    let val_w = wide(value);
+    let mut size: u32 = 0;
+    unsafe {
+        RegGetValueW(root, PCWSTR(sub_w.as_ptr()), PCWSTR(val_w.as_ptr()), RRF_RT_REG_SZ, None, None, Some(&mut size)).ok().ok()?;
+        let mut buf = vec![0u16; (size as usize / 2) + 1];
+        RegGetValueW(root, PCWSTR(sub_w.as_ptr()), PCWSTR(val_w.as_ptr()), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut size)).ok().ok()?;
+        let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        Some(String::from_utf16_lossy(&buf[..end]))
+    }
+}
+
 /// Open a file, folder or web page with its own program. Never a shell line.
 pub fn open_path(target: &str) -> Result<(), String> {
     if crate::paths::opening_blocked() { return Err("Opening is turned off for this run.".into()); }
@@ -345,4 +389,16 @@ pub fn set_clipboard_rich(plain: &str, html: &str) -> bool {
     }
     #[allow(unreachable_code)]
     { let _ = (plain, html); false }
+}
+
+#[cfg(test)]
+mod default_browser_tests {
+    /// Reads this PC's real default browser (read-only). Any default works; it just has to be found.
+    #[test]
+    fn finds_the_default_browser() {
+        let Some((exe, name)) = super::default_browser() else { return };
+        eprintln!("default browser: {exe} ({name})");
+        assert!(exe.ends_with(".exe") && !exe.contains(['\\', '/']), "{exe}");
+        assert!(!name.is_empty());
+    }
 }

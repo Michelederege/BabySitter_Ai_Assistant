@@ -13,6 +13,7 @@ BabySitter uses version numbers like v1.2.3.
 - **Even more phrasings:** "create / make / I need a reminder in 5 minutes", "create a goal to …", "check off / cross off / tick off goal 1", "get rid of goal 1", "what commands can I say". A test now checks about 125 everyday phrasings land on the right command.
 - **The title question doesn't swallow commands.** While it waits for a title, "undo", "stop", "what time is it" or a question are handled as usual; anything else ("check my email later") is the title.
 - **Help** ("what can you do") lists undo, the title question and the new goal commands.
+- **Your default browser, always.** Links already opened through Windows, so in your default browser. Now "cite this" and the Google Doc reader also recognize whatever your Windows default browser is (not only a fixed list), and "open the page in …" names your default instead of always saying DuckDuckGo.
 - **Goals on the Talk page.** The side panel shows up to four open goals and the tally.
 - **Fixed:** the Board's goal list showed each goal's internal code instead of its words, and Done and Remove pointed at the wrong goal.
 
