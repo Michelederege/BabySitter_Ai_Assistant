@@ -65,7 +65,7 @@
           <input id="typed" placeholder="Or type: remind me to stretch at 6" autocomplete="off" spellcheck="true">
           <button class="send" id="b-send" title="Send"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>
         </div>
-        <div class="hint" id="bottom-hint">Type a line and press Enter. Reminders, timers and the time work even with the AI off.</div>
+        <div class="hint" id="bottom-hint">Type a line and press Enter. Reminders, timers and the time work even with the AI off. Ask "what can you do?" for the full list.</div>
       </div>
     </section>
 
@@ -121,10 +121,13 @@
           <textarea id="paper" rows="6" placeholder="Paste text here"></textarea>
           <div class="row" style="margin-top:10px"><button class="btn" data-ask="Fix the grammar in this, and keep my wording: ">Fix grammar</button>
             <button class="btn" data-ask="Make this shorter and clearer: ">Shorter</button><button class="btn" data-ask="Explain this simply: ">Explain</button></div></div>
-        <div class="card"><h2>Look something up</h2><p class="hint">Asked of the model on this PC. Web search comes in a later version.</p>
+        <div class="card"><h2>Look something up</h2><p class="hint">Ask answers from the model on this PC. Search the web uses your own SearXNG, once it's turned on in Settings, Accounts and home.</p>
           <input id="lookup" placeholder="What do you want to know?">
-          <div class="row" style="margin-top:10px"><button class="btn" id="b-lookup">Ask</button></div></div>
-        <div class="card"><h2>Your screen</h2><p class="hint">Reading and watching the screen comes in a later version of the Rust app.</p></div>
+          <div class="row" style="margin-top:10px"><button class="btn" id="b-lookup">Ask</button><button class="btn" id="b-websearch">Search the web</button></div></div>
+        <div class="card"><h2>Your screen</h2><p class="hint">The AI looks at a picture of your screen, kept in memory only and never saved. Turn the AI on first.</p>
+          <div class="row" style="margin-top:10px"><button class="btn" data-say="what's on my screen">What's on my screen?</button>
+            <button class="btn" data-say="read the small text on my screen">Read the small text</button></div>
+          <p class="hint">You can also say "watch my left screen", then ask about it any time.</p></div>
         <div class="card"><h2>Find a file</h2><p class="hint">Searches Documents, Desktop, Downloads, Pictures, Music and Videos by name. Nothing is opened.</p>
           <input id="findq" placeholder="Part of the file name, like: essay pdf">
           <div class="row" style="margin-top:10px"><button class="btn" id="b-find">Find</button></div></div>
@@ -194,15 +197,14 @@
             <p class="hint" id="packs-note">Each file is checked against its fingerprint before it is kept.</p>
             <h3>HEARING</h3>
             <div class="field"><label>Speech recognition engine</label><select id="hear-pick">
-              <option value="parakeet">Parakeet (accurate hearing)</option><option value="moonshine">Moonshine (fast hearing)</option>
-              <option value="whisper">Whisper (the Python app only; Parakeet or Moonshine hears here)</option></select>
+              <option value="parakeet">Parakeet (accurate hearing)</option><option value="moonshine">Moonshine (fast hearing)</option></select>
               <p class="hint" id="hear-engine-note"></p></div>
             <h3>MICROPHONE</h3>
             <div class="field"><label>Microphone</label><select id="mic-pick"></select></div>
             <p class="hint" id="hear-note"></p>
             <h3>KEYWORD</h3>
             <label class="check"><input type="checkbox" data-set="keyword_listening">Listen for the keyword while the AI is on</label>
-            <div class="field"><label>Keyword</label><input data-set-text="keyword" placeholder="baby sitter"></div>
+            <div class="field"><label>Keyword (the name you call me by)</label><input data-set-text="keyword" placeholder="kari"></div>
             <p class="hint" id="keyword-note">Say it, then your question, without touching anything. The name you gave BabySitter works too. Everything is heard on this PC.</p>
             <h3>LISTENING EXTRAS</h3>
             <p class="hint">These stay off until you turn them on. Silero is used only when its file is already in your BabySitter folder. Otherwise a quiet-versus-loud check on the processor is used. None of this uses the graphics card.</p>
@@ -228,7 +230,7 @@
             <div class="field"><label>How was that last reply?</label>
               <div class="row"><button class="btn" data-rate="shorter">shorter</button><button class="btn" data-rate="longer">longer</button><button class="btn" data-rate="warmer">warmer</button><button class="btn" data-rate="cooler">cooler</button><button class="btn" data-rate="just right">just right</button></div>
               <p class="hint" id="rate-note">Used the next time the AI turns on.</p></div>
-            <div class="field"><label>The name you call me by</label><input data-set-text="keyword" placeholder="kari"><p class="hint">Dropped from the start of a typed line, as it is when spoken.</p></div>
+            <p class="hint">The word that wakes me (the keyword) is set in Voice and hearing, under Keyword.</p>
           </section>
           <section data-s="games">
             <h2>Games</h2>
@@ -285,10 +287,11 @@
             <h2>Alerts and quiet hours</h2>
             <label class="check"><input type="checkbox" data-set="alerts_when_off">Say reminders even while the AI is off</label>
             <label class="check"><input type="checkbox" data-set="quiet_hours">Quiet hours</label>
+            <p class="hint">During quiet hours the AI won't turn on and reminders stay silent. Use the 24-hour clock, like 22:00 to 07:00.</p>
             <div class="row"><span>From</span><input data-set-text="quiet_start" style="width:90px" placeholder="22:00"><span>to</span><input data-set-text="quiet_end" style="width:90px" placeholder="07:00"></div>
             <div class="field"><label>Emergency stop key</label><input data-set-text="emergency_hotkey"></div>
             <div class="field"><label>Turn-on key</label><input data-set-text="power_on_hotkey"></div>
-            <p class="hint" id="hotkey-note"></p>
+            <p class="hint" id="hotkey-note">These keys work anywhere in Windows, even when BabySitter is hidden. Write them like Ctrl+Alt+F12. The emergency stop key stops talking and unloads the AI right away.</p>
           </section>
           <section data-s="privacy">
             <h2>Privacy and data</h2>
@@ -311,9 +314,9 @@
           <section data-s="updates">
             <h2>Updates and setup</h2>
             <p>BabySitter <span id="ver"></span>, the Rust version.</p>
-            <div class="row"><button class="btn" id="b-upd-check" title="Reads Origin main (or GitHub Releases). Nothing is changed.">Check for updates</button>
+            <div class="row"><button class="btn" id="b-upd-check" title="Only looks. Nothing is changed until you say yes.">Check for updates</button>
               <button class="btn primary" id="b-upd-go" style="display:none">Update BabySitter</button></div>
-            <p class="hint" id="upd-note">With the BabySitter folder on this PC, updates come from Origin main and are built here. Otherwise GitHub Releases is checked, and a download is kept only if its SHA-256 fingerprint matches.</p>
+            <p class="hint" id="upd-note">Checks for a newer BabySitter. A download is kept only if its fingerprint matches, and nothing changes until you say yes.</p>
             <p class="hint">Ollama is checked each time BabySitter opens.</p>
             <p class="hint" id="ollama-ver"></p>
             <div class="row"><button class="btn danger" id="b-quit">Quit BabySitter</button></div>

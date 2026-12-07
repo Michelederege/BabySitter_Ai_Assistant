@@ -203,7 +203,8 @@ $("b-details").onclick = () => {
 $("b-pin").onclick = () => invoke("pin_reply");
 $("b-copy").onclick = async () => {
   const text = [lastReply.spoken, lastReply.detail].filter(Boolean).join("\n\n");
-  if (text && (await invoke("copy_text", { text }))) toast("Copied.");
+  if (!text) { toast("Nothing to copy yet."); return; }
+  toast((await invoke("copy_text", { text })) ? "Copied. Paste it anywhere with Ctrl+V." : "Couldn't reach the clipboard. Try again.");
 };
 $("b-copy-all").onclick = async () => {
   const n = await invoke("copy_conversation");
@@ -305,15 +306,25 @@ document.querySelectorAll("[data-ask]").forEach((b) => (b.onclick = () => {
   go("talk");
   invoke("send_line", { text: b.dataset.ask + t });
 }));
-$("b-lookup").onclick = () => { const q = $("lookup").value.trim(); if (q) { go("talk"); invoke("send_line", { text: q }); } };
-$("b-find").onclick = () => { const q = $("findq").value.trim(); if (q) { go("talk"); invoke("send_line", { text: "find " + q }); } };
+const askFrom = (box, prefix) => {
+  const q = $(box).value.trim();
+  if (!q) { toast("Type something first."); $(box).focus(); return; }
+  go("talk");
+  invoke("send_line", { text: prefix + q });
+};
+$("b-lookup").onclick = () => askFrom("lookup", "");
+$("b-websearch").onclick = () => askFrom("lookup", "search the web for ");
+$("lookup").addEventListener("keydown", (e) => { if (e.key === "Enter") $("b-lookup").click(); });
+$("b-find").onclick = () => askFrom("findq", "find ");
+$("findq").addEventListener("keydown", (e) => { if (e.key === "Enter") $("b-find").click(); });
+document.querySelectorAll("[data-say]").forEach((b) => (b.onclick = () => { go("talk"); invoke("send_line", { text: b.dataset.say }); }));
 
 // ---- memory -----------------------------------------------------------------------
 document.querySelectorAll("#mem-tabs .seg").forEach((b) => (b.onclick = () => {
   document.querySelectorAll("#mem-tabs .seg").forEach((x) => x.classList.toggle("active", x === b));
   for (const t of ["about", "history", "journal"]) $("mem-" + t).style.display = b.dataset.t === t ? "block" : "none";
   if (b.dataset.t === "history") loadSessions();
-  if (b.dataset.t === "journal") loadJournal(0);
+  if (b.dataset.t === "journal") { loadJournal(0); journalButton(); }
 }));
 async function loadFacts() {
   const facts = await invoke("list_items", { name: "memory.json" });
@@ -365,7 +376,15 @@ async function loadJournal(offset) {
   $("journal").textContent = d.speech + (d.detail ? "\n\n" + d.detail : "");
 }
 document.querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => loadJournal(+b.dataset.day)));
-$("b-jpause").onclick = () => invoke("send_line", { text: "pause the journal" });
+async function journalButton() {
+  const st = await invoke("app_state");
+  $("b-jpause").textContent = st.journal_paused ? "Resume the journal" : "Pause the journal";
+  $("b-jpause").dataset.paused = st.journal_paused ? "1" : "";
+}
+$("b-jpause").onclick = async () => {
+  await invoke("send_line", { text: $("b-jpause").dataset.paused ? "resume the journal" : "pause the journal" });
+  setTimeout(journalButton, 300);
+};
 
 // ---- settings ------------------------------------------------------------------------
 document.querySelectorAll("#snav .nav").forEach((n) => (n.onclick = () => {
@@ -490,7 +509,7 @@ function refresh(what) {
   if (what === "today" || what === "schedule") loadAgenda();
   if (what === "memory") { loadFacts(); }
   if (what === "history" && $("mem-history").style.display !== "none") loadSessions();
-  if (what === "journal" && $("mem-journal").style.display !== "none") loadJournal(0);
+  if (what === "journal" && $("mem-journal").style.display !== "none") { loadJournal(0); journalButton(); }
   if (what === "settings" || what === "voice") loadSettings();
 }
 

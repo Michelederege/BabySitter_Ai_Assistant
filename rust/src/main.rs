@@ -141,6 +141,7 @@ fn app_state(s: State<Shared>) -> Value {
         "keyword_missing": keyword::missing().unwrap_or_default(),
         "keyword_running": keyword::running(),
         "thinking": s.a.busy(),
+        "journal_paused": s.a.ctl.journal_paused.load(std::sync::atomic::Ordering::SeqCst),
         "version": env!("CARGO_PKG_VERSION"),
         "data_dir": paths::data_dir().to_string_lossy(),
     })
@@ -394,6 +395,33 @@ fn set_setting(app: AppHandle, s: State<Shared>, key: String, value: Value) -> R
         "keep_off_game_cores" => ctl.set_core_avoidance(value.as_bool().unwrap_or(false)),
         "context_tokens" => ctl.set_context(value.as_u64().unwrap_or(0) as u32),
         "uncensored_model" => ctl.set_uncensored(value.as_bool().unwrap_or(false)),
+        "quiet_start" | "quiet_end" => {
+            let raw = value.as_str().unwrap_or("").trim().to_string();
+            let t = quiet::parse_hhmm(&raw).map_err(|_| format!("\"{raw}\" isn't a time I can use. Write it like 22:00 or 07:00 (24-hour clock)."))?;
+            let clean = t.format("%H:%M").to_string();
+            {
+                let mut st = ctl.settings.lock();
+                if key == "quiet_start" { st.quiet_start = clean.clone(); } else { st.quiet_end = clean.clone(); }
+            }
+            ctl.save();
+            String::new()
+        }
+        "emergency_hotkey" | "power_on_hotkey" => {
+            let raw = value.as_str().unwrap_or("").trim().to_string();
+            hotkeys::parse_hotkey(&raw).map_err(|e| format!("{e} Write it like Ctrl+Alt+F12."))?;
+            let (e, p) = {
+                let st = ctl.settings.lock();
+                if key == "emergency_hotkey" { (raw, st.power_on_hotkey.clone()) } else { (st.emergency_hotkey.clone(), raw) }
+            };
+            let problems = winhotkey::apply(&e, &p)?;
+            {
+                let mut st = ctl.settings.lock();
+                st.emergency_hotkey = e;
+                st.power_on_hotkey = p;
+            }
+            ctl.save();
+            if problems.is_empty() { "Saved. The key works now.".into() } else { problems.join(" ") }
+        }
         "home_url" => {
             let raw = value.as_str().unwrap_or("").trim().to_string();
             let clean = if raw.is_empty() { String::new() } else { home::clean_base_url(&raw)? };
@@ -420,15 +448,7 @@ fn set_setting(app: AppHandle, s: State<Shared>, key: String, value: Value) -> R
             if key == "hearing_engine" {
                 hearing::choose(&ctl.settings.lock().hearing_engine.clone());
             }
-            if key == "emergency_hotkey" || key == "power_on_hotkey" {
-                let (e, p) = {
-                    let st = ctl.settings.lock();
-                    (st.emergency_hotkey.clone(), st.power_on_hotkey.clone())
-                };
-                winhotkey::apply(&e, &p)?.join(" ")
-            } else {
-                String::new()
-            }
+            String::new()
         }
     };
     let _ = app.emit("changed", "settings");

@@ -508,7 +508,13 @@ impl Assistant {
                 }
                 return;
             }
-            self.set_reply(text, "The AI is off.", "Turn it on first. Nothing was sent.");
+            if state == "game" {
+                self.set_reply(text, "Game mode is on, so the AI is resting to keep the graphics card free.",
+                    "Press \"Load the brain again\" at the bottom, then ask again. Reminders, timers and the time still work. Nothing was sent.");
+            } else {
+                self.set_reply(text, "The AI needs you before it can answer.",
+                    "Press \"Turn the AI on\" at the bottom to try again. If it fails again, Settings, This PC shows what went wrong. Nothing was sent.");
+            }
             return;
         }
         // Lethal appliance internals get BabySitter's own answer, never a model's.

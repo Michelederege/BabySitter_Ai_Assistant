@@ -1729,3 +1729,24 @@ mod parity {
         assert!(bad.is_empty(), "{} of {} cases differ", bad.len(), cases.len());
     }
 }
+
+#[cfg(test)]
+mod button_phrases {
+    use super::*;
+
+    /// Every line a button on the page sends must reach the right action.
+    #[test]
+    fn every_button_line_is_understood() {
+        let kind = |t: &str| match_quick_command(t).map(|q| q.kind).unwrap_or_default();
+        assert_eq!(kind("what's on my screen"), "screen");
+        assert_eq!(kind("read the small text on my screen"), "screen_text");
+        assert_eq!(kind("pause the journal"), "journal_pause");
+        assert_eq!(kind("resume the journal"), "journal_resume");
+        assert_eq!(kind("find essay pdf"), "find");
+        assert_eq!(kind("weekly review"), "weekly");
+        assert!(kind("remind me at 6 to stretch").starts_with("remind"), "{}", kind("remind me at 6 to stretch"));
+        let web = crate::intents::match_tool("search the web for cheap 12v power supplies");
+        assert!(match_quick_command("search the web for cheap 12v power supplies").is_none());
+        assert_eq!(web.map(|w| w.query), Some("cheap 12v power supplies".to_string()));
+    }
+}
