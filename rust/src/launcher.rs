@@ -11,16 +11,17 @@ pub const FILE: &str = "programs.json";
 
 fn squash(t: &str) -> String { t.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect() }
 
-/// Where a program you already have is, if it's on this PC: PCBMap's desktop shortcut.
-fn known() -> Vec<(&'static str, PathBuf)> {
+/// Programs you already have, when they are on this PC: PCBMap (its desktop shortcut) and Circuit Lab.
+/// Each comes with other names you might say for it.
+fn known() -> Vec<(&'static str, &'static str, PathBuf)> {
     let home = crate::paths::home_dir();
     let mut out = vec![];
     for desk in [home.join("OneDrive").join("Desktop"), home.join("Desktop")] {
         let p = desk.join("PCBMap.lnk");
-        if p.is_file() { out.push(("PCBMap", p)); break; }
+        if p.is_file() { out.push(("PCBMap", "PCB mapper, PCB map, PCB component lab", p)); break; }
     }
-    let lab = home.join("Projects").join("circuit-lab").join("Circuit Lab.exe");
-    if lab.is_file() { out.push(("Circuit Lab", lab)); }
+    let lab = home.join("Projects").join("circuit-lab").join("target").join("release").join("circuit-lab.exe");
+    if lab.is_file() { out.push(("Circuit Lab", "circuit simulator, circuit sim, simulator", lab)); }
     out
 }
 
@@ -28,11 +29,11 @@ fn known() -> Vec<(&'static str, PathBuf)> {
 pub fn list() -> Vec<Item> {
     let mut items = load_list(FILE);
     let seeded: Vec<String> = items.iter().map(|i| get(i, "seeded")).filter(|s| !s.is_empty()).collect();
-    for (name, path) in known() {
+    for (name, also, path) in known() {
         // Each known program is added once; if you remove it, it stays removed.
         if seeded.iter().any(|s| s == name) { continue; }
         if items.iter().any(|i| squash(&get(i, "name")) == squash(name)) { continue; }
-        items.push(add_item(FILE, &[("name", json!(name)), ("path", json!(path.to_string_lossy())), ("seeded", json!(name))]));
+        items.push(add_item(FILE, &[("name", json!(name)), ("also", json!(also)), ("path", json!(path.to_string_lossy())), ("seeded", json!(name))]));
     }
     items
 }
@@ -66,7 +67,10 @@ pub fn command(text: &str) -> Option<crate::commands::QuickCommand> {
     let c = rx(r"^(?:please |can you |could you )?(?:open|launch|start|run|bring up|pull up|fire up|load)(?: up)? (?:the |my |up )?(.+?)(?: (?:app|application|program))?(?: (?:for me|please|now))?$").search(t)?;
     let said = squash(crate::pyre::gs(&c, 1));
     if said.is_empty() { return None; }
-    let hit = shown().into_iter().find(|i| squash(&get(i, "name")) == said)?;
+    // "open the scope app" is "scope" here; a program named "Scope App" still matches.
+    let heard = [said.clone(), format!("{said}app"), format!("{said}application"), format!("{said}program")];
+    let names = |i: &Item| std::iter::once(get(i, "name")).chain(get(i, "also").split(',').map(str::to_string).collect::<Vec<_>>());
+    let hit = shown().into_iter().find(|i| names(i).any(|n| { let n = squash(&n); !n.is_empty() && heard.contains(&n) }))?;
     Some(crate::commands::QuickCommand::new("launch").detail(&get(&hit, "id")))
 }
 
@@ -102,5 +106,11 @@ mod tests {
         assert!(launch(&id).unwrap_err().contains("turned off"));
         remove(&id);
         assert!(command("open circuit lab test").is_none());
+        // Other names for a program work too.
+        let tool = add_item(FILE, &[("name", json!("Bench Tool")), ("also", json!("bench helper, scope app")), ("path", json!(exe.to_string_lossy()))]);
+        for said in ["open bench tool", "open the bench helper", "start scope app"] {
+            assert_eq!(command(said).map(|q| q.detail), Some(get(&tool, "id")), "{said}");
+        }
+        assert!(command("open bench").is_none());
     }
 }
