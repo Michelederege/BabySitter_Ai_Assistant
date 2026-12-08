@@ -222,8 +222,16 @@ impl Assistant {
             .spawn(move || loop {
                 std::thread::sleep(Duration::from_millis(1000));
                 let Some(me) = tick.upgrade() else { break };
-                me.check_reminders();
-                me.account_tick();
+                // One bad moment (a damaged reminder, an odd answer from an account) must not end this
+                // loop: it used to stop every reminder and alarm until BabySitter was restarted.
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    me.check_reminders();
+                    me.account_tick();
+                }));
+                if r.is_err() {
+                    crate::logsetup::error("The reminder check failed once; it carries on.");
+                    std::thread::sleep(Duration::from_secs(5));
+                }
             })
             .ok();
         me
@@ -605,13 +613,15 @@ impl Assistant {
             crate::voice::allow_natural();
             self.sync_keyword();
             let queued = std::mem::take(&mut self.st.lock().queued_after_load);
-            if !queued.is_empty() {
+            let had_queued = !queued.is_empty();
+            if had_queued {
                 let me = self.clone();
                 std::thread::spawn(move || me.send_heard(&queued, true));
             }
             let linked = { let st = self.ctl.settings.lock(); st.google_enabled || st.microsoft_enabled };
             let first = !std::mem::replace(&mut self.st.lock().google_notified, true);
-            if linked && first && self.st.lock().queued_after_load.is_empty() {
+            // A question that waited for the model goes first; the mail check doesn't talk over its answer.
+            if linked && first && !had_queued {
                 self.start_google("both", false, true, false);
             }
             self.st.lock().google_poll_at = Some(Instant::now());
@@ -1163,12 +1173,15 @@ impl Assistant {
                 self.speak(&s);
             }
             "request_remove" => {
-                let (items, gone) = crate::wishlist::remove_number(load_list(crate::wishlist::FILE), q.seconds);
-                let s = match gone {
-                    None => format!("There's no request number {}.", q.seconds),
-                    Some(g) => {
-                        let _ = save_list(crate::wishlist::FILE, &items);
-                        format!("Removed: {}.", get(&g, "text"))
+                let s = {
+                    let _one = crate::deskstore::hold();
+                    let (items, gone) = crate::wishlist::remove_number(load_list(crate::wishlist::FILE), q.seconds);
+                    match gone {
+                        None => format!("There's no request number {}.", q.seconds),
+                        Some(g) => {
+                            let _ = save_list(crate::wishlist::FILE, &items);
+                            format!("Removed: {}.", get(&g, "text"))
+                        }
                     }
                 };
                 self.changed("requests");
@@ -1506,8 +1519,12 @@ impl Assistant {
 
     fn apply_goal(self: &Arc<Self>, q: &QuickCommand, text: &str) {
         let last = self.st.lock().goal_last.clone();
-        let turn = crate::goals::apply_spoken(&load_list("goals.json"), q, &last);
-        let _ = save_list("goals.json", &turn.items);
+        let turn = {
+            let _one = crate::deskstore::hold();
+            let turn = crate::goals::apply_spoken(&load_list("goals.json"), q, &last);
+            let _ = save_list("goals.json", &turn.items);
+            turn
+        };
         {
             let mut s = self.st.lock();
             s.goal_last = turn.last_id.clone();
@@ -1532,6 +1549,7 @@ impl Assistant {
     }
 
     pub fn save_request(&self, text: &str) -> bool {
+        let _one = crate::deskstore::hold();
         let (items, added) = crate::wishlist::add(load_list(crate::wishlist::FILE), text, Local::now().date_naive());
         let _ = save_list(crate::wishlist::FILE, &items);
         self.changed("requests");
@@ -1727,11 +1745,13 @@ impl Assistant {
         };
         if let Some(u) = soft.filter(|u| now <= u.until) {
             if u.reopen_goal {
-                crate::deskstore::update_item("goals.json", &u.id, &[("done", json!(""))]);
-                let total = crate::goals::set_completed_count(crate::goals::completed_count() - 1);
+                // The tally only goes down when the goal is still there to reopen; a goal removed in
+                // the meantime used to take a completion off the count anyway.
+                let reopened = crate::deskstore::update_item("goals.json", &u.id, &[("done", json!(""))]);
+                let total = if reopened { crate::goals::set_completed_count(crate::goals::completed_count() - 1) } else { crate::goals::completed_count() };
                 self.changed("goals");
                 let name = load_list("goals.json").iter().find(|g| get(g, "id") == u.id).map(|g| get(g, "text")).unwrap_or_default();
-                let s = format!("Alright, I undid that. {} is open again.", crate::goals::capital(&name));
+                let s = if reopened { format!("Alright, I undid that. {} is open again.", crate::goals::capital(&name)) } else { "That goal was removed already, so there's nothing to reopen.".to_string() };
                 self.local("undo", &s, &format!("Goals completed: {total}"));
                 return;
             }
@@ -1826,7 +1846,7 @@ impl Assistant {
     /// Say a saved reminder once its time has come. Runs every second.
     fn check_reminders(self: &Arc<Self>) {
         let now = Local::now();
-        let mut items = load_list("schedule.json");
+        let items = load_list("schedule.json");
         self.emit("countdown", json!(crate::deskstore::next_reminder_line(&items, now)));
         if self.is_speaking() {
             return;
@@ -1846,7 +1866,6 @@ impl Assistant {
             }
         }
         let Some((i, moment)) = pending else { return };
-        items[i].insert("fired".into(), json!("yes"));
         let id = get(&items[i], "id");
         {
             let mut st = self.st.lock();
@@ -1857,8 +1876,10 @@ impl Assistant {
                 st.timer_id.clear();
             }
         }
-        if let Err(e) = save_list("schedule.json", &items) {
-            self.ctl.remember(&format!("The reminder was said, but marking it done didn't save ({e})."));
+        // Only this reminder changes: the list read above may already be older than the file
+        // (a reminder added or removed meanwhile), so it is never written back whole.
+        if !crate::deskstore::update_item("schedule.json", &id, &[("fired", json!("yes"))]) {
+            self.ctl.remember("The reminder was said, but marking it done didn't save.");
         }
         self.changed("schedule");
         let mut s = PhraseBook::ring_line(&get(&items[i], "text"));
@@ -2913,8 +2934,8 @@ impl Assistant {
                     speech = p.clone();
                 }
             }
-            if speech.starts_with("New from Google") {
-                crate::accounts::save_seen(&updated);
+            if speech.starts_with("New from ") {
+                crate::accounts::save_seen_keeping(&updated, &inbox.fresh_ids);
                 me.account_note(&speech);
                 me.set_reply("google", &speech, "Read only. The tokens stay out of the log.");
                 if off_alert && me.ctl.state() != "on" {

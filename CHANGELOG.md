@@ -2,6 +2,26 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## Unreleased — Bug sweep
+
+- **Turning the AI on while Ollama is already running works.** If Ollama was already open (its own tray app, or left over from before), the On button asked "use it or restart it?" in a box with no buttons that worked, so the AI could not be turned on at all. The question now has working buttons: "Use it as it is" or "Restart it under BabySitter". The window also comes forward for this and the other questions that need an answer.
+- **A double click on On loads the model once.** Two quick clicks (or a click and a voice command) could both get past the "already working on it" check and load the model twice. The same went for reloading and for game mode.
+- **Turning the AI off asks about Ollama's tray app again.** The Off button, the tray menu and "turn off the AI" now ask whether to close Ollama's own tray app or leave it running, as the old app did, and both answers work.
+- **Notes added on the Board show the right time.** A note added with the Add button was stamped in world time (UTC), hours off from your clock. It now uses your local time, like notes made by voice.
+- **Nothing is lost when two changes land at once.** Reminders, notes, goals and memories are saved by reading the whole list and writing it back. If two changes happened at the same moment (a reminder ringing while you add one), one could be lost, and a reminder could even ring twice. Changes now take turns.
+- **A queued question isn't followed by a second greeting.** When the AI finished starting with a question waiting, it asked the question and then also said its linked-accounts summary over the top.
+- **Long answers aren't cut off at 3 minutes.** A slow, thought-through answer that was still arriving was stopped after 3 minutes in total (10 in game mode). Now it is only stopped when the model goes completely silent for that long.
+- **Bad settings say so.** Typing a setting BabySitter can't use (a SearXNG port like 99999, an unknown keyword) used to quietly put a default in its place. It now says what was wrong and that nothing was changed.
+- **Keyword listening recovers over a long evening.** Three microphone hiccups in total, hours apart (a Bluetooth headset reconnecting), turned keyword listening off for good. Now only three failures in a row do. A crash inside the listener counts as one of those failures, so it starts again instead of going deaf while the screen still says it's listening.
+- **New-mail alerts don't repeat.** After about 200 alerts, a current email or event could drop off the "already announced" list and be announced again at every check. Items still showing are always kept on it. Outlook items are announced as "New from Outlook", not "New from Google".
+- **Hearing and voices load once.** Turning the AI on and pressing Talk at once could load the speech recognizer twice and keep an extra copy in memory. A question asked in the first 20 seconds after turning the AI on could start a second natural-voice helper, holding up to about 4 GB more of the graphics card until the AI was turned off. Heart and Sarah could also be loaded twice at once.
+- **Big downloads can finish on a slow connection.** Voice and hearing packs were cut off after 30 minutes in total, so a big pack on a slow connection never finished. A download now gives up only when the connection stalls for 2 minutes.
+- **Goals count once.** Clicking Mark done twice quickly counted the same goal twice in the tally. Undoing a goal that was removed in the meantime lowered the tally anyway; now it says there's nothing to reopen.
+- **Recording your own voice.** A second click started a second countdown that reported "did not record" over the real recording, and a Stop pressed earlier could end the next recording after a second. Talk now waits until the recording finishes, instead of taking the microphone.
+- **Updates actually install.** After "Update BabySitter" downloaded or built the new version, a small helper is meant to wait for BabySitter to close, swap in the new version and open it again. Windows ended that helper the moment BabySitter closed, together with Ollama and the other programs BabySitter starts, so the old version always came back (or nothing opened at all). The helper now runs on its own.
+- **Reminders keep ringing after a hiccup.** The once-a-second check for reminders and new mail stopped for good if anything in it ever went wrong once (a damaged reminder, an odd answer from an account), and no reminder or alarm rang again until BabySitter was restarted. It now notes the problem in the log and carries on.
+- **The PC scan sees every startup program.** One unusually long startup entry ended the list, so the programs after it were never checked.
+
 ## Unreleased — The AI keeps working while you game, and commands checked
 
 - **Game mode uses system memory (on by default).** On a PC with 48 GB or more, the AI runs from system memory while a game is running, instead of squeezing into what's left of the graphics card. Your game keeps the whole graphics card, and the AI stays at the level you picked, Expert included, just slower. At least 6 GB of memory is always kept free for the game and Windows. Turn it off in Settings › Games to go back to the small graphics-card-only model.

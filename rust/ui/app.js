@@ -251,7 +251,10 @@ $("b-addnote").onclick = async () => {
   const text = await dialog("Add a note", "It goes on the Board and stays on this PC.", [["Cancel", null], ["Add", "@input", true]], "");
   if (!text || !text.trim()) return;
   const first = text.trim().split("\n")[0].slice(0, 60);
-  invoke("list_add", { name: "pins.json", fields: { title: first, body: text.trim(), kind: "note", pinned: new Date().toISOString().slice(0, 16) } })
+  // Local time, like pins made by voice (toISOString would be UTC, hours off).
+  const d = new Date(), two = (n) => String(n).padStart(2, "0");
+  const pinned = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
+  invoke("list_add", { name: "pins.json", fields: { title: first, body: text.trim(), kind: "note", pinned } })
     .catch((e) => toast(e));
 };
 let goalTotalShown = null;
@@ -579,13 +582,26 @@ listen("confirm_old_version", async (msg) => {
   const ok = await dialog("Ollama is older than expected", msg, [["Cancel", false], ["Start anyway", true, true]]);
   if (ok) invoke("power", { action: "on_anyway" });
 });
-listen("ollama_offer", () => dialog("Ollama isn't installed", "BabySitter answers with Ollama, a free program that runs the model on this PC. Install it from ollama.com, then press Turn the AI on again.", [["Okay", null, true]]));
+// Ollama is already running (its own tray app started it). Ask once, then turn on with the answer.
+listen("ollama_offer", async () => {
+  const choice = await dialog("Ollama is already running",
+    "Ollama's own tray app started it, so BabySitter's settings are not on: the this-PC-only address, the smaller memory cache, and cloud models off. Restart it under BabySitter so they apply? Using it as it is works, without them.",
+    [["Cancel", null], ["Use it as it is", "use"], ["Restart it under BabySitter", "restart", true]]);
+  if (choice === "restart") invoke("power", { action: "on_restart" });
+  else if (choice === "use") invoke("power", { action: "on_use" });
+});
 listen("game_offer", async (game) => {
   const ok = await dialog("A game started", `${game} is running. Switch to Game mode so the graphics card is free?`, [["Not now", false], ["Game mode", true, true]]);
   if (ok) invoke("power", { action: "game" });
 });
 listen("reload_offered", (on) => { if (on) toast("The new brain size is used the next time the model loads. Turn the AI off and on to switch now."); });
-listen("tray_prompt", (msg) => toast(msg, 12000));
+// Off unloaded the models, but Ollama's own tray app is still running: close it, or leave it.
+listen("tray_prompt", async (msg) => {
+  const choice = await dialog("Ollama's tray app is running",
+    msg + "\n\nLeave it running keeps that copy as it is. BabySitter's settings (this PC only, the smaller cache, cloud models off) do not apply to it.",
+    [["Leave it running", "leave"], ["Close the tray app", "close", true]]);
+  invoke("power", { action: choice === "close" ? "off_close" : "off_leave" });
+});
 
 // Escape stops talking; Ctrl+L focuses the typing line.
 document.addEventListener("keydown", (e) => {

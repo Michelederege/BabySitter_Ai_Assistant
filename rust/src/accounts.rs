@@ -1065,9 +1065,13 @@ pub fn spoken(inbox: &Inbox, lead: &str, only_kind: &str) -> String {
 pub fn fresh_lines(ids: &[String], titles: &[String], seen: &std::collections::BTreeSet<String>) -> (String, std::collections::BTreeSet<String>) {
     let mut updated = seen.clone();
     let mut new = vec![];
+    let mut outlook = 0;
     for (id, t) in ids.iter().zip(titles) {
         if id.is_empty() || updated.contains(id) {
             continue;
+        }
+        if id.starts_with("Outlook:") {
+            outlook += 1;
         }
         new.push(t.clone());
         updated.insert(id.clone());
@@ -1075,7 +1079,9 @@ pub fn fresh_lines(ids: &[String], titles: &[String], seen: &std::collections::B
     if new.is_empty() {
         return (String::new(), updated);
     }
-    (format!("New from Google: {}.", new.iter().take(3).cloned().collect::<Vec<_>>().join("; ")), updated)
+    // Outlook items used to be announced as "New from Google" too.
+    let from = if outlook == 0 { "Google" } else if outlook == new.len() { "Outlook" } else { "your accounts" };
+    (format!("New from {from}: {}.", new.iter().take(3).cloned().collect::<Vec<_>>().join("; ")), updated)
 }
 
 /// The linked accounts as the settings say (Google only when it is on).
@@ -1113,10 +1119,41 @@ pub fn load_seen() -> std::collections::BTreeSet<String> {
         .unwrap_or_default()
 }
 
-pub fn save_seen(seen: &std::collections::BTreeSet<String>) {
-    let kept: Vec<&String> = seen.iter().collect();
-    let kept = &kept[kept.len().saturating_sub(200)..];
+pub fn save_seen(seen: &std::collections::BTreeSet<String>) { save_seen_keeping(seen, &[]) }
+
+/// Keep at most 200 ids, and always the ones the last read still showed. The list was cut by
+/// alphabetical order before, so once it passed 200 a current email or event could fall off it
+/// and be announced as new again at every check.
+pub fn save_seen_keeping(seen: &std::collections::BTreeSet<String>, current: &[String]) {
+    let mut kept: Vec<&String> = current.iter().filter(|id| !id.is_empty() && seen.contains(*id)).collect();
+    for id in seen {
+        if kept.len() >= 200 {
+            break;
+        }
+        if !kept.contains(&id) {
+            kept.push(id);
+        }
+    }
+    kept.truncate(200);
     let _ = crate::paths::write_json(&seen_path(), &json!(kept));
+}
+
+#[cfg(test)]
+mod seen_list {
+    #[test]
+    fn current_items_are_never_dropped() {
+        let _env = crate::testenv::private();
+        let old: std::collections::BTreeSet<String> = (0..300).map(|i| format!("a{i:03}")).collect();
+        let mut all = old.clone();
+        all.insert("zzz-current".into());
+        super::save_seen_keeping(&all, &["zzz-current".to_string()]);
+        let back = super::load_seen();
+        assert_eq!(back.len(), 200);
+        assert!(back.contains("zzz-current"), "the item still showing must stay remembered");
+        let (speech, _) = super::fresh_lines(&["zzz-current".into()], &["Chem lab".into()], &back);
+        assert!(speech.is_empty(), "a current item is never announced twice: {speech}");
+        let _ = std::fs::remove_file(super::seen_path());
+    }
 }
 
 #[cfg(test)]

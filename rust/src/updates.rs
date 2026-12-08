@@ -315,9 +315,27 @@ fn hand_over(staged: &Path, to_version: &str) -> Result<(), String> {
     std::fs::write(&manifest, serde_json::to_string_pretty(&plan).unwrap()).map_err(|e| e.to_string())?;
     let helper = updates_dir().join("finish-update.exe");
     std::fs::copy(staged, &helper).map_err(|e| format!("The update helper could not be prepared ({e})."))?;
-    let mut cmd = crate::platform::hidden(&helper.to_string_lossy());
-    cmd.args(["--finish-update", &manifest.to_string_lossy()]).current_dir(updates_dir());
-    crate::platform::spawn_hidden(&mut cmd).map_err(|e| format!("The update helper could not start ({e})."))?;
+    // The helper must outlive this window: it does its work after BabySitter closes. It used to be
+    // tied to BabySitter like Ollama is (spawn_hidden), so Windows ended it the moment BabySitter
+    // closed and the new version was never put in place. It is started on its own, and outside any
+    // job BabySitter itself was started in, when Windows allows that.
+    let start = |flags: u32| {
+        let mut cmd = std::process::Command::new(&helper);
+        cmd.args(["--finish-update", &manifest.to_string_lossy()]).current_dir(updates_dir());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(flags);
+        }
+        #[cfg(not(windows))]
+        let _ = flags;
+        cmd.spawn()
+    };
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+    start(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB)
+        .or_else(|_| start(CREATE_NO_WINDOW))
+        .map_err(|e| format!("The update helper could not start ({e})."))?;
     Ok(())
 }
 

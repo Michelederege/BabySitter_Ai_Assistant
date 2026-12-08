@@ -255,9 +255,16 @@ impl OllamaClient {
         log_info!("POST /api/chat model={model}");
         *self.last_turn_stats.lock() = Default::default();
         let url = format!("{}/api/chat", self.base_url());
-        // From memory, a long thinking answer can take minutes.
+        // A limit on silence, not on the whole answer: a long thought-through answer keeps sending
+        // pieces for minutes and must not be thrown away part-way. Ollama goes quiet only while it
+        // reads the question before the first piece, which from system memory can take a while.
         let limit = if memory_only() { 600 } else { 180 };
-        let res = self.agent.post(&url).timeout(Duration::from_secs(limit)).send_json(placed(body));
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(3))
+            .timeout_read(Duration::from_secs(limit))
+            .timeout_write(Duration::from_secs(30))
+            .build();
+        let res = agent.post(&url).send_json(placed(body));
         let resp = match res {
             Ok(r) => r,
             Err(ureq::Error::Status(code, r)) => {

@@ -422,6 +422,11 @@ pub fn collect_startups() -> Vec<(String, String)> {
             let mut data_len = data.len() as u32;
             let mut kind = 0u32;
             let r = RegEnumValueW(key, index, PWSTR(name.as_mut_ptr()), &mut name_len, None, Some(&mut kind), Some(data.as_mut_ptr()), Some(&mut data_len));
+            // One entry too long for the buffer is skipped; it used to end the list, hiding every item after it.
+            if r == windows::Win32::Foundation::ERROR_MORE_DATA {
+                index += 1;
+                continue;
+            }
             if r.is_err() {
                 break;
             }

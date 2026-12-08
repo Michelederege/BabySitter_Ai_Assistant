@@ -47,7 +47,16 @@ pub fn save_list(name: &str, items: &[Item]) -> std::io::Result<()> {
     crate::paths::write_text_safely(&path, &text)
 }
 
+/// One change at a time: each change reads the whole list and writes it back, so two at once
+/// (a reminder ringing while you add one) would lose one of them.
+static CHANGE: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
+/// Hold this while reading a list, changing it, and saving it back yourself (load_list, then save_list).
+/// Don't call add_item, update_item, restore_item or remove_item while holding it.
+pub fn hold() -> parking_lot::MutexGuard<'static, ()> { CHANGE.lock() }
+
 pub fn add_item(name: &str, fields: &[(&str, Value)]) -> Item {
+    let _one = CHANGE.lock();
     let mut items = load_list(name);
     let mut it = Item::new();
     it.insert("id".into(), Value::String(new_id(10)));
@@ -58,6 +67,7 @@ pub fn add_item(name: &str, fields: &[(&str, Value)]) -> Item {
 }
 
 pub fn update_item(name: &str, id: &str, fields: &[(&str, Value)]) -> bool {
+    let _one = CHANGE.lock();
     let mut items = load_list(name);
     for it in items.iter_mut() {
         if get(it, "id") == id {
@@ -71,12 +81,14 @@ pub fn update_item(name: &str, id: &str, fields: &[(&str, Value)]) -> bool {
 
 pub fn restore_item(name: &str, item: &Item) {
     let id = get(item, "id");
+    let _one = CHANGE.lock();
     let mut items: Vec<Item> = load_list(name).into_iter().filter(|i| get(i, "id") != id).collect();
     items.push(item.clone());
     let _ = save_list(name, &items);
 }
 
 pub fn remove_item(name: &str, id: &str) {
+    let _one = CHANGE.lock();
     let items: Vec<Item> = load_list(name).into_iter().filter(|i| get(i, "id") != id).collect();
     let _ = save_list(name, &items);
 }

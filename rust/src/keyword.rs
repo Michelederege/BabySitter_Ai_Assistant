@@ -509,12 +509,23 @@ pub fn start(keyword: &str, mic: &str, extras: Extras, on_phrase: OnPhrase, on_s
         .spawn(move || {
             let mut deaths = 0;
             while !flag.load(Ordering::SeqCst) {
-                match listen(&keyword, &mic, extras, &flag, &on_phrase, &on_status) {
+                let began = Instant::now();
+                // A crash inside counts as one failure, so the listener restarts instead of going deaf
+                // while the screen still says it is listening.
+                let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| listen(&keyword, &mic, extras, &flag, &on_phrase, &on_status)));
+                match run.unwrap_or_else(|_| Err("the listener stopped unexpectedly".into())) {
                     Ok(()) => break,
                     Err(e) => {
                         crate::logsetup::error(format!("Keyword listening: {e}"));
+                        // Three failures in a row give up; a hiccup after a good long run starts the count again,
+                        // so a headset that reconnects now and then over an evening doesn't end listening for good.
+                        if began.elapsed() > Duration::from_secs(60) {
+                            deaths = 0;
+                        }
                         deaths += 1;
                         if deaths >= 3 || flag.load(Ordering::SeqCst) {
+                            // Given up: say so to the rest of the app too (running() was still true).
+                            flag.store(true, Ordering::SeqCst);
                             on_status("microphone");
                             break;
                         }

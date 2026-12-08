@@ -213,6 +213,9 @@ impl Controller {
                 self.emit_state(&self.state(), "Still working on the last power change.");
                 return;
             }
+            // Claimed while still holding the lock: a quick double click used to pass the check twice
+            // and load the model twice.
+            inner.busy = true;
         }
         let (level, game) = self.level_for_start();
         self.pick_game_model(&level);
@@ -304,7 +307,7 @@ impl Controller {
     }
 
     pub fn reload_model(&self, level: Option<&str>) {
-        if self.busy() { return; }
+        if !self.claim() { return; }
         if level.is_none() { self.budget.lock().restore_to.clear(); }
         let mut level = level.map(String::from).unwrap_or_else(|| self.settings.lock().intelligence.clone());
         if (self.voice_wants_card.lock())() && level != "low" { level = "low".into(); }
@@ -323,7 +326,7 @@ impl Controller {
         if st == GAME { return; }
         if auto { let c = self.settings.lock().intelligence.clone(); self.budget.lock().entered_game(&c); } else { self.budget.lock().forget(); }
         self.games.lock().suppress(None);
-        self.set_busy(true);
+        if !self.claim() { return; }
         self.submit(Job::Game);
     }
 
@@ -340,7 +343,8 @@ impl Controller {
     }
 
     pub fn turn_off(&self, emergency: bool, tray_choice: &str) {
-        let mut tray_choice = tray_choice.to_string();
+        // No choice given (the Off button, the tray, a voice command): ask about Ollama's tray app, as the Python app did.
+        let mut tray_choice = if tray_choice.is_empty() { "ask".to_string() } else { tray_choice.to_string() };
         if emergency {
             self.inner.lock().emergency_latched = true;
             self.cancel.store(true, Ordering::SeqCst);
@@ -633,6 +637,17 @@ impl Controller {
     }
 
     fn set_busy(&self, b: bool) { self.inner.lock().busy = b; (self.emit)("busy", json!(b)); }
+
+    /// Become busy unless already busy, in one step (checking, then setting, let two clicks both through).
+    fn claim(&self) -> bool {
+        {
+            let mut i = self.inner.lock();
+            if i.busy { return false; }
+            i.busy = true;
+        }
+        (self.emit)("busy", json!(true));
+        true
+    }
 
     pub fn remember(&self, text: &str) {
         if text.is_empty() { return; }

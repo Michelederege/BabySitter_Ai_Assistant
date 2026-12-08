@@ -107,6 +107,10 @@ fn read_line(w: &mut Worker, seconds: u64) -> Result<String, String> {
 }
 
 fn start() -> Result<(), String> {
+    // One start at a time. The warm-up when the AI turns on takes about 20 seconds; a reply in that
+    // time used to start a second helper, and the first one went on holding its video memory.
+    static STARTING: Mutex<()> = Mutex::new(());
+    let _one = STARTING.lock();
     if running() {
         return Ok(());
     }

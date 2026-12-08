@@ -164,6 +164,10 @@ pub fn library() -> Result<(), String> {
 fn load() -> Result<(), String> { load_from(&models_root()) }
 
 pub(crate) fn load_from(data: &Path) -> Result<(), String> {
+    // One load at a time: the warm-up when the AI turns on and a first recording used to both
+    // load a recognizer, and the second replaced the first without freeing it.
+    static LOADING: Mutex<()> = Mutex::new(());
+    let _one = LOADING.lock();
     if ENGINE.lock().is_some() {
         return Ok(());
     }

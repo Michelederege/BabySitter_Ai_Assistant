@@ -177,7 +177,13 @@ fn fetch(url: &str, expected: &str, dest: &Path, progress: &mut dyn FnMut(u64)) 
     std::fs::create_dir_all(dest.parent().unwrap()).map_err(|e| e.to_string())?;
     let part = dest.with_extension(format!("{}.part", dest.extension().and_then(|e| e.to_str()).unwrap_or("")));
     let result = (|| -> Result<(), String> {
-        let resp = ureq::get(url).timeout(std::time::Duration::from_secs(1800)).call().map_err(|_| "The download did not start. Check the internet connection.".to_string())?;
+        // Give up only when the connection goes quiet for two minutes. A 30-minute limit on the whole
+        // download used to cut off a big pack on a slow connection every time, so it could never finish.
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(std::time::Duration::from_secs(30))
+            .timeout_read(std::time::Duration::from_secs(120))
+            .build();
+        let resp = agent.get(url).call().map_err(|_| "The download did not start. Check the internet connection.".to_string())?;
         let mut reader = resp.into_reader();
         let mut out = std::fs::File::create(&part).map_err(|e| e.to_string())?;
         let mut buf = vec![0u8; 1 << 19];

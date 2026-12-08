@@ -162,7 +162,13 @@ fn power(s: State<Shared>, action: String) {
     std::thread::spawn(move || match action.as_str() {
         "on" => ctl.turn_on(false, ""),
         "on_anyway" => ctl.turn_on(true, ""),
+        // Ollama was already running (its own tray app started it): restart it under BabySitter, or use it as it is.
+        "on_restart" => ctl.turn_on(false, "restart"),
+        "on_use" => ctl.turn_on(false, "use"),
         "off" => ctl.turn_off(false, ""),
+        // Off left Ollama's tray app running: close it, or leave it.
+        "off_close" => ctl.turn_off(false, "close"),
+        "off_leave" => ctl.turn_off(false, "leave"),
         "emergency" => ctl.turn_off(true, ""),
         "game" => ctl.enter_game(false),
         "wake" => ctl.wake(),
@@ -178,6 +184,10 @@ fn stop(s: State<Shared>) { s.a.stop(); }
 fn listen_start(s: State<Shared>) -> Result<(), String> {
     if s.a.ctl.state() != "on" {
         return Err("Turn the AI on first.".into());
+    }
+    // Talk would take over the microphone in the middle of recording your voice for the narrator.
+    if OWN_RECORDING.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err("Your voice is being recorded for the natural voice. Talk works again when it finishes.".into());
     }
     voice::speaker().stop();
     let mic = s.a.ctl.settings.lock().microphone.clone();
@@ -349,12 +359,15 @@ fn goal_count() -> i64 { goals::completed_count() }
 /// The Board's Done button: mark the goal done and count it. Returns the new total, or None if it was already done.
 #[tauri::command]
 fn goal_complete(app: AppHandle, id: String) -> Option<i64> {
-    let items = deskstore::load_list("goals.json");
-    let open = items.iter().any(|i| deskstore::get(i, "id") == id && deskstore::get(i, "done") != "yes");
-    if !open || !deskstore::update_item("goals.json", &id, &[("done", json!("yes"))]) {
-        return None;
-    }
-    let total = goals::add_completed();
+    // Checked and marked in one step: a quick double click used to count the same goal twice.
+    let total = {
+        let _one = deskstore::hold();
+        let mut items = deskstore::load_list("goals.json");
+        let goal = items.iter_mut().find(|i| deskstore::get(i, "id") == id && deskstore::get(i, "done") != "yes")?;
+        goal.insert("done".into(), json!("yes"));
+        deskstore::save_list("goals.json", &items).ok()?;
+        goals::add_completed()
+    };
     let _ = app.emit("changed", "goals");
     Some(total)
 }
@@ -373,6 +386,7 @@ fn request_lines() -> Vec<String> {
 
 #[tauri::command]
 fn request_remove(app: AppHandle, number: i64) -> String {
+    let _one = deskstore::hold();
     let (items, gone) = wishlist::remove_number(deskstore::load_list(wishlist::FILE), number);
     let _ = app.emit("changed", "requests");
     match gone {
@@ -449,6 +463,15 @@ fn set_setting(app: AppHandle, s: State<Shared>, key: String, value: Value) -> R
             ctl.save();
             if problems.is_empty() { "Saved. The key works now.".into() } else { problems.join(" ") }
         }
+        "searx_port" => {
+            // A port that isn't a number from 1 to 65535 used to turn quietly into 8080.
+            let raw = match &value { Value::String(t) => t.trim().to_string(), other => other.to_string() };
+            let port: i64 = raw.parse().ok().filter(|p| (1..=65535).contains(p))
+                .ok_or_else(|| format!("\"{raw}\" isn't a port. Use a number from 1 to 65535, like 8080. Nothing was changed."))?;
+            ctl.settings.lock().searx_port = port;
+            ctl.save();
+            String::new()
+        }
         "home_url" => {
             let raw = value.as_str().unwrap_or("").trim().to_string();
             let clean = if raw.is_empty() { String::new() } else { home::clean_base_url(&raw)? };
@@ -466,6 +489,13 @@ fn set_setting(app: AppHandle, s: State<Shared>, key: String, value: Value) -> R
             }
             map.insert(key.clone(), value);
             let next = settings::settings_from_map(&map);
+            // The saved settings were already clean, so a notice here is about the new value
+            // (a wake word it can't use, say). Say why and keep what was there, instead of quietly using a default.
+            if !next.notices.is_empty() {
+                let _ = app.emit("changed", "settings");
+                return Err(next.notices.join(" ").replace(" Using baby sitter.", " Nothing was changed.")
+                    .replace(" Using the default keys.", " Nothing was changed.").replace(" Using Low.", " Nothing was changed."));
+            }
             *ctl.settings.lock() = next;
             ctl.save();
             if ["keyword_listening", "keyword", "microphone", "vad_enabled", "smart_turn", "echo_cancel", "talk_over"].contains(&key.as_str()) {
@@ -798,15 +828,26 @@ fn natural_setup(app: AppHandle) -> Result<(), String> {
 /// Record your own voice for about 15 seconds (consent was asked on the page). Nothing leaves this PC.
 #[tauri::command]
 fn record_own(app: AppHandle, s: State<Shared>) -> Result<(), String> {
+    // One recording at a time. A second click used to start a second countdown that found the
+    // microphone already taken and reported "did not record" over the real one.
+    if OWN_RECORDING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return Err("Your voice is already being recorded.".into());
+    }
+    // A stop pressed earlier, with nothing recording, must not end this recording after a second.
+    OWN_STOP.store(false, std::sync::atomic::Ordering::SeqCst);
     let mic = s.a.ctl.settings.lock().microphone.clone();
     voice::speaker().stop();
     keyword::pause(true);
     if let Err(e) = hearing::start(&mic) {
         keyword::pause(false);
+        OWN_RECORDING.store(false, std::sync::atomic::Ordering::SeqCst);
         return Err(e);
     }
     let seconds = catalog::CATALOG.own.seconds;
     std::thread::spawn(move || {
+        struct Done;
+        impl Drop for Done { fn drop(&mut self) { OWN_RECORDING.store(false, std::sync::atomic::Ordering::SeqCst); } }
+        let _done = Done;
         for left in (1..=seconds).rev() {
             let _ = app.emit("own_progress", left);
             std::thread::sleep(std::time::Duration::from_secs(1));
@@ -826,6 +867,7 @@ fn record_own(app: AppHandle, s: State<Shared>) -> Result<(), String> {
 }
 
 static OWN_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static OWN_RECORDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[tauri::command]
 fn record_own_stop() { OWN_STOP.store(true, std::sync::atomic::Ordering::SeqCst); }
@@ -917,7 +959,8 @@ fn main() {
                 let _ = w.set_focus();
             }
         }
-        if ev == "show_window" {
+        // A question the window must answer brings the window up, even from the tray or a hotkey.
+        if ["show_window", "ollama_offer", "tray_prompt", "confirm_old_version", "game_offer"].contains(&ev) {
             if let Some(app) = APP.get() {
                 show_main(app);
             }

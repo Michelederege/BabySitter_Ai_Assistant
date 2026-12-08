@@ -128,6 +128,9 @@ fn read_npz(path: &std::path::Path) -> Result<HashMap<String, Vec<f32>>, String>
 }
 
 fn load() -> Result<(), String> {
+    // One load at a time: the warm-up and a first sentence used to both load the model.
+    static LOADING: Mutex<()> = Mutex::new(());
+    let _one = LOADING.lock();
     if ENGINE.lock().is_some() {
         return Ok(());
     }
