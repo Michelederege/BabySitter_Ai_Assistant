@@ -41,6 +41,14 @@ pub fn is_expert(prompt: &str, history: &[Value]) -> bool {
 
 /// The hidden thinking budget, on top of the answer, when the model thinks first.
 pub const THINK_TOKENS: i64 = 3072;
+/// With a 16K context (High, Expert) thinking gets twice the room: a hard PCB question can think
+/// for about 4,000 tokens, and the limit only costs time when it's used. An 8K context keeps
+/// 3,072 so the question, the thinking and the answer still fit.
+pub const THINK_TOKENS_LARGE: i64 = 6144;
+
+pub fn think_tokens(num_ctx: i64) -> i64 {
+    if num_ctx >= 16384 { THINK_TOKENS_LARGE } else { THINK_TOKENS }
+}
 
 fn asks_to_think(prompt: &str) -> bool {
     crate::pyre::rxi(r"\b(?:think (?:it |this |that )?(?:through|over|hard|harder|carefully|deeply)|think about (?:it|this|that) carefully|take your time|step[- ]by[- ]step|reason (?:it |this )?(?:out|through)|work (?:it|this|that) out carefully|really think|double[- ]check (?:it|this|that|your))\b")
@@ -147,7 +155,7 @@ pub fn chat_body(model: &str, prompt: &str, num_ctx: i64, history: &[Value], kee
         options.insert("temperature".into(), json!(1.0));
         options.insert("top_p".into(), json!(0.95));
     }
-    let budget = reply_tokens(prompt, history, num_ctx) + if think { THINK_TOKENS } else { 0 };
+    let budget = reply_tokens(prompt, history, num_ctx) + if think { think_tokens(num_ctx) } else { 0 };
     options.insert("num_predict".into(), json!(budget));
     if let Some(b) = num_batch.filter(|b| *b > 0) {
         options.insert("num_batch".into(), json!(b));
@@ -183,6 +191,9 @@ mod thinking {
         let b = chat_body("gemma4:12b", "think it through: how do I design a pcb in kicad", 8192, &[], json!(-1), None, &[], "", "");
         assert_eq!(b["think"], json!(true));
         assert_eq!(b["options"]["num_predict"], json!(TECH_REPLY_TOKENS + THINK_TOKENS));
+        // A 16K context gives thinking more room, so a long think doesn't cut the answer short.
+        let b = chat_body("qwen3.6-heretic:35b", "how do I lay out decoupling on a 2-layer esp32 board", 16384, &[], json!(-1), None, &[], "", "");
+        assert_eq!(b["options"]["num_predict"], json!(TECH_REPLY_TOKENS + THINK_TOKENS_LARGE));
     }
 }
 

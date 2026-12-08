@@ -174,3 +174,15 @@ mod audit {
         for l in FILES { eprintln!("FILE {l:<69} -> {}", route(l)); }
     }
 }
+
+#[cfg(test)]
+mod task_reply {
+    /// The task-done reply starts its sentence with a capital, whatever the name was typed as.
+    #[test]
+    fn task_done_reads_as_a_sentence() {
+        let moment = chrono::Local::now().naive_local();
+        let mut d = crate::journal::Day { date: String::new(), apps: vec![], tasks: vec![] };
+        crate::journal::start_task(&mut d, "math homework", moment);
+        assert_eq!(crate::journal::finish_task(&mut d, moment, false), "Done. Math homework took under a minute.");
+    }
+}

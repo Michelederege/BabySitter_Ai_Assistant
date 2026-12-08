@@ -13,6 +13,9 @@ use std::time::Duration;
 
 pub const IDLE_KEEP_ALIVE: &str = "5m";
 
+/// Added when an answer reaches its length limit, so it never just stops mid-sentence.
+pub const CUT_SHORT: &str = " … That's where I ran out of room. Want the rest?";
+
 /// Memory mode: while a game runs on a PC with plenty of RAM, the model runs in system memory
 /// on the processor, so the game keeps the whole graphics card. Measured on this PC (64 GB,
 /// 7900X): 6 threads write as fast as 12, because memory speed is the limit, not cores.
@@ -266,11 +269,27 @@ impl OllamaClient {
                 return Err(OllamaError(friendly_network(&e.to_string())));
             }
         };
-        let reader = BufReader::new(resp.into_reader());
+        let answered = self.read_stream(BufReader::new(resp.into_reader()), cancel, &mut on_piece)?;
+        // Thinking that used the whole budget leaves no answer: ask again, straight out.
+        if !answered && !cancel.load(Ordering::SeqCst) && body.get("think").and_then(Value::as_bool).unwrap_or(false) {
+            log_info!("Thinking used the whole budget with no answer; asking again without thinking.");
+            let mut plain = body.clone();
+            plain["think"] = json!(false);
+            let ctx = plain.pointer("/options/num_ctx").and_then(Value::as_i64).unwrap_or(0);
+            if let Some(n) = plain.pointer("/options/num_predict").and_then(Value::as_i64) {
+                plain["options"]["num_predict"] = json!((n - crate::prompt::think_tokens(ctx)).max(256));
+            }
+            return self.stream_chat(&plain, cancel, on_piece);
+        }
+        Ok(())
+    }
+
+    /// Hands each piece of a streamed answer to `on_piece`. True when any answer text came.
+    fn read_stream(&self, reader: impl BufRead, cancel: &Arc<AtomicBool>, on_piece: &mut dyn FnMut(&str) -> bool) -> OResult<bool> {
         let mut answered = false;
         for line in reader.lines() {
             if cancel.load(Ordering::SeqCst) { break; }
-            let line = match line { Ok(l) => l, Err(e) => { if cancel.load(Ordering::SeqCst) { return Ok(()); } return Err(OllamaError(friendly_network(&e.to_string()))); } };
+            let line = match line { Ok(l) => l, Err(e) => { if cancel.load(Ordering::SeqCst) { return Ok(answered); } return Err(OllamaError(friendly_network(&e.to_string()))); } };
             let t = line.trim();
             if t.is_empty() { continue; }
             let v: Value = serde_json::from_str(t).map_err(|_| OllamaError("Ollama answered with something that was not JSON.".into()))?;
@@ -285,19 +304,17 @@ impl OllamaClient {
                     if !on_piece(piece) { break; }
                 }
             }
-            if v.get("done").and_then(Value::as_bool).unwrap_or(false) { break; }
-        }
-        // Thinking that used the whole budget leaves no answer: ask again, straight out.
-        if !answered && !cancel.load(Ordering::SeqCst) && body.get("think").and_then(Value::as_bool).unwrap_or(false) {
-            log_info!("Thinking used the whole budget with no answer; asking again without thinking.");
-            let mut plain = body.clone();
-            plain["think"] = json!(false);
-            if let Some(n) = plain.pointer("/options/num_predict").and_then(Value::as_i64) {
-                plain["options"]["num_predict"] = json!((n - crate::prompt::THINK_TOKENS).max(256));
+            if v.get("done").and_then(Value::as_bool).unwrap_or(false) {
+                // The answer reached its length limit mid-sentence: say so and offer the rest
+                // (a plain "yes" carries on, see speech::go_on_prompt).
+                if answered && v.get("done_reason").and_then(Value::as_str) == Some("length") {
+                    log_info!("The answer reached its length limit.");
+                    on_piece(CUT_SHORT);
+                }
+                break;
             }
-            return self.stream_chat(&plain, cancel, on_piece);
         }
-        Ok(())
+        Ok(answered)
     }
 
     pub fn installed_models(&self) -> OResult<Vec<String>> {
@@ -423,5 +440,36 @@ mod memory_placement {
         let bare = placed_with(&json!({"model": "m", "prompt": "hi"}), true);
         assert_eq!(bare["options"]["num_gpu"], json!(0), "a request with no options gets them");
         assert_eq!(placed_with(&unload, true), unload, "unloading runs nothing");
+    }
+}
+
+#[cfg(test)]
+mod cut_short {
+    use super::*;
+
+    fn read(lines: &[Value]) -> (String, bool) {
+        let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+        let mut said = String::new();
+        let answered = OllamaClient::new().read_stream(std::io::Cursor::new(text), &Arc::new(AtomicBool::new(false)), &mut |p: &str| { said.push_str(p); true }).unwrap();
+        (said, answered)
+    }
+
+    /// An answer that hits its length limit ends with an offer of the rest, never mid-sentence.
+    #[test]
+    fn a_cut_answer_says_so() {
+        let piece = |t: &str| json!({"message": {"content": t}, "done": false});
+        let (said, answered) = read(&[piece("Tie each capacitor ground"), piece(" straight down through a via"), json!({"done": true, "done_reason": "length"})]);
+        assert!(answered);
+        assert_eq!(said, format!("Tie each capacitor ground straight down through a via{CUT_SHORT}"));
+        assert!(said.trim_end().ends_with('?'), "a plain yes then carries on (speech::go_on_prompt)");
+        // A finished answer is left alone.
+        let (said, _) = read(&[piece("Use 4.7 kilohms."), json!({"done": true, "done_reason": "stop"})]);
+        assert_eq!(said, "Use 4.7 kilohms.");
+        // Thinking that used everything leaves no answer at all: no note, and the caller asks again.
+        let thought = json!({"message": {"content": "", "thinking": "hmm"}, "done": false});
+        let (said, answered) = read(&[thought, json!({"done": true, "done_reason": "length"})]);
+        assert_eq!((said.as_str(), answered), ("", false));
+        // "yes" after the note asks the model for the rest.
+        assert!(crate::speech::go_on_prompt("yes", &format!("Tie it down{CUT_SHORT}")).starts_with(crate::speech::GO_ON_START));
     }
 }

@@ -83,7 +83,10 @@ pub fn start_task(d: &mut Day, name: &str, moment: NaiveDateTime) -> String {
 pub fn finish_task(d: &mut Day, moment: NaiveDateTime, quiet: bool) -> String {
     if let Some(t) = d.tasks.iter_mut().rev().find(|t| t.end.is_empty()) {
         t.end = stamp(moment);
-        return format!("Done. {} took {}.", t.name, span_label(task_seconds(t)));
+        // "Done. Math homework took 20 minutes.": a sentence starts with a capital.
+        let mut name = t.name.clone();
+        if let Some(c) = name.get(..1) { name.replace_range(..1, &c.to_uppercase()); }
+        return format!("Done. {name} took {}.", span_label(task_seconds(t)));
     }
     if quiet { String::new() } else { "No task is open. Say start task and its name first.".into() }
 }

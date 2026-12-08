@@ -60,12 +60,12 @@ mod live_accuracy {
             Ok("on") if !thinks => {
                 body["think"] = json!(true);
                 let n = body["options"]["num_predict"].as_i64().unwrap_or(512);
-                body["options"]["num_predict"] = json!(n + crate::prompt::THINK_TOKENS);
+                body["options"]["num_predict"] = json!(n + crate::prompt::think_tokens(ctx));
             }
             Ok("off") if thinks => {
                 body["think"] = json!(false);
                 let n = body["options"]["num_predict"].as_i64().unwrap_or(512);
-                body["options"]["num_predict"] = json!((n - crate::prompt::THINK_TOKENS).max(256));
+                body["options"]["num_predict"] = json!((n - crate::prompt::think_tokens(ctx)).max(256));
             }
             _ => {}
         }
