@@ -47,14 +47,16 @@ fn asks_to_think(prompt: &str) -> bool {
         .is_search(&crate::knowledge::own_words(prompt))
 }
 
-/// Answer fast, think on request. Measured on the RTX 4070, gemma4:12b spends 25 to 45
-/// seconds thinking on an ordinary technical question, so thinking waits until it is
-/// asked for ("think it through", "take your time"). Never in game mode's small context,
-/// and only on model families that support it.
-pub fn should_think(model: &str, prompt: &str, _history: &[Value], num_ctx: i64) -> bool {
+/// Think first on electronics, PCB and repair questions, and whenever asked ("think it
+/// through", "take your time"). The user chose accuracy over speed for technical work
+/// (2026-12-07), knowing it can take 25 to 45 seconds longer. Everyday talk answers fast.
+/// Not in game mode's small 4K context, where the thinking would not fit (game mode in
+/// system memory keeps each level's full context, so it thinks there too), and only on
+/// model families that support it.
+pub fn should_think(model: &str, prompt: &str, history: &[Value], num_ctx: i64) -> bool {
     let m = model.to_lowercase();
     if !(m.starts_with("qwen3") || m.starts_with("gemma4")) || (0 < num_ctx && num_ctx <= SMALL_CONTEXT) { return false; }
-    asks_to_think(prompt)
+    asks_to_think(prompt) || is_expert(prompt, history)
 }
 
 /// How long a reply may run. A repair question gets room for its steps.
@@ -168,11 +170,13 @@ mod thinking {
     fn thinks_only_when_it_helps() {
         // Everyday voice answers fast.
         assert!(!should_think("qwen3.5:9b", "what's a good name for a cat", &[], 8192));
-        assert!(!should_think("qwen3.5:9b", "how do I design a pcb in kicad", &[], 8192));
+        assert!(!should_think("qwen3.6:35b", "what's the capital of france", &[], 16384));
+        // Electronics, PCB and repair questions think first, on every model that can.
+        assert!(should_think("qwen3.5:9b", "how do I design a pcb in kicad", &[], 8192));
+        assert!(should_think("gemma4:12b", "how do I design a pcb in kicad", &[], 8192));
+        assert!(should_think("qwen3.6-heretic:35b", "my amplifier blows its fuse as soon as I turn it on, what should I check", &[], 16384));
         // Asking for it turns it on.
         assert!(should_think("qwen3.5:9b", "think it through: why does my amp hum", &[], 8192));
-        // The stronger model answers straight out too, unless asked to think.
-        assert!(!should_think("gemma4:12b", "how do I design a pcb in kicad", &[], 8192));
         assert!(should_think("gemma4:12b", "take your time: why does this python function crash", &[], 16384));
         // Never in game mode's small context.
         assert!(!should_think("qwen3.5:4b", "think it through please", &[], 4096));

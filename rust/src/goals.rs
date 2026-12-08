@@ -47,7 +47,9 @@ pub fn match_goal(text: &str) -> Option<QuickCommand> {
     }
     // More ways to start a goal, beyond the list from the Python app.
     let extra_add = ["add a new goal to", "add a new goal", "create a goal to", "create a new goal", "create a goal", "make a goal to", "make a new goal",
-        "make a goal", "my new goal is to", "my new goal is", "i have a new goal", "start a goal to", "new goal is to"];
+        "make a goal", "my new goal is to", "my new goal is", "i have a new goal", "start a goal to", "new goal is to",
+        // Found by the accuracy test (2026-12-07): these reached neither a command nor the AI's command step.
+        "i want to set a goal of", "i want to set a goal to", "i want to add a goal to", "set a goal of", "make it a goal to", "make it my goal to"];
     for label in T.list("_ADD").into_iter().chain(extra_add.iter().map(|s| s.to_string())) {
         if phrase == label {
             return Some(QuickCommand::new("goal_add"));

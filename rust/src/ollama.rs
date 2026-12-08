@@ -13,6 +13,28 @@ use std::time::Duration;
 
 pub const IDLE_KEEP_ALIVE: &str = "5m";
 
+/// Memory mode: while a game runs on a PC with plenty of RAM, the model runs in system memory
+/// on the processor, so the game keeps the whole graphics card. Measured on this PC (64 GB,
+/// 7900X): 6 threads write as fast as 12, because memory speed is the limit, not cores.
+static MEMORY_ONLY: AtomicBool = AtomicBool::new(false);
+pub const MEMORY_THREADS: u32 = 6;
+pub fn set_memory_only(on: bool) { MEMORY_ONLY.store(on, Ordering::SeqCst); }
+pub fn memory_only() -> bool { MEMORY_ONLY.load(Ordering::SeqCst) }
+
+/// The request as sent. Every request that runs a model goes through here, because one that
+/// leaves out the placement would quietly load the model back onto the graphics card.
+pub fn placed(body: &Value) -> Value { placed_with(body, memory_only()) }
+
+fn placed_with(body: &Value, in_memory: bool) -> Value {
+    let mut b = body.clone();
+    if in_memory && (b.get("messages").is_some() || b.get("prompt").is_some()) {
+        if !b["options"].is_object() { b["options"] = json!({}); }
+        b["options"]["num_gpu"] = json!(0);
+        b["options"]["num_thread"] = json!(MEMORY_THREADS);
+    }
+    b
+}
+
 #[derive(Debug, Clone)]
 pub struct OllamaError(pub String);
 impl std::fmt::Display for OllamaError { fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str(&self.0) } }
@@ -193,7 +215,7 @@ impl OllamaClient {
         let model = body.and_then(|b| b.get("model")).and_then(Value::as_str).unwrap_or("").to_string();
         if method != "GET" { log_info!("{method} {path} model={model}"); }
         let req = self.agent.request(method, &url).timeout(timeout);
-        let res = match body { Some(b) => req.send_json(b.clone()), None => req.call() };
+        let res = match body { Some(b) => req.send_json(placed(b)), None => req.call() };
         match res {
             Ok(r) => {
                 let text = r.into_string().map_err(|e| OllamaError(friendly_network(&e.to_string())))?;
@@ -230,7 +252,9 @@ impl OllamaClient {
         log_info!("POST /api/chat model={model}");
         *self.last_turn_stats.lock() = Default::default();
         let url = format!("{}/api/chat", self.base_url());
-        let res = self.agent.post(&url).timeout(Duration::from_secs(180)).send_json(body.clone());
+        // From memory, a long thinking answer can take minutes.
+        let limit = if memory_only() { 600 } else { 180 };
+        let res = self.agent.post(&url).timeout(Duration::from_secs(limit)).send_json(placed(body));
         let resp = match res {
             Ok(r) => r,
             Err(ureq::Error::Status(code, r)) => {
@@ -384,3 +408,20 @@ fn tail(path: &std::path::Path, limit: usize) -> String {
 }
 
 pub fn log_failure(e: &OllamaError) { log_error!("{}", e.0); }
+
+#[cfg(test)]
+mod memory_placement {
+    use super::*;
+
+    #[test]
+    fn memory_mode_keeps_every_model_request_off_the_card() {
+        let chat = json!({"model": "m", "messages": [], "options": {"num_ctx": 8192}});
+        let unload = json!({"model": "m", "keep_alive": 0});
+        assert_eq!(placed_with(&chat, false), chat, "nothing changes on the card");
+        let p = placed_with(&chat, true);
+        assert_eq!((p["options"]["num_gpu"].clone(), p["options"]["num_thread"].clone(), p["options"]["num_ctx"].clone()), (json!(0), json!(MEMORY_THREADS), json!(8192)));
+        let bare = placed_with(&json!({"model": "m", "prompt": "hi"}), true);
+        assert_eq!(bare["options"]["num_gpu"], json!(0), "a request with no options gets them");
+        assert_eq!(placed_with(&unload, true), unload, "unloading runs nothing");
+    }
+}

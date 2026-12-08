@@ -67,6 +67,8 @@ mod packs;
 mod winhotkey;
 mod wishlist;
 mod writing;
+mod accuracy_eval;
+mod command_audit;
 
 /// Tests share one private data folder, never the real one, and take turns with files.
 #[cfg(test)]

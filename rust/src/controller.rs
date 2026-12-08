@@ -236,9 +236,21 @@ impl Controller {
             self.remember("A natural voice is chosen, so the AI loads on Low and both fit on the graphics card.");
             chosen = "low".into();
         }
+        crate::ollama::set_memory_only(false);
+        self.budget.lock().in_ram = false;
         let snap = self.latest_status.lock().clone();
         let Some(snap) = snap.filter(|_| s.auto_game_mode) else { return (chosen, None) };
         let Some(game) = self.game_match(&snap) else { return (chosen, None) };
+        // A game is already running: with plenty of RAM, start in system memory and leave the card alone.
+        if self.memory_mode_allowed(&snap) {
+            let free = snap.ram_total_bytes.saturating_sub(snap.ram_used_bytes);
+            if let Some(level) = crate::gamebudget::ram_level(&chosen, free) {
+                crate::ollama::set_memory_only(true);
+                { let mut b = self.budget.lock(); b.in_ram = true; b.restore_to = chosen.clone(); b.auto_game = false; }
+                self.remember(&format!("{game} is running, so {} starts in system memory and the graphics card is all the game's.", get_mode(level).label));
+                return (level.into(), None);
+            }
+        }
         let may_unload = self.games.lock().auto_switch_target(Some(&game)).is_some();
         let busy = snap.load_of(Some(&game)).map(|l| l.busy);
         if let (Some(b), Some(g)) = (busy, snap.gpu.as_ref()) {
@@ -283,7 +295,10 @@ impl Controller {
     /// Game mode: the 4B when the game leaves room for it, otherwise the 2B.
     fn pick_game_model(&self, level: &str) {
         if level != "very_low" { return; }
-        let room = self.latest_status.lock().as_ref().and_then(|s| s.gpu.as_ref().map(|g| crate::gamebudget::room_mib(g.total_mib, g.used_mib, g.ollama_mib)));
+        // In system memory the card's room doesn't matter: the better 4B always fits there.
+        let room = if crate::ollama::memory_only() { Some(i64::MAX / 2) } else {
+            self.latest_status.lock().as_ref().and_then(|s| s.gpu.as_ref().map(|g| crate::gamebudget::room_mib(g.total_mib, g.used_mib, g.ollama_mib)))
+        };
         let m = crate::intelligence::pick_game_model(room);
         self.remember(&format!("Game mode uses {m}."));
     }
@@ -437,6 +452,8 @@ impl Controller {
     pub fn remove_journal_excluded(&self, name: &str) { self.settings.lock().journal_excluded.retain(|g| !g.eq_ignore_ascii_case(name)); self.save(); }
 
     fn start_off(&self, emergency: bool, tray: &str) {
+        crate::ollama::set_memory_only(false);
+        self.budget.lock().in_ram = false;
         self.set_busy(true);
         self.emit_state(STARTING, "Turning off…");
         self.submit(Job::Off { emergency, tray: tray.into() });
@@ -493,8 +510,29 @@ impl Controller {
         let ram_free = (snap.ram_total_bytes > 0).then(|| snap.ram_total_bytes.saturating_sub(snap.ram_used_bytes));
         let (chosen, loaded) = { let s = self.settings.lock(); let l = self.loaded_level.lock().clone(); (s.intelligence.clone(), if l.is_empty() { s.intelligence.clone() } else { l }) };
         let busy = snap.load_of(game.as_deref()).map(|l| l.busy);
+        // Memory mode first: with plenty of RAM the AI moves off the graphics card instead of shrinking.
+        if self.memory_mode_allowed(&snap) {
+            let ours_ram = if game.is_some() && !self.budget.lock().in_ram { self.our_ram_bytes() } else { 0 };
+            let ram_action = self.budget.lock().decide_ram(game.as_deref(), &st, &chosen, &loaded, ram_free, ours_ram);
+            if let Some(a) = ram_action { self.carry_out(a, game); return; }
+        } else if self.budget.lock().in_ram {
+            // Turned off mid-game: back onto the graphics card, and the card rules take over.
+            self.budget.lock().in_ram = false;
+            self.carry_out(crate::gamebudget::Action { kind: "from_ram", level: chosen.clone(), reason: "Memory mode was turned off.".into() }, game);
+            return;
+        }
         let action = self.budget.lock().decide(game.as_deref(), &st, &chosen, &loaded, gpu, ram_free, may_unload, busy);
         self.carry_out(action, game);
+    }
+
+    /// The setting is on and this PC has the memory for it.
+    fn memory_mode_allowed(&self, snap: &StatusSnapshot) -> bool {
+        self.settings.lock().game_ai_in_ram && snap.ram_total_bytes >= crate::gamebudget::RAM_MODE_MIN_TOTAL
+    }
+
+    /// System memory our loaded model holds now (Expert on the card keeps part of itself there).
+    fn our_ram_bytes(&self) -> u64 {
+        self.ollama.running_models().map(|ms| ms.iter().map(|m| m.size_bytes.saturating_sub(m.vram_bytes)).sum()).unwrap_or(0)
     }
 
     fn watch_ollama(&self, snap: &StatusSnapshot) {
@@ -514,6 +552,16 @@ impl Controller {
         match a.kind {
             "lower" => { self.remember(&format!("{} Switching to {} until the game closes.", a.reason, get_mode(&a.level).label)); self.reload_model(Some(&a.level)); }
             "restore" => { self.remember(&format!("{} Going back to {}.", a.reason, get_mode(&a.level).label)); self.reload_model(Some(&a.level)); }
+            "to_ram" => {
+                crate::ollama::set_memory_only(true);
+                self.remember(&format!("{} It may take a few seconds longer to start talking, and it can think things through again.", a.reason));
+                self.reload_model(Some(&a.level));
+            }
+            "from_ram" => {
+                crate::ollama::set_memory_only(false);
+                self.remember(&format!("{} Moving {} back onto the graphics card.", a.reason, get_mode(&a.level).label));
+                self.reload_model(Some(&a.level));
+            }
             "leave_game" => { self.remember(&format!("{} Leaving game mode and loading the model again.", a.reason)); self.turn_on(false, ""); }
             "game" if game.is_some() => {
                 if self.settings.lock().game_mode_ask {
@@ -525,6 +573,8 @@ impl Controller {
                     return;
                 }
                 self.remember(&format!("{} Switching to game mode.", a.reason));
+                crate::ollama::set_memory_only(false);
+                self.budget.lock().in_ram = false;
                 self.enter_game(true);
             }
             _ => {}

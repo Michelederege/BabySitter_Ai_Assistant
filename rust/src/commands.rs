@@ -698,6 +698,7 @@ fn journal_command(phrase: &str, original: &str) -> Option<QuickCommand> {
     if [
         "what did i do today", "what have i done today", "what did i work on today", "show my day", "my day",
         "todays journal", "today's journal", "how did my day go", "how was my day", "hows my day", "how's my day",
+        "show my journal", "show me my journal", "open my journal", "read my journal", "my journal",
     ].contains(&phrase) {
         return qc("journal_today");
     }
@@ -710,12 +711,17 @@ fn journal_command(phrase: &str, original: &str) -> Option<QuickCommand> {
     for label in ["start task", "start a task", "new task", "start working on"] {
         if phrase.starts_with(&format!("{label} ")) {
             let detail = tail(original, label.rsplit(' ').next().unwrap());
+            // "start a task called math homework" is the task "math homework".
+            let lower = detail.to_lowercase();
+            let detail = ["called ", "named "].iter().find(|w| lower.starts_with(**w)).map_or(detail.as_str(), |w| detail[w.len()..].trim()).to_string();
             if !detail.is_empty() {
                 return Some(QuickCommand::new("task_start").detail(&detail));
             }
         }
     }
-    if ["done", "im done", "i'm done", "task done", "done with that", "finish task", "finish the task", "finished the task"].contains(&phrase) {
+    if ["done", "im done", "i'm done", "task done", "done with that", "finish task", "finish the task", "finished the task",
+        "i'm done with my task", "im done with my task", "i'm done with the task", "im done with the task", "i finished my task",
+        "i finished the task", "my task is done", "the task is done", "end the task", "stop the task"].contains(&phrase) {
         return qc("task_done");
     }
     if ["pause the journal", "stop the journal", "journal off"].contains(&phrase) {
@@ -784,13 +790,16 @@ fn search_command(phrase: &str, original: &str) -> Option<QuickCommand> {
         if detail.is_empty() {
             return None;
         }
-        let (_w, extensions) = crate::filefind::parse_query(&detail);
-        let lowered = detail.to_lowercase();
-        let tokens: HashSet<&str> = lowered.split(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit())).filter(|t| !t.is_empty()).collect();
-        if !extensions.is_empty() || tokens.contains("file") || tokens.contains("files") {
+        if names_a_file(&detail, false) {
             return Some(QuickCommand::new("find").detail(&detail));
         }
         return None;
+    }
+    for label in ["search my files for", "search my computer for", "search my pc for", "search this pc for", "search the computer for"] {
+        if phrase.starts_with(&format!("{label} ")) {
+            let detail = tail(original, label.rsplit(' ').next().unwrap());
+            if !detail.is_empty() { return Some(QuickCommand::new("find").detail(&detail)); }
+        }
     }
     for label in ["find", "pull up", "look for", "locate"] {
         if phrase == label || !phrase.starts_with(&format!("{label} ")) {
@@ -807,9 +816,45 @@ fn search_command(phrase: &str, original: &str) -> Option<QuickCommand> {
         if asks_for_goals(&detail) {
             return None;
         }
+        // Only a file: "find the area of a circle" or "find me a recipe" is a question.
+        if !names_a_file(&detail, true) {
+            return None;
+        }
         return Some(QuickCommand::new("find").detail(&detail));
     }
     None
+}
+
+/// Words that name a document someone keeps on their PC.
+const DOCUMENT_WORDS: &[&str] = &["file", "files", "folder", "folders", "document", "documents", "doc", "docs", "paper", "papers", "essay",
+    "essays", "report", "reports", "resume", "cv", "notes", "invoice", "invoices", "receipt", "receipts", "spreadsheet", "spreadsheets",
+    "presentation", "presentations", "slides", "homework", "assignment", "assignments", "worksheet", "screenshot", "screenshots", "photo",
+    "photos", "picture", "pictures", "video", "videos", "recording", "recordings", "download", "downloads", "song", "songs", "taxes",
+    "statement", "statements", "letter", "contract", "manual", "datasheet", "datasheets", "schematic", "schematics", "gerber", "gerbers"];
+
+/// Words that make a "find …" a question or a shopping trip, not a file on this PC.
+const NOT_A_FILE: &[&str] = &["best", "good", "great", "cheap", "free", "online", "website", "websites", "app", "apps", "software",
+    "recipe", "recipes", "ideas", "way", "ways", "how", "why", "what", "like", "similar", "near", "nearby", "answer", "meaning"];
+
+/// A search target that is a file: "my essay", "the tax pdf", "resume.docx", "the file called budget".
+/// After find / look for (`loose`), "my anything" counts, and "a …" / "me …" never does.
+fn names_a_file(detail: &str, loose: bool) -> bool {
+    let lowered = detail.to_lowercase();
+    let tokens: Vec<&str> = lowered.split(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit())).filter(|t| !t.is_empty()).collect();
+    let first = tokens.first().copied().unwrap_or("");
+    if loose && ["a", "an", "me", "some", "us", "someone", "somebody", "time", "out"].contains(&first) {
+        return false;
+    }
+    if tokens.iter().any(|t| NOT_A_FILE.contains(t)) {
+        return false;
+    }
+    let (_w, extensions) = crate::filefind::parse_query(detail);
+    if !extensions.is_empty() || tokens.iter().any(|t| DOCUMENT_WORDS.contains(t) || *t == "called" || *t == "named") {
+        return true;
+    }
+    // "find chemlab", "find dragons", "find all dragons": a short bare name is a file name.
+    let bare = tokens.iter().filter(|t| **t != "all").count();
+    loose && (first == "my" || first == "all" || bare <= 2 && first != "the" || detail.contains('.') && !detail.contains(' '))
 }
 
 /// A name to answer to, or "" to drop it. None when this is not about a persona.
@@ -1828,7 +1873,8 @@ mod same_intent {
             ("cancel_timer", &["cancel the timer", "stop the timer", "cancel my timer", "turn off the timer", "end the timer"]),
             ("undo", &["undo", "undo that", "yes undo", "undo it please", "please undo that", "cancel that", "scratch that", "take it back", "never mind that", "oops undo"]),
             ("goal_add", &["add a goal to finish the bracket", "new goal finish the bracket", "set a goal to finish the bracket", "add goal finish the bracket",
-                "create a goal to finish the bracket", "make a goal to finish the bracket", "my new goal is to finish the bracket"]),
+                "create a goal to finish the bracket", "make a goal to finish the bracket", "my new goal is to finish the bracket",
+                "i want to set a goal of finishing the bracket", "make it a goal to finish the bracket", "set a goal of finishing the bracket"]),
             ("goals", &["my goals", "what are my goals", "show my goals", "list my goals", "read my goals", "what goals do i have", "tell me my goals"]),
             ("goal_done", &["i finished goal 1", "mark goal 1 done", "goal 1 is done", "i completed goal 1", "complete goal 1", "check off goal 1",
                 "finished goal 1", "mark goal 1 as complete", "cross off goal 1", "tick off goal 1", "i completed my first goal", "mark the first goal done"]),

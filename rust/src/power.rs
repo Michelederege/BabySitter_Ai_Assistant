@@ -161,6 +161,13 @@ impl PowerService {
         let running = self.ollama.running_models().ok()?;
         let family = model.split(':').next().unwrap_or(model);
         let m = running.iter().find(|m| m.name.contains(family))?;
+        // In memory mode the whole model is in system memory on purpose.
+        if crate::ollama::memory_only() {
+            if m.vram_bytes > 512 * 1024 * 1024 {
+                *self.load_note.lock() = format!("Memory mode asked for system memory, but {:.1} GB went onto the graphics card.", m.vram_bytes as f64 / 1e9);
+            }
+            return None;
+        }
         if let Some(sp) = spill_problem(m).filter(|_| !crate::intelligence::splits_by_design(model)) {
             let _ = self.ollama.unload_all();
             self.stop_if_we_started();

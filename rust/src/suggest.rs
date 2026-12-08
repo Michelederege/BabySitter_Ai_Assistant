@@ -28,6 +28,16 @@ pub fn looks_like_action(text: &str) -> bool {
     if phrase.is_empty() || phrase.split(' ').count() > 30 || QUESTION.is_match(&phrase) {
         return false;
     }
+    // "Remind me what a resistor does" is a question, not a reminder.
+    static REMIND_QUESTION: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(?:can you |could you |please )?remind me (?:what|how|why|who|which|whether|if|where)\b").unwrap());
+    if REMIND_QUESTION.is_match(&phrase) {
+        return false;
+    }
+    // Something that already happened can't be a reminder: "my brother's game was yesterday at 5".
+    static PAST: Lazy<Regex> = Lazy::new(|| Regex::new(r"\b(?:yesterday|ago|last (?:night|week|month|year|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b").unwrap());
+    if PAST.is_match(&phrase) {
+        return false;
+    }
     ACTION_START.is_match(&phrase) || (TIME_WORD.is_match(&phrase) && EVENT.is_match(&phrase))
 }
 

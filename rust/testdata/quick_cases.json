@@ -21988,13 +21988,7 @@
 },
 {
 "text": "find a good movie to watch",
-"q": [
-"find",
-"",
-"a good movie to watch",
-0,
-""
-],
+"q": null,
 "f": null,
 "lead": "find a good movie to watch",
 "spoken": "find a good movie to watch",
@@ -22003,13 +21997,7 @@
 },
 {
 "text": "find a source for the Armory Show for this paper",
-"q": [
-"find",
-"",
-"a source for the Armory Show for this paper",
-0,
-""
-],
+"q": null,
 "f": null,
 "lead": "find a source for the Armory Show for this paper",
 "spoken": "find a source for the Armory Show for this paper",
@@ -22018,13 +22006,7 @@
 },
 {
 "text": "find a source for the armory date",
-"q": [
-"find",
-"",
-"a source for the armory date",
-0,
-""
-],
+"q": null,
 "f": null,
 "lead": "find a source for the armory date",
 "spoken": "find a source for the armory date",
@@ -22033,13 +22015,7 @@
 },
 {
 "text": "find a word that rhymes with orange",
-"q": [
-"find",
-"",
-"a word that rhymes with orange",
-0,
-""
-],
+"q": null,
 "f": null,
 "lead": "find a word that rhymes with orange",
 "spoken": "find a word that rhymes with orange",
@@ -22078,13 +22054,7 @@
 },
 {
 "text": "find directions to the mall",
-"q": [
-"find",
-"",
-"directions to the mall",
-0,
-""
-],
+"q": null,
 "f": null,
 "lead": "find directions to the mall",
 "spoken": "find directions to the mall",
@@ -22093,13 +22063,7 @@
 },
 {
 "text": "find me a recipe for pancakes",
-"q": [
-"find",
-"",
-"me a recipe for pancakes",
-0,
-""
-],
+"q": null,
 "f": null,
 "lead": "find me a recipe for pancakes",
 "spoken": "find me a recipe for pancakes",
@@ -22210,13 +22174,7 @@
 },
 {
 "text": "find the answer to question three",
-"q": [
-"find",
-"",
-"the answer to question three",
-0,
-""
-],
+"q": null,
 "f": null,
 "lead": "find the answer to question three",
 "spoken": "find the answer to question three",
@@ -22225,13 +22183,7 @@
 },
 {
 "text": "find the area of a circle with radius 3",
-"q": [
-"find",
-"",
-"the area of a circle with radius 3",
-0,
-""
-],
+"q": null,
 "f": null,
 "lead": "find the area of a circle with radius 3",
 "spoken": "find the area of a circle with radius 3",
@@ -22240,13 +22192,7 @@
 },
 {
 "text": "find the blue parrot",
-"q": [
-"find",
-"",
-"the blue parrot",
-0,
-""
-],
+"q": null,
 "f": null,
 "lead": "find the blue parrot",
 "spoken": "find the blue parrot",
@@ -22255,13 +22201,7 @@
 },
 {
 "text": "find the capital of australia",
-"q": [
-"find",
-"",
-"the capital of australia",
-0,
-""
-],
+"q": null,
 "f": null,
 "lead": "find the capital of australia",
 "spoken": "find the capital of australia",
@@ -22270,13 +22210,7 @@
 },
 {
 "text": "find the derivative of x squared",
-"q": [
-"find",
-"",
-"the derivative of x squared",
-0,
-""
-],
+"q": null,
 "f": null,
 "lead": "find the derivative of x squared",
 "spoken": "find the derivative of x squared",
@@ -22315,13 +22249,7 @@
 },
 {
 "text": "find the meaning of life",
-"q": [
-"find",
-"",
-"the meaning of life",
-0,
-""
-],
+"q": null,
 "f": null,
 "lead": "find the meaning of life",
 "spoken": "find the meaning of life",
@@ -22360,13 +22288,7 @@
 },
 {
 "text": "find time for a walk",
-"q": [
-"find",
-"",
-"time for a walk",
-0,
-""
-],
+"q": null,
 "f": null,
 "lead": "find time for a walk",
 "spoken": "find time for a walk",
@@ -44467,7 +44389,7 @@
 "q": [
 "task_start",
 "",
-"called homework",
+"homework",
 0,
 ""
 ],

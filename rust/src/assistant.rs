@@ -215,13 +215,15 @@ impl Assistant {
             speaking: Arc::new(AtomicBool::new(false)),
         });
         me.st.lock().personality = crate::personality::session_clause();
-        let tick = me.clone();
+        // Weak, so the loop ends with its assistant: an old one (in tests) never rings a newer one's reminder.
+        let tick = Arc::downgrade(&me);
         std::thread::Builder::new()
             .name("reminders".into())
             .spawn(move || loop {
                 std::thread::sleep(Duration::from_millis(1000));
-                tick.check_reminders();
-                tick.account_tick();
+                let Some(me) = tick.upgrade() else { break };
+                me.check_reminders();
+                me.account_tick();
             })
             .ok();
         me
@@ -2444,6 +2446,8 @@ mod tests {
     #[test]
     fn local_commands_end_to_end() {
         let _env = crate::testenv::private();
+        // Other tests share this folder and may leave a conversation behind; this one counts its own.
+        crate::sessions::wipe_sessions();
         let replies: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(vec![]));
         let r2 = replies.clone();
         let emit: Emit = Arc::new(move |ev: &str, v: Value| {

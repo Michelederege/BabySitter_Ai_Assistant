@@ -106,7 +106,8 @@ pub fn low_load_note(name: &str, vram_bytes: u64, num_ctx: u32) -> Option<String
 }
 
 pub fn room_for_model(free_mib: Option<i64>, model: &str, num_ctx: u32) -> Option<String> {
-    if splits_by_design(model) { return None; }
+    // In memory mode the card isn't used; game mode checked the system memory before choosing.
+    if splits_by_design(model) || crate::ollama::memory_only() { return None; }
     let free = free_mib?;
     let need = need_mib(model, num_ctx) as i64;
     if free < need {
