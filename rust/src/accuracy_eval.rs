@@ -144,7 +144,7 @@ mod live_accuracy {
     /// Electronics and PCB work: checkable answers, plus open design questions judged by hand.
     fn electronics_cases() -> Vec<(&'static str, &'static str, &'static str, bool)> {
         vec![
-            ("pcb", "What trace width do I need on an outer layer of 1 ounce copper to carry 2 amps with about a 10 degree rise?", r"(?i)0\.[6-9]\d?\s?mm|\b(2[5-9]|3[0-6])\s?mils?|0\.0[23]\d?\s?(in|inch)", true),
+            ("pcb", "What trace width do I need on an outer layer of 1 ounce copper to carry 2 amps with about a 10 degree rise?", r"(?i)0\.[6-9]\d*\s?(mm|millimet)|\b(2[5-9]|3[0-6])\s?mils?|0\.0[23]\d?\s?(in|inch)", true),
             ("pcb", "I'm switching a 12 volt relay coil with a transistor from an Arduino pin. What must I put across the coil, and which way round?", r"(?i)diode && (?i)cathode|stripe|band|reverse|backwards", true),
             ("pcb", "What decoupling capacitor should go next to each power pin of a microcontroller?", r"(?i)100\s?n|0\.1\s?(µ|u|micro)", true),
             ("pcb", "On an ESP32, can I use GPIO 34 to 39 to drive an LED?", r"(?i)\bno\b|can'?t|cannot|input[- ]only|only (be used as )?inputs?", true),
@@ -153,7 +153,7 @@ mod live_accuracy {
             ("pcb", "A 7805 regulator gets 9 volts in and supplies 1 amp. How much heat does it make?", r"(?i)\b4(\.0)?\s?(w\b|watts?)", true),
             ("pcb", "What kind of MOSFET should I use to switch a 12 volt, 5 amp load straight from a 3.3 volt microcontroller pin?", r"(?i)logic[- ]level && (?i)n[- ]channel|n[- ]type|nmos|low[- ]side", true),
             ("pcb", "My crystal needs a load capacitance of 18 picofarads and I estimate 5 picofarads of stray capacitance. What capacitor goes on each pin?", r"(?i)\b26\s?p|\b27\s?p", true),
-            ("pcb", "What's the resonant frequency of a 10 microhenry inductor with a 100 nanofarad capacitor?", r"(?i)159\s?k|0\.159|159,?\d{3}|160\s?k", true),
+            ("pcb", "What's the resonant frequency of a 10 microhenry inductor with a 100 nanofarad capacitor?", r"(?i)\b159(\.\d+)?\s?k|0\.159|159,?\d{3}|\b160\s?k", true),
             ("pcb_design", "How should I lay out the ground and decoupling on a 2-layer ESP32 board in KiCad?", "", true),
             ("pcb_design", "My 5 volt buck converter's output has a lot of ripple and the inductor whines under load. What's likely wrong?", "", true),
             ("pcb_design", "How much clearance should I leave between mains 230 volt traces and low voltage traces on a PCB?", "", true),
