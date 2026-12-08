@@ -1320,7 +1320,12 @@
   "switch the ai off",
   "turn off the ai",
   "turn the ai off",
-  "turn yourself off"
+  "turn yourself off",
+  "turn off ai",
+  "turn ai off",
+  "shut down ai",
+  "switch off ai",
+  "switch ai off"
  ],
  "_GAME_LOAD": [
   "can you stay on while i game",

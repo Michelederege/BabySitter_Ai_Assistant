@@ -384,6 +384,9 @@ impl Assistant {
         if !nick.is_empty() {
             text = strip_typed_name(&text, &nick);
         }
+        // Speech slips ("opened PCB Map", "set a timer four 10 minutes"): the mended line, but only
+        // when it is a command. Everything else goes on as it was said.
+        text = crate::commands::as_heard(&text, &[keyword.as_str(), nick.as_str()]);
         self.st.lock().latest_line = text.clone();
         if match_quick_command(&text).is_some_and(|q| q.kind == "undo") {
             self.st.lock().title_wanted = None;

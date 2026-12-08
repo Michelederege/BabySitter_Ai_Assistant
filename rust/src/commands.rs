@@ -42,6 +42,96 @@ fn first_word_lower(text: &str) -> String {
 // ---------- trimming ----------
 
 /// Drop the openers and closers around a request ("could you please ... for me").
+/// Command verbs as speech recognition sometimes writes them: "open the" heard as "opened",
+/// "cancel" as "cancels". Only regular endings; "went" or "found" are real words people say.
+const HEARD_VERBS: &[(&str, &str)] = &[
+    ("opened", "open"), ("opens", "open"), ("started", "start"), ("starts", "start"), ("stopped", "stop"), ("stops", "stop"),
+    ("checked", "check"), ("checks", "check"), ("canceled", "cancel"), ("cancelled", "cancel"), ("cancels", "cancel"),
+    ("turned", "turn"), ("turns", "turn"), ("reminded", "remind"), ("reminds", "remind"), ("showed", "show"), ("shows", "show"),
+    ("copied", "copy"), ("copies", "copy"), ("looked", "look"), ("looks", "look"), ("searched", "search"), ("searches", "search"),
+    ("scanned", "scan"), ("scans", "scan"), ("saved", "save"), ("saves", "save"), ("removed", "remove"), ("removes", "remove"),
+    ("deleted", "delete"), ("deletes", "delete"), ("cited", "cite"), ("cites", "cite"), ("added", "add"), ("adds", "add"),
+    ("switched", "switch"), ("switches", "switch"), ("exited", "exit"), ("exits", "exit"), ("marked", "mark"), ("marks", "mark"),
+    ("called", "call"), ("calls", "call"), ("talked", "talk"), ("talks", "talk"), ("watched", "watch"), ("watches", "watch"),
+    ("summarized", "summarize"), ("summarizes", "summarize"), ("summarised", "summarise"), ("summarises", "summarise"),
+    ("listed", "list"), ("lists", "list"), ("launched", "launch"), ("launches", "launch"), ("paused", "pause"), ("pauses", "pause"),
+    ("resumed", "resume"), ("resumes", "resume"), ("closed", "close"), ("closes", "close"), ("briefed", "brief"), ("briefs", "brief"),
+    ("finished", "finish"), ("finishes", "finish"), ("dropped", "drop"), ("drops", "drop"), ("killed", "kill"), ("kills", "kill"),
+    ("pulled", "pull"), ("pulls", "pull"), ("loaded", "load"), ("loads", "load"), ("created", "create"), ("creates", "create"),
+    ("repeated", "repeat"), ("repeats", "repeat"), ("remembered", "remember"), ("remembers", "remember"), ("undoes", "undo"),
+    ("sets", "set"), ("finds", "find"), ("makes", "make"), ("gives", "give"), ("goes", "go"), ("leaves", "leave"), ("speaks", "speak"),
+    ("tells", "tell"), ("shuts", "shut"), ("runs", "run"), ("brings", "bring"), ("reads", "read"), ("keeps", "keep"),
+];
+
+/// Words that follow "too" when it really is "too" (too much, too loud).
+const TOO_REALLY: &[&str] = &["much", "many", "long", "late", "early", "big", "small", "hot", "cold", "loud", "quiet", "fast", "slow",
+    "high", "low", "far", "close", "bad", "good", "hard", "soon", "tired", "busy", "bright", "dark", "quick", "often", "little", "short"];
+
+fn number_word(w: &str) -> bool {
+    is_digits(w) || ["a", "an", "one", "two", "three", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "fifteen", "twenty",
+        "thirty", "forty", "fifty", "sixty", "ninety", "half"].contains(&w)
+}
+
+/// A heard line with the usual speech-recognition slips mended: the lead-in and the assistant's
+/// name dropped (also after an "um"), "opened" → "open" at the start, "four 10 minutes" →
+/// "for 10 minutes", "too" → "to", "what is" → "what's". Only for trying as a command.
+pub fn mend_heard(text: &str, names: &[&str]) -> String {
+    // The lead-in stays ("can you remember the name of…" is a question); only a name that came
+    // after an "um" is dropped, with the "um".
+    let mut s = text.trim().to_string();
+    for n in names {
+        let after_lead = strip_lead(&s);
+        let without = strip_typed_name(&after_lead, n);
+        if squash(&without) != squash(&after_lead) { s = without; }
+    }
+    let mut out: Vec<String> = s.split_whitespace().map(str::to_string).collect();
+    let bare = |w: &str| w.to_lowercase().trim_matches(|c: char| !c.is_alphanumeric() && c != '\'').to_string();
+    // The verb the command starts with, after any lead-in: "Um, opened PCB Map" → "Um, open PCB Map".
+    let verb = bare(strip_lead(&s).split_whitespace().next().unwrap_or(""));
+    if let Some((_, base)) = HEARD_VERBS.iter().find(|(heard, _)| *heard == verb) {
+        if let Some(i) = out.iter().position(|w| bare(w) == verb) {
+            let tail: String = out[i].chars().rev().take_while(|c| !c.is_alphanumeric()).collect::<Vec<_>>().into_iter().rev().collect();
+            out[i] = format!("{base}{tail}");
+        }
+    }
+    for i in 0..out.len() {
+        let w = bare(&out[i]);
+        let next = out.get(i + 1).map(|n| bare(n));
+        let fixed = match w.as_str() {
+            "four" if next.as_deref().is_some_and(number_word) => "for",
+            "too" if next.as_deref().is_some_and(|n| !n.is_empty() && !TOO_REALLY.contains(&n)) => "to",
+            "whats" => "what's", "hows" => "how's", "wheres" => "where's", "whens" => "when's", "thats" => "that's",
+            "im" => "I'm", "dont" => "don't", "cant" => "can't", "ive" => "I've", "youre" => "you're",
+            _ => continue,
+        };
+        // Keep any punctuation that was stuck to the word.
+        let tail: String = out[i].chars().rev().take_while(|c| !c.is_alphanumeric()).collect::<Vec<_>>().into_iter().rev().collect();
+        out[i] = format!("{fixed}{tail}");
+    }
+    let mut joined = out.join(" ");
+    for (long, short) in [("what is", "what's"), ("i am", "I'm"), ("it is", "it's"), ("do not", "don't"), ("how is", "how's"), ("where is", "where's"), ("that is", "that's")] {
+        joined = rxi(&format!(r"\b{long}\b")).sub(&joined, short, 0);
+    }
+    joined
+}
+
+/// Whether a line runs a command (or offers one) rather than going to the AI.
+pub fn is_command(text: &str) -> bool {
+    crate::launcher::command(text).is_some() || crate::sources::command(text).is_some() || match_quick_command(text).is_some()
+        || crate::intents::match_tool(text).is_some()
+}
+
+/// The line to act on: the mended one when it is a command (so "canceled my reminder" cancels it
+/// and "a timer four 10 minutes" is a timer, not a reminder called "four"). Anything else goes on
+/// exactly as it was said.
+pub fn as_heard(text: &str, names: &[&str]) -> String {
+    let mended = mend_heard(text, names);
+    if mended.trim().is_empty() || squash(&mended) == squash(text) || !is_command(&mended) {
+        return text.to_string();
+    }
+    mended
+}
+
 pub fn strip_lead(text: &str) -> String {
     let mut raw = text.trim().to_string();
     let mut previous: Option<String> = None;

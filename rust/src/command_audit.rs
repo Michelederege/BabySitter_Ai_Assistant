@@ -12,6 +12,7 @@ mod audit {
     pub fn route(raw: &str) -> String {
         let text = crate::commands::strip_typed_name(raw.trim(), crate::settings::DEFAULT_KEYWORD);
         let text = crate::commands::strip_typed_name(&text, "kari");
+        let text = crate::commands::as_heard(&text, &[crate::settings::DEFAULT_KEYWORD, "kari"]);
         if let Some(q) = crate::launcher::command(&text) { return format!("{}|{}", q.kind, q.detail); }
         if let Some(q) = crate::sources::command(&text) { return format!("{}|{}", q.kind, q.detail); }
         if let Some(q) = match_quick_command(&text) { return format!("{}|{}", q.kind, q.detail); }
@@ -185,5 +186,142 @@ mod task_reply {
         let mut d = crate::journal::Day { date: String::new(), apps: vec![], tasks: vec![] };
         crate::journal::start_task(&mut d, "math homework", moment);
         assert_eq!(crate::journal::finish_task(&mut d, moment, false), "Done. Math homework took under a minute.");
+    }
+}
+
+#[cfg(test)]
+mod speech {
+    //! Commands the way speech recognition writes them down: capitals and full stops, fillers,
+    //! "four" for "for", digits for numbers, "opened" for "open". Probe:
+    //! cargo test speech_variants_probe -- --ignored --nocapture
+    use super::audit::{route, CHAT, SAID};
+
+    const NUMBERS: &[(&str, &str)] = &[("1", "one"), ("2", "two"), ("3", "three"), ("5", "five"), ("6", "six"), ("7", "seven"), ("9", "nine"),
+        ("10", "ten"), ("15", "fifteen"), ("20", "twenty"), ("50", "fifty")];
+    const PAST: &[(&str, &str, &str)] = &[("open", "opened", "opens"), ("set", "set", "sets"), ("start", "started", "starts"), ("stop", "stopped", "stops"),
+        ("check", "checked", "checks"), ("cancel", "canceled", "cancels"), ("turn", "turned", "turns"), ("remind", "reminded", "reminds"),
+        ("find", "found", "finds"), ("show", "showed", "shows"), ("copy", "copied", "copies"), ("look", "looked", "looks"),
+        ("search", "searched", "searches"), ("scan", "scanned", "scans"), ("save", "saved", "saves"), ("remove", "removed", "removes"),
+        ("delete", "deleted", "deletes"), ("cite", "cited", "cites"), ("add", "added", "adds"), ("make", "made", "makes"), ("give", "gave", "gives"),
+        ("switch", "switched", "switches"), ("leave", "left", "leaves"), ("exit", "exited", "exits"), ("mark", "marked", "marks"),
+        ("call", "called", "calls"), ("speak", "spoke", "speaks"), ("talk", "talked", "talks"), ("watch", "watched", "watches"),
+        ("summarize", "summarized", "summarizes"), ("read", "read", "reads"), ("undo", "undid", "undoes"), ("brief", "briefed", "briefs"),
+        ("finish", "finished", "finishes"), ("drop", "dropped", "drops"), ("kill", "killed", "kills"), ("go", "went", "goes"), ("shut", "shut", "shuts")];
+
+    fn cap(s: &str) -> String { let mut c = s.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() }
+    fn swap_word(s: &str, from: &str, to: &str) -> Option<String> {
+        let w: Vec<&str> = s.split(' ').collect();
+        if !w.iter().any(|x| x.eq_ignore_ascii_case(from)) { return None; }
+        Some(w.iter().map(|x| if x.eq_ignore_ascii_case(from) { to } else { x }).collect::<Vec<_>>().join(" "))
+    }
+
+    pub fn variants(l: &str) -> Vec<(&'static str, String)> {
+        let base = l.trim_end_matches(['?', '.', '!']).to_string();
+        let mut v = vec![
+            ("Sentence.", format!("{}.", cap(&base))),
+            ("Question?", format!("{}?", cap(&base))),
+            ("Um, x", format!("Um, {base}.")),
+            ("Uh x", format!("uh {base}")),
+            ("Okay, x", format!("Okay, {base}.")),
+            ("So x", format!("So {base}")),
+            ("Hey, x", format!("Hey, {base}.")),
+            ("x please", format!("{base} please")),
+            ("x, thanks", format!("{}, thanks.", cap(&base))),
+            ("can you x", format!("Can you {base}?")),
+            ("could you please x", format!("Could you please {base}?")),
+            ("please x", format!("Please {base}.")),
+        ];
+        for (from, to) in [("for", "four"), ("to", "too"), ("two", "to"), ("what's", "whats"), ("what's", "what is"), ("I'm", "im"), ("I'm", "I am"), ("don't", "dont"),
+            ("a", ""), ("the", ""), ("my", "the"), ("percent", "%")] {
+            if let Some(s) = swap_word(&base, from, to) { v.push(("word swap", s.split_whitespace().collect::<Vec<_>>().join(" "))); }
+        }
+        for (d, w) in NUMBERS {
+            if let Some(s) = swap_word(&base, d, w) { v.push(("digit→word", s)); }
+            if let Some(s) = swap_word(&base, w, d) { v.push(("word→digit", s)); }
+        }
+        if let Some(i) = base.find(|c: char| c.is_ascii_digit()) {
+            let after = &base[i..];
+            if let Some(sp) = after.find(" minute") { v.push(("10-minute", format!("{}{}-{}", &base[..i], &after[..sp], &after[sp + 1..]))); }
+        }
+        let first = base.split(' ').next().unwrap_or("").to_lowercase();
+        if let Some((_, past, third)) = PAST.iter().find(|(b, _, _)| *b == first) {
+            let rest = &base[first.len()..];
+            if *past != first { v.push(("past tense", format!("{past}{rest}"))); }
+            v.push(("-s", format!("{third}{rest}")));
+            v.push(("Past.", format!("{}{rest}.", cap(past))));
+        }
+        v
+    }
+
+    fn ok(group: &str, r: &str) -> bool {
+        let kind = r.split('|').next().unwrap_or("");
+        kind == group || match group {
+            "date" => kind == "time", "timer_left" => kind == "next_reminder", "remind_ask" => kind == "remind",
+            "weather" => kind == "tool:weather", "set_town" => kind == "tool:set_town", "web" => kind == "tool:web",
+            "cite" => kind == "restyle", _ => false,
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn speech_variants_probe() {
+        let _env = crate::testenv::private();
+        let (mut total, mut missed, mut wrong) = (0, vec![], vec![]);
+        for (group, lines) in SAID {
+            for l in *lines {
+                if !ok(group, &route(l)) { continue; } // the clean line itself is the audit's business
+                for (kind, said) in variants(l) {
+                    total += 1;
+                    let r = route(&said);
+                    if ok(group, &r) { continue; }
+                    let line = format!("{group:<16} {kind:<12} {said:<55} -> {r}");
+                    if r == "-" || r == "ai_suggest" { missed.push(line) } else { wrong.push(line) }
+                }
+            }
+        }
+        let mut chat_wrong = vec![];
+        for l in CHAT {
+            for (kind, said) in variants(l) {
+                let r = route(&said);
+                if !(r == "-" || r == "ai_suggest" || r.starts_with("tool:")) { chat_wrong.push(format!("{kind:<12} {said:<60} -> {r}")); }
+            }
+        }
+        eprintln!("{total} spoken versions of commands; {} fell through to the AI, {} ran the wrong command; {} chat versions ran a command", missed.len(), wrong.len(), chat_wrong.len());
+        for l in &wrong { eprintln!("WRONG {l}"); }
+        for l in &chat_wrong { eprintln!("CHAT  {l}"); }
+        for l in &missed { eprintln!("MISS  {l}"); }
+    }
+}
+
+#[cfg(test)]
+mod heard {
+    use super::audit::route;
+
+    /// Speech-recognition slips still run the command they were meant to.
+    #[test]
+    fn slips_still_run_their_command() {
+        let _env = crate::testenv::private();
+        let mut wrong = vec![];
+        for (said, want) in [
+            ("Canceled my reminder.", "cancel_reminder"), ("Removes my reminder.", "cancel_reminder"),
+            ("Set a timer four 10 minutes.", "timer"), ("set a timer four ten minutes", "timer"),
+            ("What is my schedule tomorrow?", "calendar"), ("I am done gaming.", "leave_game"), ("I am done with my task", "task_done"),
+            ("Um, Kari, what time is it?", "time"), ("Checks for updates.", "check_update"), ("Checked for updates.", "check_update"),
+            ("Started a 10 minute timer.", "timer"), ("Stopped the timer.", "cancel_timer"), ("Opened number 2.", "open_number"),
+            ("Switched to game mode.", "game_mode"), ("switch too game mode", "game_mode"), ("Turned off the AI.", "power_off"),
+            ("whats the weather", "tool:weather"), ("Turn off AI.", "power_off"), ("shut down AI", "power_off"), ("Searched the web for cheap flights.", "tool:web"), ("Copied that.", "copy"),
+        ] {
+            let r = route(said);
+            if r.split('|').next() != Some(want) { wrong.push(format!("{said:?} should be {want}, is {r}")); }
+        }
+        // Mending never turns ordinary talk into a command.
+        for said in ["Found my keys!", "Went to sleep.", "Called my mom yesterday.", "Opened a can of beans.", "Watched a movie last night.",
+            "Started a new job today.", "Checked the oven.", "Turned twenty today.", "I'm too tired.", "Me too.", "It is what it is.",
+            "What is a resistor?", "I am so hungry", "Stopped by the store", "Saved a lot of money this month", "Looked everywhere for it",
+            "Reads like a novel", "Shows up late every day", "Added sugar to the tea", "Four people came", "too many cooks"] {
+            let r = route(said);
+            if !(r == "-" || r == "ai_suggest") { wrong.push(format!("{said:?} should be chat, is {r}")); }
+        }
+        assert!(wrong.is_empty(), "{} lines are wrong:\n{}", wrong.len(), wrong.join("\n"));
     }
 }
