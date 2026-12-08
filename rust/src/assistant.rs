@@ -795,6 +795,56 @@ impl Assistant {
             .ok();
     }
 
+    /// A second look at an electronics answer's numbers, by the model that's already loaded (no
+    /// other model is loaded for it, so nothing is swapped out). It runs after the answer is said;
+    /// anything it flags is added to the details, and said briefly. A newer answer wins: the
+    /// result is dropped if another reply has replaced this one.
+    fn second_look(self: &Arc<Self>, heard: &str, reply: &str) {
+        let mode = self.ctl.reply_mode();
+        let keep = self.ctl.ollama.on_keep_alive();
+        let (me, heard, reply) = (self.clone(), heard.to_string(), reply.to_string());
+        std::thread::spawn(move || {
+            // Not while a game has the AI in system memory: it would hold up the next question.
+            if me.ctl.state() != "on" || crate::ollama::memory_only() { return; }
+            me.phase("Taking a second look at the numbers…");
+            let schema = json!({"type": "object", "properties": {"wrong": {"type": "array", "items": {"type": "object",
+                "properties": {"said": {"type": "string"}, "correct": {"type": "string"}, "why": {"type": "string"}},
+                "required": ["said", "correct", "why"]}}}, "required": ["wrong"]});
+            let system = "You check the numbers in an electronics answer. Work out each number again from the question's own values with the standard formula, step by step in your head. List only numbers that are clearly wrong: what the answer said, the correct value with units, and one short reason. Ratings, typical values and rules of thumb that are reasonable are not wrong. If you are not sure, leave it out. If nothing is wrong, give an empty list.";
+            let prompt = format!("Question: {heard}\n\nAnswer to check:\n{reply}");
+            let res = me.ctl.ollama.ask_json_with(mode.model, system, &prompt, mode.num_ctx, &schema, Some(mode.num_batch), 400, keep, std::time::Duration::from_secs(150));
+            let current = { let s = me.st.lock(); s.full_reply == reply && s.reply.0 == heard };
+            if !current { return; }
+            let flagged: Vec<String> = match res {
+                Ok(m) => m.get("wrong").and_then(Value::as_array).map(|a| a.iter().filter_map(|w| {
+                    let said = w.get("said").and_then(Value::as_str).unwrap_or("").trim();
+                    let right = w.get("correct").and_then(Value::as_str).unwrap_or("").trim();
+                    let why = w.get("why").and_then(Value::as_str).unwrap_or("").trim();
+                    (!said.is_empty() && !right.is_empty() && said.to_lowercase() != right.to_lowercase())
+                        .then(|| format!("• It said {said}; the second look says {right}. {why}"))
+                }).collect()).unwrap_or_default(),
+                Err(e) => {
+                    crate::logsetup::info(format!("Second look skipped: {}", e.0));
+                    me.phase("");
+                    return;
+                }
+            };
+            let (h, spoken, detail) = me.st.lock().reply.clone();
+            if flagged.is_empty() {
+                me.set_reply(&h, &spoken, &format!("{detail}\n\nSecond look: the numbers hold up."));
+                me.phase("Second look: the numbers hold up.");
+            } else {
+                let n = flagged.len();
+                me.set_reply(&h, &spoken, &format!("{detail}\n\nSecond look, by the same model, so check these against a datasheet or a calculator:\n{}", flagged.join("\n")));
+                me.phase("");
+                if !me.busy() {
+                    // Queued after the answer, never cutting it off.
+                    me.speak_with(&format!("A second look flagged {} in that answer. It's in the details.", if n == 1 { "one number".to_string() } else { format!("{n} numbers") }), true, false);
+                }
+            }
+        });
+    }
+
     fn asked(self: &Arc<Self>, heard: &str, reply: &str, early: Option<String>, tech: bool, copy_wanted: bool) {
         let had_marks = reply.to_lowercase().contains("<copy>");
         let (mut copy_text, mut reply) = crate::writing::split_copy(reply);
@@ -825,6 +875,26 @@ impl Assistant {
         {
             spoken = format!("{spoken} I've saved that to your requests.");
         }
+        // Electronics numbers: BabySitter's own sum is checked against the answer before anything
+        // is said, and the details say where the numbers came from.
+        let mut origin = String::new();
+        let mut look_again = false;
+        if tech && !heard.is_empty() {
+            match crate::electronics::calculation(heard) {
+                Some(calc) => {
+                    origin = format!("Where the numbers came from: BabySitter worked this out on this PC: {calc}");
+                    if let crate::electronics::NumberCheck::Differs(right) = crate::electronics::check_numbers(heard, &reply, &calc) {
+                        spoken = format!("{spoken} One correction: by my own calculation, it's {right}.");
+                        origin = format!("The AI's figure didn't match BabySitter's calculation, so trust the calculation. {origin}");
+                    }
+                }
+                None if crate::electronics::has_values(&reply) => {
+                    origin = "Where the numbers came from: the AI's memory, not a calculation. Check values that matter against the datasheet.".into();
+                    look_again = self.ctl.settings.lock().double_check_numbers;
+                }
+                None => {}
+            }
+        }
         let remembered = or_text(speech::remembered_reply(&reply, 900), &spoken);
         self.remember_exchange(heard, &remembered);
         let fact = if level >= 2 { self.facts_for(heard).into_iter().next().unwrap_or_default() } else { String::new() };
@@ -854,7 +924,13 @@ impl Assistant {
         if !note.is_empty() {
             detail = if detail.is_empty() { note } else { format!("{detail}\n\n{note}") };
         }
+        if !origin.is_empty() {
+            detail = if detail.is_empty() { origin } else { format!("{detail}\n\n{origin}") };
+        }
         self.set_reply(heard, &spoken, &detail);
+        if look_again {
+            self.second_look(heard, &reply);
+        }
         match early {
             Some(l) => {
                 let extra = speech::rest_after_lead(&l, &spoken);

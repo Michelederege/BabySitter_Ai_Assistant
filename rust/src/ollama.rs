@@ -234,12 +234,19 @@ impl OllamaClient {
     }
 
     pub fn ask_json(&self, model: &str, system: &str, prompt: &str, num_ctx: u32, schema: &Value, num_batch: Option<u32>, timeout: Duration) -> OResult<serde_json::Map<String, Value>> {
-        let mut options = json!({"num_ctx": num_ctx, "temperature": 0, "num_predict": 120});
+        self.ask_json_with(model, system, prompt, num_ctx, schema, num_batch, 120, json!(IDLE_KEEP_ALIVE), timeout)
+    }
+
+    /// `ask_json` with a longer answer and the caller's keep-alive. Pass the loaded model's own
+    /// keep-alive and context, or Ollama reloads it or lets it go after five idle minutes.
+    #[allow(clippy::too_many_arguments)]
+    pub fn ask_json_with(&self, model: &str, system: &str, prompt: &str, num_ctx: u32, schema: &Value, num_batch: Option<u32>, num_predict: u32, keep_alive: Value, timeout: Duration) -> OResult<serde_json::Map<String, Value>> {
+        let mut options = json!({"num_ctx": num_ctx, "temperature": 0, "num_predict": num_predict});
         if let Some(b) = num_batch { options["num_batch"] = json!(b); }
         let body = json!({
             "model": model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-            "stream": false, "think": false, "format": schema, "keep_alive": IDLE_KEEP_ALIVE, "options": options,
+            "stream": false, "think": false, "format": schema, "keep_alive": keep_alive, "options": options,
         });
         let reply = self.request("POST", "/api/chat", Some(&body), timeout)?;
         let content = reply.pointer("/message/content").and_then(Value::as_str).unwrap_or("");

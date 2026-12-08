@@ -163,7 +163,8 @@ pub fn suggest(client: &crate::ollama::OllamaClient, model: &str, heard: &str, n
     let schema = json!({"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]});
     let lead = strip_lead(heard);
     let prompt = if lead.is_empty() { heard.to_string() } else { lead };
-    let answer = match client.ask_json(model, &system_prompt(&Local::now()), &prompt, num_ctx, &schema, num_batch, std::time::Duration::from_secs(20)) {
+    // The loaded model keeps its own keep-alive: "5m" here used to let it unload after a suggestion.
+    let answer = match client.ask_json_with(model, &system_prompt(&Local::now()), &prompt, num_ctx, &schema, num_batch, 120, client.on_keep_alive(), std::time::Duration::from_secs(20)) {
         Ok(a) => a,
         Err(e) => {
             crate::logsetup::info(format!("Command suggestion skipped: {}", e.0));

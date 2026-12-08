@@ -5,6 +5,10 @@ BabySitter uses version numbers like v1.2.3.
 ## Unreleased — Bench helpers
 
 - **More sums done exactly.** BabySitter now works these out itself, so no model has to guess them: resistors or capacitors in series and parallel, how long a battery lasts (mAh, amp-hours or watt-hours, with the realistic 80 percent), 555 timer frequency, duty cycle and pulse length, voltage lost along a wire (by AWG or mm²), energy stored in a capacitor, and conversions between mil, mm and inch, copper weight to thickness, and wire gauge to diameter.
+- **Numbers are checked before they are spoken.** When BabySitter has worked out a sum for an electronics question, it now compares the AI's answer with it before speaking. If the AI got it wrong (it once said a 7805 dropping 4 volts at 1 amp makes 3 watts), BabySitter says so: "One correction: by my own calculation, it's 4 W."
+- **Answers say where their numbers came from.** The details under an electronics answer now say either "BabySitter worked this out on this PC", with the working, or "the AI's memory, not a calculation", so you know which values to double-check.
+- **A second look at numbers no calculator covers.** After an electronics answer with values in it, the loaded model checks its own numbers once more. Anything it doubts goes into the details, and BabySitter says briefly that it flagged something. It never loads a second model. Turn it off in Settings › Brain.
+- **The AI stays loaded after a command suggestion.** Working out a command for you ("remind me…" said in an unusual way) told Ollama it could unload the AI after 5 idle minutes, so the next question waited for a full reload. It now keeps the AI loaded as usual.
 
 ## Unreleased — Bug sweep
 

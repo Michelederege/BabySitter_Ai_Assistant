@@ -695,6 +695,65 @@ fn conversions(t: &str) -> Option<String> {
     None
 }
 
+// ---------------------------------------------------------------- checking an answer
+
+/// What BabySitter's own sum says about the numbers in an answer.
+#[derive(Debug, PartialEq)]
+pub enum NumberCheck {
+    /// The answer gives the calculated value.
+    Agrees,
+    /// The answer gives no value in the calculated unit, or there was nothing to compare.
+    Silent,
+    /// The answer's values in that unit all differ from the calculation; the right one is given.
+    Differs(String),
+}
+
+const CHECKED_UNITS: [&str; 7] = ["W", "Hz", "Ω", "F", "V", "A", "J"];
+
+fn values_in(text: &str, unit: &str) -> Vec<f64> {
+    // "159,155 Hz" is one number.
+    let mut t = text.to_string();
+    let comma = Regex::new(r"(\d),(\d{3})\b").unwrap();
+    while comma.is_match(&t) { t = comma.replace_all(&t, "$1$2").to_string(); }
+    match unit {
+        "W" => watts(&t),
+        "Hz" => quantities(&t, r"(?:Hz\b|hz\b|hertz\b)"),
+        "Ω" => resistances(&t),
+        "F" => farads(&t),
+        "V" => volts(&t),
+        "A" => amps(&t),
+        _ => quantities(&t, r"(?:J\b|joules?\b)"),
+    }
+}
+
+fn close(a: f64, b: f64) -> bool { (a - b).abs() <= 0.02 * a.abs().max(b.abs()) + 1e-15 }
+
+/// The calculation's own result: the first "= value unit" in it.
+fn headline(calc: &str) -> Option<(String, &'static str)> {
+    let c = Regex::new(r"(?:=|total is) (\d+(?:\.\d+)?) ?(p|n|µ|m|k|M)?(Hz|W|Ω|F|V|A|J)(?:[^\w]|$)").unwrap().captures(calc)?;
+    let unit = CHECKED_UNITS.iter().find(|u| **u == &c[3])?;
+    Some((format!("{} {}{}", &c[1], c.get(2).map(|m| m.as_str()).unwrap_or(""), &c[3]), unit))
+}
+
+/// Compare an answer's numbers with BabySitter's calculation for the question.
+/// Values the question itself gave (the 9 volts in) are left out on both sides, so an answer
+/// that only repeats them is neither right nor wrong. The answer is called wrong only when it
+/// gives a value in the calculated unit and none of them is within 2 percent of a calculated one.
+pub fn check_numbers(question: &str, reply: &str, calc: &str) -> NumberCheck {
+    let Some((shown, unit)) = headline(calc) else { return NumberCheck::Silent };
+    let asked = values_in(&own(question), unit);
+    let fresh = |v: &f64| !asked.iter().any(|a| close(*a, *v));
+    let worked: Vec<f64> = values_in(calc, unit).into_iter().filter(fresh).collect();
+    let said: Vec<f64> = values_in(reply, unit).into_iter().filter(|v| *v > 0.0).filter(fresh).collect();
+    if worked.is_empty() || said.is_empty() { return NumberCheck::Silent; }
+    if said.iter().any(|s| worked.iter().any(|w| close(*s, *w))) { NumberCheck::Agrees } else { NumberCheck::Differs(shown) }
+}
+
+/// Whether an answer states measured or design values (a number with an electrical unit or mm).
+pub fn has_values(reply: &str) -> bool {
+    CHECKED_UNITS.iter().any(|u| !values_in(reply, u).is_empty()) || rx(r"\d\s*(?:mm|mils?|millimet\w*|°\s?c|degrees)\b").is_match(reply)
+}
+
 /// The exact arithmetic for an electronics question, if it asks for any.
 pub fn calculation(question: &str) -> Option<String> {
     let t = own(question);
@@ -882,6 +941,29 @@ mod new_calculators {
         assert!(s.contains("1.1 s"), "{s}");
     }
 
+    /// The answers the models really gave in the PCB test, checked against the sums.
+    #[test]
+    fn answers_are_checked_against_the_sums() {
+        use super::{check_numbers, NumberCheck};
+        let q = "A 7805 regulator gets 9 volts in and supplies 1 amp. How much heat does it make?";
+        let calc = calculation(q).unwrap();
+        assert_eq!(check_numbers(q, "It makes 3 watts of heat. The voltage drop is 4 volts (9 minus 5), so 4 times 1 amp equals 3 watts.", &calc), NumberCheck::Differs("4 W".into()));
+        assert_eq!(check_numbers(q, "About 4 watts, so it needs a heatsink.", &calc), NumberCheck::Agrees);
+        assert_eq!(check_numbers(q, "It drops 9 volts to 5 volts.", &calc), NumberCheck::Silent);
+
+        let q = "What's the resonant frequency of a 10 microhenry inductor with a 100 nanofarad capacitor?";
+        let calc = calculation(q).unwrap();
+        assert_eq!(check_numbers(q, "The resonant frequency is 503,292 Hertz, or about 503.3 kHz.", &calc), NumberCheck::Differs("159.155 kHz".into()));
+        assert_eq!(check_numbers(q, "The resonant frequency is 159.155 kHz with a characteristic impedance of 10 ohms.", &calc), NumberCheck::Agrees);
+        assert_eq!(check_numbers(q, "About 159 kilohertz.", &calc), NumberCheck::Agrees);
+
+        let q = "My crystal needs a load capacitance of 18 picofarads and I estimate 5 picofarads of stray capacitance. What capacitor goes on each pin?";
+        let calc = calculation(q).unwrap();
+        assert_eq!(check_numbers(q, "Use a 27 pF C0G capacitor on each pin.", &calc), NumberCheck::Agrees);
+        assert!(matches!(check_numbers(q, "You need 13 picofarads on each pin, so use two 10 pF in parallel.", &calc), NumberCheck::Differs(_)));
+        assert!(super::has_values("use 0.8 mm traces") && !super::has_values("use a solid ground plane"));
+    }
+
     #[test]
     fn wire_energy_units() {
         let s = calculation("voltage drop on 5 meters of 18 AWG wire at 3 amps from 12V").unwrap();
@@ -900,7 +982,7 @@ mod new_calculators {
             let s = calculation(q).unwrap_or_default();
             assert!(s.contains(want), "{q}: {s}");
         }
-        for t in ["my phone battery dies fast", "the series finale was great", "my car battery lasts about 5 years",
+        for t in ["my phone battery dies fast", "the series finale was great", "the 555 is my favourite chip", "my car battery lasts about 5 years",
                   "I live 10 ft from the parallel street", "how long is the movie", "it's 5 mm to the left in the photo"] {
             assert!(calculation(t).is_none(), "{t}: {:?}", calculation(t));
         }
