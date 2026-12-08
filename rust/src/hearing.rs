@@ -383,10 +383,17 @@ mod tests {
         // Uses the Parakeet pack's own sample, when this PC has it. Nothing is recorded.
         let real = std::path::PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default()).join("BabySitter");
         let Some(wav) = super::find(&real.join("models/packs/parakeet"), "0", ".wav") else { eprintln!("no Parakeet pack here; skipped"); return };
-        super::load_from(&real).expect("load");
         let pcm = super::wav_samples(&std::fs::read(&wav).unwrap());
         let started = std::time::Instant::now();
-        let text = super::recognize(&pcm).expect("recognize");
+        // Other tests turn the assistant off, which frees the shared recognizer; if that lands
+        // between loading and hearing, load again (recognize alone would look in the test folder).
+        let mut heard = Err(String::new());
+        for _ in 0..3 {
+            super::load_from(&real).expect("load");
+            heard = super::recognize(&pcm);
+            if heard.is_ok() { break; }
+        }
+        let text = heard.expect("recognize");
         eprintln!("heard in {:?}: {text}", started.elapsed());
         assert!(!text.is_empty());
     }
