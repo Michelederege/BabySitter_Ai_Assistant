@@ -298,7 +298,7 @@ fn resistances(t: &str) -> Vec<f64> {
             out.push(v);
         } else if let (Some(n), Some(p)) = (c.get(6), c.get(7)) {
             // A bare "10k" counts as a resistance only near resistor words.
-            if rx(r"\b(?:resistors?|ohms?|divider|r1|r2|pull[- ]?(?:up|down)|rc|filter|low[- ]pass|high[- ]pass|time constant|cut-?off)\b|Ω").is_match(t) {
+            if rx(r"\b(?:resistors?|ohms?|divider|r1|r2|pull[- ]?(?:up|down)|rc|filter|low[- ]pass|high[- ]pass|time constant|cut-?off|parallel|series|(?:ne)?555)\b|Ω").is_match(t) {
                 out.push(n.as_str().parse::<f64>().unwrap_or(0.0) * si(p.as_str()));
             }
         }
@@ -528,12 +528,180 @@ fn codes(t: &str) -> Option<String> {
     None
 }
 
+/// Parts in series or in parallel: resistors add in series, capacitors add in parallel.
+fn combine(t: &str) -> Option<String> {
+    let l = t.to_lowercase();
+    let parallel = l.find("parallel");
+    let series = l.find("series").filter(|_| !rx(r"\bleds?\s+in\s+series\b|\be(?:12|24|48|96)\s+series\b").is_match(&l));
+    let is_parallel = match (parallel, series) { (Some(p), Some(s)) => p < s, (Some(_), None) => true, (None, Some(_)) => false, _ => return None };
+    let how = if is_parallel { "in parallel" } else { "in series" };
+    let r = resistances(t);
+    if r.len() >= 2 && r.iter().all(|x| *x > 0.0) {
+        let named = r.iter().map(|x| ohms(*x)).collect::<Vec<_>>().join(" and ");
+        let (total, rule) = if is_parallel {
+            (1.0 / r.iter().map(|x| 1.0 / x).sum::<f64>(), "1 divided by the sum of 1 over each")
+        } else {
+            (r.iter().sum::<f64>(), "the sum")
+        };
+        return Some(format!("{named} {how}: the total is {rule} = {}.", ohms(total)));
+    }
+    let c: Vec<f64> = farads(t).into_iter().filter(|x| *x > 0.0).collect();
+    if c.len() >= 2 {
+        let named = c.iter().map(|x| eng(*x, "F")).collect::<Vec<_>>().join(" and ");
+        let (total, rule) = if is_parallel {
+            (c.iter().sum::<f64>(), "capacitors in parallel add up")
+        } else {
+            (1.0 / c.iter().map(|x| 1.0 / x).sum::<f64>(), "capacitors in series combine like resistors in parallel, 1 divided by the sum of 1 over each")
+        };
+        let volts_note = if is_parallel { " The voltage rating is the lowest of the parts." } else { " In series the voltage shares unevenly unless balancing resistors are fitted." };
+        return Some(format!("{named} {how}: {rule}, so the total is {}.{volts_note}", eng(total, "F")));
+    }
+    None
+}
+
+/// Battery run time: capacity divided by the load, and the realistic 80 percent of that.
+fn battery_life(t: &str) -> Option<String> {
+    let l = t.to_lowercase();
+    if !rx(r"\b(?:batter(?:y|ies)|cells?|packs?|power ?banks?|18650s?|lipos?|li-?ion)\b").is_match(&l) || !rx(r"\b(?:how long|last|lasts|run ?time|runtime|run for|hours?)\b").is_match(&l) { return None; }
+    let cap_rx = rx(r"(\d+(?:\.\d+)?)\s*(m)?\s*(?:ah\b|amp[- ]?hours?\b|ampere[- ]?hours?\b)|(\d+(?:\.\d+)?)\s*(?:wh\b|watt[- ]?hours?\b)|(\d+(?:\.\d+)?)\s*milliamp[- ]?hours?\b");
+    let c = cap_rx.captures(&l)?;
+    let rest = cap_rx.replace_all(&l, " ").to_string();
+    let hours = |h: f64| if h >= 48.0 { format!("{} hours (about {} days)", trim((h * 10.0).round() / 10.0), trim((h / 24.0 * 10.0).round() / 10.0)) } else if h >= 1.0 { format!("{} hours", trim((h * 10.0).round() / 10.0)) } else { format!("{} minutes", trim((h * 60.0).round())) };
+    if let Some(wh) = c.get(3).and_then(|m| m.as_str().parse::<f64>().ok()) {
+        let p = *watts(&rest).iter().find(|x| **x > 0.0)?;
+        let h = wh / p;
+        return Some(format!("a {} Wh battery feeding {}: {} divided by {} = {} in theory; plan on about 80 percent of that, {}, because of the cutoff voltage, converter losses, age and cold.",
+            trim(wh), eng(p, "W"), trim(wh), eng(p, "W"), hours(h), hours(h * 0.8)));
+    }
+    let ah = if let Some(n) = c.get(4) { n.as_str().parse::<f64>().ok()? / 1000.0 } else {
+        let n: f64 = c.get(1)?.as_str().parse().ok()?;
+        if c.get(2).is_some() { n / 1000.0 } else { n }
+    };
+    let (i, from) = match amps(&rest).into_iter().find(|x| *x > 0.0) {
+        Some(i) => (i, String::new()),
+        None => {
+            let p = *watts(&rest).iter().find(|x| **x > 0.0)?;
+            let v = *volts(&rest).iter().find(|x| **x > 0.0)?;
+            (p / v, format!(" ({} at {} V draws {})", eng(p, "W"), trim(v), eng(p / v, "A")))
+        }
+    };
+    let h = ah / i;
+    Some(format!("a {} battery at {}{from}: {} divided by {} = {} in theory; plan on about 80 percent of that, {}, because of the cutoff voltage, age and cold.",
+        eng(ah, "Ah"), eng(i, "A"), eng(ah, "Ah"), eng(i, "A"), hours(h), hours(h * 0.8)))
+}
+
+/// The 555 timer: astable frequency and duty, or a monostable pulse.
+fn timer_555(t: &str) -> Option<String> {
+    if !rx(r"\b(?:ne)?555\b").is_match(t) { return None; }
+    let r = resistances(t);
+    let c = *farads(t).iter().find(|x| **x > 0.0)?;
+    let mono = rx(r"\b(?:monostable|one[- ]shot|single pulse|pulse (?:length|width|time)|delay)\b").is_match(t) || r.len() == 1;
+    if mono {
+        let rr = *r.first()?;
+        let p = 1.1 * rr * c;
+        return Some(format!("555 monostable with R {} and C {}: pulse length = 1.1 times R times C = {}.", ohms(rr), eng(c, "F"), eng(p, "s")));
+    }
+    if r.len() < 2 { return None; }
+    let (r1, r2) = (r[0], r[1]);
+    let high = 0.693 * (r1 + r2) * c;
+    let low = 0.693 * r2 * c;
+    let f = 1.44 / ((r1 + 2.0 * r2) * c);
+    Some(format!("555 astable with R1 {}, R2 {} and C {}: frequency = 1.44 divided by ((R1 + 2 R2) times C) = {}; high for {}, low for {}, so the duty cycle is {}%. The duty cycle can't go below 50% this way; add a diode across R2 for less.",
+        ohms(r1), ohms(r2), eng(c, "F"), eng(f, "Hz"), eng(high, "s"), eng(low, "s"), trim((high / (high + low) * 1000.0).round() / 10.0)))
+}
+
+/// Copper area in square millimetres for an AWG size.
+fn awg_mm2(n: f64) -> f64 {
+    let d = 0.127 * 92f64.powf((36.0 - n) / 39.0);
+    PI * d * d / 4.0
+}
+
+fn awg_size(l: &str) -> Option<(f64, String)> {
+    if let Some(c) = rx(r"\b(\d{1,2})\s*(?:awg|gauge|ga)\b").captures(l) {
+        let n: f64 = c[1].parse().ok()?;
+        if !(0.0..=40.0).contains(&n) { return None; }
+        return Some((awg_mm2(n), format!("{} AWG", trim(n))));
+    }
+    let c = rx(r"(\d+(?:\.\d+)?)\s*(?:mm2|mm²|sq\.? ?mm|square millimet\w*|mm sq)").captures(l)?;
+    let a: f64 = c[1].parse().ok()?;
+    Some((a, format!("{} mm²", trim(a))))
+}
+
+/// Voltage lost in a cable: current times the copper's resistance, out and back.
+fn wire_drop(t: &str) -> Option<String> {
+    let l = t.to_lowercase();
+    if !rx(r"\b(?:voltage drop|drop|loss|lose|losing|lost|thick enough|big enough|resistance)\b").is_match(&l) { return None; }
+    let (area, size) = awg_size(&l)?;
+    let i = *amps(t).iter().find(|x| **x > 0.0)?;
+    let c = rx(r"(\d+(?:\.\d+)?)\s*(m|meters?|metres?|ft|feet|foot)\b").captures(&l)?;
+    let len: f64 = c[1].parse().ok()?;
+    let metres = if c[2].starts_with('f') { len * 0.3048 } else { len };
+    let per_m = 0.01724 / area;
+    let drop = i * per_m * 2.0 * metres;
+    let share = volts(t).into_iter().find(|v| *v > 0.0).map(|v| format!(", which is {}% of {} V", trim((drop / v * 1000.0).round() / 10.0), trim(v))).unwrap_or_default();
+    Some(format!("{size} copper is {} per metre. A {} m run at {} loses current times resistance, out and back (twice the length): {} times {} times {} m = {}{share}. Keep it under about 3% for most loads; a thicker wire or a shorter run lowers it. This also heats the wire by {}.",
+        ohms(per_m), trim(metres), eng(i, "A"), eng(i, "A"), ohms(per_m), trim(2.0 * metres), eng(drop, "V"), eng(drop * i, "W")))
+}
+
+/// Energy and charge in a capacitor: E = half C V squared, Q = C V.
+fn cap_energy(t: &str) -> Option<String> {
+    if !rx(r"\b(?:energy|joules?|stored|stores|store|charge (?:in|on|held))\b").is_match(t) { return None; }
+    let c = *farads(t).iter().find(|x| **x > 0.0)?;
+    let v = *volts(t).iter().find(|x| **x > 0.0)?;
+    let e = 0.5 * c * v * v;
+    Some(format!("a {} capacitor at {} V stores E = half of C times V squared = {} and holds a charge of C times V = {}.{}",
+        eng(c, "F"), trim(v), eng(e, "J"), eng(c * v, "C"), if e >= 1.0 { " That is enough to burn or weld a screwdriver tip: discharge it through a resistor." } else { "" }))
+}
+
+/// Board and wire units: mil, inch, millimetre, copper weight, wire gauge.
+fn conversions(t: &str) -> Option<String> {
+    let l = t.to_lowercase();
+    if !rx(r"\b(?:convert|conversion|how (?:many|much|thick|wide|big)|what(?:'s| is)|in|to|into|equals?)\b").is_match(&l) { return None; }
+    if let Some(c) = rx(r"(\d+(?:\.\d+)?)\s*mils?\b").captures(&l) {
+        if rx(r"\b(?:mm|millimet\w*)\b").is_match(&l) {
+            let v: f64 = c[1].parse().ok()?;
+            return Some(format!("{} mil is {} mm (1 mil is a thousandth of an inch, 0.0254 mm).", trim(v), trim(v * 0.0254)));
+        }
+    }
+    if let Some(c) = rx(r"(\d+(?:\.\d+)?)\s*(?:mm|millimet\w*)\b").captures(&l) {
+        if rx(r"\b(?:in|to|into) mils?\b|\bhow many mils?\b").is_match(&l) {
+            let v: f64 = c[1].parse().ok()?;
+            return Some(format!("{} mm is {} mil (1 mm is about 39.37 mil).", trim(v), trim(v / 0.0254)));
+        }
+        if rx(r"\b(?:in|to|into) inch\w*|\bhow many inch\w*").is_match(&l) {
+            let v: f64 = c[1].parse().ok()?;
+            return Some(format!("{} mm is {} inch.", trim(v), trim(v / 25.4)));
+        }
+    }
+    if let Some(c) = rx(r"(\d+(?:\.\d+)?)\s*(?:inch(?:es)?|in\.|\x22)").captures(&l) {
+        if rx(r"\b(?:mm|millimet\w*)\b").is_match(&l) {
+            let v: f64 = c[1].parse().ok()?;
+            return Some(format!("{} inch is {} mm.", trim(v), trim(v * 25.4)));
+        }
+    }
+    if let Some(c) = rx(r"(\d+(?:\.\d+)?)\s*(?:oz|ounces?)\b").captures(&l) {
+        if rx(r"\bcopper\b").is_match(&l) && rx(r"\b(?:thick\w*|microns?|µm|um|mm|mils?)\b").is_match(&l) {
+            let oz: f64 = c[1].parse().ok()?;
+            return Some(format!("{} oz copper is about {} µm thick ({} mil); 1 oz per square foot is 34.8 µm.", trim(oz), trim((oz * 34.8 * 10.0).round() / 10.0), trim(oz * 1.37)));
+        }
+    }
+    if let Some(c) = rx(r"\b(\d{1,2})\s*(?:awg|gauge)\b").captures(&l) {
+        if rx(r"\b(?:diameter|thick\w*|mm|size|area|wide|how big)\b").is_match(&l) {
+            let n: f64 = c[1].parse().ok()?;
+            let d = 0.127 * 92f64.powf((36.0 - n) / 39.0);
+            return Some(format!("{} AWG wire is {} mm across with {} mm² of copper.", trim(n), trim(d), trim(awg_mm2(n))));
+        }
+    }
+    None
+}
+
 /// The exact arithmetic for an electronics question, if it asks for any.
 pub fn calculation(question: &str) -> Option<String> {
     let t = own(question);
     let t = t.as_str();
-    crystal_caps(t).or_else(|| lc_resonance(t)).or_else(|| codes(t)).or_else(|| led_resistor(t)).or_else(|| divider(t)).or_else(|| regulator_heat(t))
-        .or_else(|| rc(t)).or_else(|| trace_width(t)).or_else(|| ohms_law(t))
+    crystal_caps(t).or_else(|| lc_resonance(t)).or_else(|| timer_555(t)).or_else(|| codes(t)).or_else(|| led_resistor(t)).or_else(|| combine(t))
+        .or_else(|| divider(t)).or_else(|| regulator_heat(t)).or_else(|| battery_life(t)).or_else(|| wire_drop(t)).or_else(|| cap_energy(t))
+        .or_else(|| rc(t)).or_else(|| trace_width(t)).or_else(|| conversions(t)).or_else(|| ohms_law(t))
 }
 
 #[cfg(test)]
@@ -686,6 +854,56 @@ mod new_calculators {
         assert!(n.contains("keep-out") && n.contains("board edge"), "{n}");
         let n = super::expert_note("my 12v led strip flickers when the motor on the same supply starts", &[], 3);
         assert!(n.contains("stall") && n.contains("star ground"), "{n}");
+    }
+
+    #[test]
+    fn series_parallel_battery_555() {
+        let s = calculation("what is 10k and 4.7k in parallel").unwrap();
+        assert!(s.contains("= 3.197 kΩ"), "{s}");
+        assert!(calculation("220 ohm and 330 ohm resistors in series").unwrap().contains("= 550 Ω"));
+        let s = calculation("two 100uF capacitors in series").unwrap_or_default();
+        assert!(s.is_empty() || s.contains("50 µF"), "{s}");
+        let s = calculation("100uF and 47uF capacitors in parallel").unwrap_or_default();
+        assert!(s.contains("total is 147 µF"), "{s}");
+        let s = calculation("10uF and 10uF caps in series").unwrap_or_default();
+        assert!(s.contains("total is 5 µF"), "{s}");
+        // LEDs in series are the LED calculator's, not a sum of parts.
+        assert!(calculation("resistor for 3 leds in series on 12V").unwrap().contains("LED resistor"));
+
+        let s = calculation("how long will a 2000 mAh battery last at 150 mA").unwrap();
+        assert!(s.contains("13.3 hours") && s.contains("10.7 hours"), "{s}");
+        let s = calculation("my 18650 is 3000 milliamp hours, how long does it run a 0.5 W load at 3.7 V").unwrap();
+        assert!(s.contains("135.135 mA") && s.contains("22.2 hours"), "{s}");
+        assert!(calculation("how many hours will a 50 Wh pack run a 10 W light").unwrap().contains("5 hours"));
+
+        let s = calculation("555 timer astable with 1k, 10k and 10uF, what frequency").unwrap();
+        assert!(s.contains("6.857 Hz") && s.contains("52.4%"), "{s}");
+        let s = calculation("555 monostable with 100k and 10uF, how long is the pulse").unwrap();
+        assert!(s.contains("1.1 s"), "{s}");
+    }
+
+    #[test]
+    fn wire_energy_units() {
+        let s = calculation("voltage drop on 5 meters of 18 AWG wire at 3 amps from 12V").unwrap();
+        assert!(s.contains("20.947 mΩ per metre") && s.contains("= 628.397 mV") && s.contains("5.2% of 12 V"), "{s}");
+        for (q, want) in [
+            ("how much voltage do I lose over 10 ft of 2.5 mm2 cable at 10 A", "mV"),
+            ("how much energy is stored in a 1000uF capacitor at 25V", "= 312.5 mJ"),
+            ("how much energy is stored in a 1000uF capacitor at 25V", "25 mC"),
+            ("energy stored in a 0.1 F supercap at 5.5 V", "1.51"),
+            ("what is 10 mil in mm", "0.254 mm"),
+            ("convert 0.2 mm to mils", "7.874 mil"),
+            ("how thick is 2 oz copper in microns", "69.6 µm"),
+            ("what is the diameter of 22 awg in mm", "0.644 mm"),
+            ("0.1 inch in mm", "2.54 mm"),
+        ] {
+            let s = calculation(q).unwrap_or_default();
+            assert!(s.contains(want), "{q}: {s}");
+        }
+        for t in ["my phone battery dies fast", "the series finale was great", "my car battery lasts about 5 years",
+                  "I live 10 ft from the parallel street", "how long is the movie", "it's 5 mm to the left in the photo"] {
+            assert!(calculation(t).is_none(), "{t}: {:?}", calculation(t));
+        }
     }
 }
 

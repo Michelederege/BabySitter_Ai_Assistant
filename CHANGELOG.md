@@ -2,6 +2,10 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## Unreleased — Bench helpers
+
+- **More sums done exactly.** BabySitter now works these out itself, so no model has to guess them: resistors or capacitors in series and parallel, how long a battery lasts (mAh, amp-hours or watt-hours, with the realistic 80 percent), 555 timer frequency, duty cycle and pulse length, voltage lost along a wire (by AWG or mm²), energy stored in a capacitor, and conversions between mil, mm and inch, copper weight to thickness, and wire gauge to diameter.
+
 ## Unreleased — Bug sweep
 
 - **Turning the AI on while Ollama is already running works.** If Ollama was already open (its own tray app, or left over from before), the On button asked "use it or restart it?" in a box with no buttons that worked, so the AI could not be turned on at all. The question now has working buttons: "Use it as it is" or "Restart it under BabySitter". The window also comes forward for this and the other questions that need an answer.
