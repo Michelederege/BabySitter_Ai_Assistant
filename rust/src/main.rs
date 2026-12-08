@@ -64,6 +64,7 @@ mod accounts;
 mod sources;
 mod updates;
 mod report;
+mod projnotes;
 mod packs;
 mod winhotkey;
 mod wishlist;
@@ -716,6 +717,10 @@ fn cite_save(s: State<Shared>) -> String { s.a.cite_save() }
 fn sources_overview() -> Value {
     let current = sources::current_project();
     let mut projects: Vec<Value> = sources::projects().into_iter().map(|(n, c)| json!({"name": n, "count": c})).collect();
+    // A project with notes but no sources yet is still a project.
+    for (n, _) in projnotes::projects() {
+        if !projects.iter().any(|p| p["name"].as_str().is_some_and(|x| x.eq_ignore_ascii_case(&n))) { projects.push(json!({"name": n, "count": 0})); }
+    }
     if !projects.iter().any(|p| p["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(&current))) {
         projects.insert(0, json!({"name": current, "count": 0}));
     }
@@ -741,6 +746,30 @@ fn sources_in(project: String, style: String) -> Vec<Value> {
 fn source_remove(app: AppHandle, id: String) {
     sources::remove(&id);
     let _ = app.emit("changed", "sources");
+}
+
+/// The current project's notes, oldest first.
+#[tauri::command]
+fn project_notes() -> Value {
+    let p = sources::current_project();
+    let items: Vec<Value> = projnotes::in_project(&p).iter()
+        .map(|i| json!({"id": deskstore::get(i, "id"), "text": deskstore::get(i, "text"), "created": deskstore::get(i, "created")}))
+        .collect();
+    json!({"project": p, "notes": items})
+}
+
+#[tauri::command]
+fn project_note_add(app: AppHandle, text: String) -> Result<(), String> {
+    if text.trim().is_empty() { return Err("Type the note first.".into()); }
+    projnotes::add(&sources::current_project(), &text);
+    let _ = app.emit("changed", "projnotes");
+    Ok(())
+}
+
+#[tauri::command]
+fn project_note_remove(app: AppHandle, id: String) {
+    projnotes::remove(&id);
+    let _ = app.emit("changed", "projnotes");
 }
 
 #[tauri::command]
@@ -1009,7 +1038,7 @@ fn main() {
             open_data_folder, make_report, wipe_history, quit, quit_leave_running, show_orb, show_window,
             natural_setup, record_own, record_own_stop, delete_own,
             accounts_status, google_client_file, account_sign_in, account_sign_out, blackboard_save, blackboard_delete, inbox_check,
-            update_check, update_install, cite_view, cite_copy, cite_save, sources_overview, sources_in, source_remove, source_set_project,
+            update_check, update_install, cite_view, cite_copy, cite_save, sources_overview, sources_in, source_remove, source_set_project, project_notes, project_note_add, project_note_remove,
             source_copy, works_cited_copy
         ])
         .setup(move |app| {

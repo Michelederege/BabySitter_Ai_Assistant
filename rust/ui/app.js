@@ -544,6 +544,7 @@ function refresh(what) {
   if (what === "board" || what === "requests") loadRequests();
   if (what === "today" || what === "schedule") loadAgenda();
   if (what === "desk" || what === "sources") loadSources();
+  if (what === "desk" || what === "sources" || what === "projnotes") loadProjectNotes();
   if (what === "memory") { loadFacts(); }
   if (what === "history" && $("mem-history").style.display !== "none") loadSessions();
   if (what === "journal" && $("mem-journal").style.display !== "none") { loadJournal(0); journalButton(); }
@@ -872,5 +873,21 @@ $("b-src-new").onclick = async () => {
   const v = await dialog("New project", 'A name for it, like "History paper". Citations you save go there.', [["Cancel", null], ["Create", "@input", true]], "");
   if (v && v.trim()) invoke("source_set_project", { name: v.trim() });
 };
+// ---- project notes (Desk) -------------------------------------------------------------
+async function loadProjectNotes() {
+  const o = await invoke("project_notes");
+  $("pn-project").textContent = "For " + o.project;
+  $("pn-list").innerHTML = o.notes.length
+    ? o.notes.map((n) => `<div class="src"><div class="body"><div class="cite selectable">${esc(n.text)}</div></div><div class="acts"><button class="btn" data-pn-rm="${esc(n.id)}">Remove</button></div></div>`).join("")
+    : `<div class="empty">No notes for ${esc(o.project)} yet.</div>`;
+  $("pn-list").querySelectorAll("[data-pn-rm]").forEach((b) => (b.onclick = () => invoke("project_note_remove", { id: b.dataset.pnRm })));
+}
+const addProjectNote = async () => {
+  const t = $("pn-in").value.trim();
+  if (!t) return;
+  try { await invoke("project_note_add", { text: t }); $("pn-in").value = ""; } catch (e) { toast(String(e)); }
+};
+$("b-pn-add").onclick = addProjectNote;
+$("pn-in").onkeydown = (e) => { if (e.key === "Enter") addProjectNote(); };
 $("b-src-works").onclick = async () => toast(await invoke("works_cited_copy", { project: $("src-project").value, style: $("src-style").value }));
 

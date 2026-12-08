@@ -738,6 +738,10 @@ impl Assistant {
                 } else {
                     String::new()
                 };
+                // The current project's notes, when they bear on this question.
+                let limit = if num_ctx <= 4096 { 800 } else if num_ctx >= 16000 { 3000 } else { 1600 };
+                let notes = crate::projnotes::prompt_note(&crate::sources::current_project(), &prompt, tech, limit);
+                let writing = [writing, notes].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
                 let mut body = make_body(&writing);
                 if let Some(last) = body["messages"].as_array_mut().and_then(|m| m.last_mut()) {
                     if !shots.is_empty() {
@@ -3268,6 +3272,26 @@ impl Assistant {
     fn do_sources(self: &Arc<Self>, q: &QuickCommand, text: &str) {
         use crate::sources as src;
         match q.kind.as_str() {
+            "pnote_add" => {
+                let p = src::current_project();
+                crate::projnotes::add(&p, &q.detail);
+                self.changed("projnotes");
+                self.local(text, &format!("Noted for {p}."), &format!("Kept with {p} on this PC, encrypted. Say \"what are my project notes\" to hear them, or \"delete the last project note\" to take it back."));
+            }
+            "pnote_list" => {
+                let p = src::current_project();
+                let items = crate::projnotes::in_project(&p);
+                let detail = items.iter().map(|i| format!("• {}", get(i, "text"))).collect::<Vec<_>>().join("\n");
+                self.local(text, &crate::projnotes::list_speech(&p, &items), &detail);
+            }
+            "pnote_undo" => {
+                let p = src::current_project();
+                let s = match crate::projnotes::remove_last(&p) {
+                    Some(i) => { self.changed("projnotes"); format!("Deleted the note: {}.", get(&i, "text")) }
+                    None => format!("There are no notes for {p}."),
+                };
+                self.local(text, &s, "");
+            }
             "cite_sources" => self.cite_sources(text),
             "source_save" => self.save_sources(&q.detail, text),
             "source_project" => {

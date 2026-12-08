@@ -182,6 +182,9 @@ const SCHOOL_WORK: &str = "paper|essay|project|report|assignment|thesis|disserta
 
 /// Sources commands. detail is the project named, if any.
 pub fn command(text: &str) -> Option<QuickCommand> {
+    if let Some(q) = crate::projnotes::command(&crate::commands::strip_lead(text)) {
+        return Some(q);
+    }
     let phrase = words(&crate::commands::strip_lead(text).to_lowercase()).join(" ");
     if phrase.is_empty() {
         return None;
