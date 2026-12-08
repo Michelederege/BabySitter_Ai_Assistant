@@ -976,6 +976,11 @@ impl Assistant {
             }
             return true;
         }
+        if let Some(answer) = crate::launcher::not_listed(text) {
+            self.st.lock().goals_open = false;
+            self.local(text, &answer, "Settings, This PC lists the programs I can open.");
+            return true;
+        }
         if let Some(q) = crate::sources::command(text) {
             self.st.lock().goals_open = false;
             self.do_sources(&q, text);

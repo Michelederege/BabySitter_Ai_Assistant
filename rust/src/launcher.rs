@@ -60,18 +60,41 @@ fn usable(i: &Item) -> bool { !get(i, "name").is_empty() && get(i, "removed") !=
 
 pub fn shown() -> Vec<Item> { list().into_iter().filter(usable).collect() }
 
-/// "open PCBMap", "start circuit lab", "launch the pcb map app": the matching program on the list.
-pub fn command(text: &str) -> Option<crate::commands::QuickCommand> {
+/// What was said after "open" (and its forms with "app" and so on), squashed.
+fn heard(text: &str) -> Option<[String; 4]> {
     let t = crate::commands::strip_lead(text).to_lowercase();
     let t = t.trim().trim_end_matches(['.', '!', '?']);
     let c = rx(r"^(?:please |can you |could you )?(?:open|launch|start|run|bring up|pull up|fire up|load)(?: up)? (?:the |my |up )?(.+?)(?: (?:app|application|program))?(?: (?:for me|please|now))?$").search(t)?;
     let said = squash(crate::pyre::gs(&c, 1));
     if said.is_empty() { return None; }
     // "open the scope app" is "scope" here; a program named "Scope App" still matches.
-    let heard = [said.clone(), format!("{said}app"), format!("{said}application"), format!("{said}program")];
-    let names = |i: &Item| std::iter::once(get(i, "name")).chain(get(i, "also").split(',').map(str::to_string).collect::<Vec<_>>());
-    let hit = shown().into_iter().find(|i| names(i).any(|n| { let n = squash(&n); !n.is_empty() && heard.contains(&n) }))?;
+    Some([said.clone(), format!("{said}app"), format!("{said}application"), format!("{said}program")])
+}
+
+fn called(names: &[String], heard: &[String; 4]) -> bool {
+    names.iter().any(|n| { let n = squash(n); !n.is_empty() && heard.contains(&n) })
+}
+
+/// "open PCBMap", "start circuit lab", "launch the pcb map app": the matching program on the list.
+pub fn command(text: &str) -> Option<crate::commands::QuickCommand> {
+    let heard = heard(text)?;
+    let names = |i: &Item| std::iter::once(get(i, "name")).chain(get(i, "also").split(',').map(str::to_string)).collect::<Vec<_>>();
+    let hit = shown().into_iter().find(|i| called(&names(i), &heard))?;
     Some(crate::commands::QuickCommand::new("launch").detail(&get(&hit, "id")))
+}
+
+/// Separate apps BabySitter knows by name. They're optional: BabySitter never needs them.
+const OPTIONAL: [(&str, &str); 2] = [("Circuit Lab", "circuit lab, circuit simulator, circuit sim"), ("PCBMap", "pcbmap, pcb mapper, pcb map")];
+
+/// The answer when one of those is asked for but isn't on the list.
+pub fn not_listed(text: &str) -> Option<String> {
+    let heard = heard(text)?;
+    let (name, _) = OPTIONAL.iter().find(|(_, names)| called(&names.split(',').map(str::to_string).collect::<Vec<_>>(), &heard))?;
+    if known().iter().any(|(n, _, _)| n == name) {
+        Some(format!("{name} is on this PC but not on my list of programs. Add it back in Settings, This PC."))
+    } else {
+        Some(format!("{name} isn't on this PC. It's a separate, optional app; BabySitter works without it."))
+    }
 }
 
 /// Open a program on the list. Returns its name, or why it couldn't.
@@ -112,5 +135,9 @@ mod tests {
             assert_eq!(command(said).map(|q| q.detail), Some(get(&tool, "id")), "{said}");
         }
         assert!(command("open bench").is_none());
+        // Optional apps that aren't on the list get a plain answer instead of going to the AI.
+        assert!(not_listed("open the circuit simulator").unwrap().contains("Circuit Lab"));
+        assert!(not_listed("open my essay").is_none());
+        assert!(not_listed("open bench tool").is_none());
     }
 }
