@@ -163,6 +163,8 @@
           <div class="list sources-list" id="ds-list"></div>
           <p class="hint">Add a part&#39;s datasheet (PDF, Word or text). Its words are read on this PC and kept here; the file is never uploaded. Then ask by the part name ("what&#39;s the max input of the 7805?") or say "the datasheet", and the pages that answer it go to the AI. A scanned PDF with no selectable text can&#39;t be read.</p>
         </div>
+        <div class="card"><h2>Check a KiCad board</h2><p class="hint">Pick a .kicad_pcb file. BabySitter reads it on this PC and looks for mains copper too close to low-voltage copper, power traces too thin, chips with no capacitor close to their supply pins, and a missing ground pour. The file isn&#39;t changed. Run KiCad&#39;s own DRC too.</p>
+          <div class="row" style="margin-top:10px"><button class="btn" id="b-board">Pick a board file</button><input type="file" id="board-file" accept=".kicad_pcb" style="display:none"></div></div>
       </div>
     </section>
 

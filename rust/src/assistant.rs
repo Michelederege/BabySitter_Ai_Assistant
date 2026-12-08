@@ -3279,6 +3279,18 @@ impl Assistant {
         if s.is_empty() || s == "all" { "mla".into() } else { s }
     }
 
+    /// Check a KiCad board file and say what was found. Read only; the file isn't changed.
+    pub fn check_board(self: &Arc<Self>, name: &str, text: &str) {
+        let shown = if name.trim().is_empty() { "the board".to_string() } else { name.trim().to_string() };
+        match crate::kicad::check(text) {
+            Ok(f) => {
+                let (speech, detail) = crate::kicad::report(&shown, &f);
+                self.local(&format!("check {shown}"), &speech, &detail);
+            }
+            Err(e) => self.local(&format!("check {shown}"), &format!("I couldn't check {shown}. {e}"), "Pick the .kicad_pcb file from your KiCad project folder."),
+        }
+    }
+
     fn do_sources(self: &Arc<Self>, q: &QuickCommand, text: &str) {
         use crate::sources as src;
         match q.kind.as_str() {

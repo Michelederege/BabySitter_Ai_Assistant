@@ -913,5 +913,17 @@ $("ds-file").onchange = () => {
   };
   r.readAsDataURL(f);
 };
+// ---- board check (Desk) ----------------------------------------------------------------
+$("b-board").onclick = () => $("board-file").click();
+$("board-file").onchange = async () => {
+  const f = $("board-file").files[0];
+  $("board-file").value = "";
+  if (!f) return;
+  const b = $("b-board");
+  b.disabled = true; b.textContent = "Checking…";
+  try { await invoke("board_check", { name: f.name, text: await f.text() }); go("talk"); }
+  catch (e) { toast(String(e)); }
+  finally { b.disabled = false; b.textContent = "Pick a board file"; }
+};
 $("b-src-works").onclick = async () => toast(await invoke("works_cited_copy", { project: $("src-project").value, style: $("src-style").value }));
 
