@@ -64,7 +64,8 @@ pub fn shown() -> Vec<Item> { list().into_iter().filter(usable).collect() }
 fn heard(text: &str) -> Option<[String; 4]> {
     let t = crate::commands::strip_lead(text).to_lowercase();
     let t = t.trim().trim_end_matches(['.', '!', '?']);
-    let c = rx(r"^(?:please |can you |could you )?(?:open|launch|start|run|bring up|pull up|fire up|load)(?: up)? (?:the |my |up )?(.+?)(?: (?:app|application|program))?(?: (?:for me|please|now))?$").search(t)?;
+    // Speech recognition often hears "open PCBMap" as "opened PCBMap"; the whole sentence must still be just the program.
+    let c = rx(r"^(?:please |can you |could you )?(?:open|opened|opens|opening|launch|launched|start|started|run|bring up|pull up|fire up|load)(?: up)? (?:the |my |up )?(.+?)(?: (?:app|application|program))?(?: (?:for me|please|now))?$").search(t)?;
     let said = squash(crate::pyre::gs(&c, 1));
     if said.is_empty() { return None; }
     // "open the scope app" is "scope" here; a program named "Scope App" still matches.
@@ -117,10 +118,10 @@ mod tests {
         let exe = std::env::current_exe().unwrap();
         let item = add("Circuit Lab Test", &exe.to_string_lossy()).expect("add");
         let id = get(&item, "id");
-        for said in ["open circuit lab test", "Start the Circuit Lab Test app", "please launch circuitlabtest", "hey babysitter open circuit lab test"] {
+        for said in ["open circuit lab test", "Start the Circuit Lab Test app", "please launch circuitlabtest", "opened Circuit Lab Test.", "opening circuit lab test", "hey babysitter open circuit lab test"] {
             assert_eq!(command(said).map(|q| q.detail), Some(id.clone()), "{said}");
         }
-        for said in ["open the door", "open my essay", "open 2", "start a timer for 5 minutes", "what's circuit lab test"] {
+        for said in ["I opened circuit lab test yesterday", "open the door", "open my essay", "open 2", "start a timer for 5 minutes", "what's circuit lab test"] {
             assert!(command(said).is_none(), "{said}");
         }
         assert!(add("Nothing", r"C:\no\such\program.exe").unwrap_err().contains("no file"));
