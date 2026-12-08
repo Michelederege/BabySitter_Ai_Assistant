@@ -12,6 +12,7 @@ mod audit {
     pub fn route(raw: &str) -> String {
         let text = crate::commands::strip_typed_name(raw.trim(), crate::settings::DEFAULT_KEYWORD);
         let text = crate::commands::strip_typed_name(&text, "kari");
+        if let Some(q) = crate::launcher::command(&text) { return format!("{}|{}", q.kind, q.detail); }
         if let Some(q) = crate::sources::command(&text) { return format!("{}|{}", q.kind, q.detail); }
         if let Some(q) = match_quick_command(&text) { return format!("{}|{}", q.kind, q.detail); }
         let lower = crate::commands::strip_lead(&text).to_lowercase();

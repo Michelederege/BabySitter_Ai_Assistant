@@ -344,6 +344,10 @@
             <label class="check"><input type="checkbox" data-set="start_with_windows">Start with Windows</label>
             <label class="check"><input type="checkbox" data-set="orb_always_on_top">Show the orb</label>
             <label class="check"><input type="checkbox" data-set="quit_turns_ai_off">Quitting turns the AI off</label>
+            <h3>PROGRAMS I CAN OPEN</h3>
+            <div class="list" id="prog-list"></div>
+            <div class="row" style="flex-wrap:nowrap; margin-top:8px"><input id="prog-name" placeholder="Name to say, like PCBMap" style="max-width:200px"><input id="prog-path" placeholder="Full path to the program or its shortcut"><button class="btn" id="b-prog-add">Add</button></div>
+            <p class="hint">Say "open" and the name. Only programs on this list are ever opened. To find a path, hold Shift, right-click the program or its shortcut, and pick "Copy as path".</p>
             <h3>RIGHT NOW</h3>
             <div class="kv" id="pc-now"></div>
             <h3>LATELY</h3>

@@ -967,6 +967,15 @@ impl Assistant {
                 return true;
             }
         }
+        // A program on your list: "open PCBMap".
+        if let Some(q) = crate::launcher::command(text) {
+            self.st.lock().goals_open = false;
+            match crate::launcher::launch(&q.detail) {
+                Ok(name) => self.local(text, &format!("Alright, opening {name}."), "From your list of programs in Settings, This PC."),
+                Err(e) => self.local(text, &e, "Settings, This PC lists the programs I can open."),
+            }
+            return true;
+        }
         if let Some(q) = crate::sources::command(text) {
             self.st.lock().goals_open = false;
             self.do_sources(&q, text);

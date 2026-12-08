@@ -546,6 +546,7 @@ function refresh(what) {
   if (what === "desk" || what === "sources") loadSources();
   if (what === "desk" || what === "sources" || what === "projnotes") loadProjectNotes();
   if (what === "desk" || what === "datasheets") loadDatasheets();
+  if (what === "settings" || what === "programs") loadPrograms();
   if (what === "memory") { loadFacts(); }
   if (what === "history" && $("mem-history").style.display !== "none") loadSessions();
   if (what === "journal" && $("mem-journal").style.display !== "none") { loadJournal(0); journalButton(); }
@@ -924,6 +925,19 @@ $("board-file").onchange = async () => {
   try { await invoke("board_check", { name: f.name, text: await f.text() }); go("talk"); }
   catch (e) { toast(String(e)); }
   finally { b.disabled = false; b.textContent = "Pick a board file"; }
+};
+// ---- programs BabySitter can open (Settings, This PC) ---------------------------------------
+async function loadPrograms() {
+  const rows = await invoke("programs_list");
+  $("prog-list").innerHTML = rows.length
+    ? rows.map((r) => `<div class="src"><div class="body"><div class="cite">${esc(r.name)}</div><div class="used mono">${esc(r.path)}</div></div><div class="acts"><button class="btn" data-prog-open="${esc(r.id)}">Open</button><button class="btn" data-prog-rm="${esc(r.id)}">Remove</button></div></div>`).join("")
+    : `<div class="empty">No programs yet.</div>`;
+  $("prog-list").querySelectorAll("[data-prog-open]").forEach((b) => (b.onclick = () => invoke("program_open", { id: b.dataset.progOpen }).catch((e) => toast(String(e)))));
+  $("prog-list").querySelectorAll("[data-prog-rm]").forEach((b) => (b.onclick = () => invoke("program_remove", { id: b.dataset.progRm })));
+}
+$("b-prog-add").onclick = async () => {
+  try { toast(await invoke("program_add", { name: $("prog-name").value, path: $("prog-path").value })); $("prog-name").value = ""; $("prog-path").value = ""; }
+  catch (e) { toast(String(e)); }
 };
 $("b-src-works").onclick = async () => toast(await invoke("works_cited_copy", { project: $("src-project").value, style: $("src-style").value }));
 
