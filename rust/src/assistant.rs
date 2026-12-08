@@ -741,7 +741,10 @@ impl Assistant {
                 // The current project's notes, when they bear on this question.
                 let limit = if num_ctx <= 4096 { 800 } else if num_ctx >= 16000 { 3000 } else { 1600 };
                 let notes = crate::projnotes::prompt_note(&crate::sources::current_project(), &prompt, tech, limit);
-                let writing = [writing, notes].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
+                // A saved datasheet the question names (or "the datasheet"): its matching pages go along.
+                let sheet_limit = if num_ctx <= 4096 { 1500 } else if num_ctx >= 16000 { 6000 } else { 3000 };
+                let sheet = crate::datasheets::prompt_note(&prompt, sheet_limit).map(|(_, n)| n).unwrap_or_default();
+                let writing = [writing, notes, sheet].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
                 let mut body = make_body(&writing);
                 if let Some(last) = body["messages"].as_array_mut().and_then(|m| m.last_mut()) {
                     if !shots.is_empty() {
@@ -893,7 +896,11 @@ impl Assistant {
                     }
                 }
                 None if crate::electronics::has_values(&reply) => {
-                    origin = "Where the numbers came from: the AI's memory, not a calculation. Check values that matter against the datasheet.".into();
+                    origin = if crate::datasheets::sheet_for(heard).is_some() {
+                        "Where the numbers came from: the AI, reading the datasheet you saved. Check values that matter against it.".into()
+                    } else {
+                        "Where the numbers came from: the AI's memory, not a calculation. Check values that matter against the datasheet.".into()
+                    };
                     look_again = self.ctl.settings.lock().double_check_numbers;
                 }
                 None => {}
@@ -927,6 +934,9 @@ impl Assistant {
         }
         if !note.is_empty() {
             detail = if detail.is_empty() { note } else { format!("{detail}\n\n{note}") };
+        }
+        if let Some(sheet) = crate::datasheets::sheet_for(heard) {
+            origin = [origin, format!("Used your datasheet: {sheet}.")].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
         }
         if !origin.is_empty() {
             detail = if detail.is_empty() { origin } else { format!("{detail}\n\n{origin}") };
@@ -3277,6 +3287,17 @@ impl Assistant {
                 crate::projnotes::add(&p, &q.detail);
                 self.changed("projnotes");
                 self.local(text, &format!("Noted for {p}."), &format!("Kept with {p} on this PC, encrypted. Say \"what are my project notes\" to hear them, or \"delete the last project note\" to take it back."));
+            }
+            "datasheets_list" => {
+                let items = crate::datasheets::list();
+                self.local(text, &crate::datasheets::list_speech(&items), "Add or remove them on the Desk page. Only their words are kept, on this PC.");
+            }
+            "datasheet_forget" => {
+                let s = match crate::datasheets::remove_named(&q.detail) {
+                    Some(n) => { self.changed("datasheets"); format!("Forgot the {n} datasheet.") }
+                    None => format!("I don't have a datasheet for {}.", q.detail),
+                };
+                self.local(text, &s, "");
             }
             "pnote_list" => {
                 let p = src::current_project();

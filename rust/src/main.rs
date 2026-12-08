@@ -65,6 +65,7 @@ mod sources;
 mod updates;
 mod report;
 mod projnotes;
+mod datasheets;
 mod packs;
 mod winhotkey;
 mod wishlist;
@@ -772,6 +773,28 @@ fn project_note_remove(app: AppHandle, id: String) {
     let _ = app.emit("changed", "projnotes");
 }
 
+/// The datasheets added, newest last.
+#[tauri::command]
+fn datasheets_list() -> Vec<Value> {
+    datasheets::list().iter().map(|i| json!({"id": deskstore::get(i, "id"), "name": deskstore::get(i, "name"), "words": deskstore::get(i, "words")})).collect()
+}
+
+/// Add a datasheet: the file's bytes, base64, read here and never uploaded.
+#[tauri::command]
+async fn datasheet_add(app: AppHandle, name: String, data: String) -> Result<String, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.as_bytes()).map_err(|_| "That file didn't arrive whole. Try again.".to_string())?;
+    let item = tauri::async_runtime::spawn_blocking(move || datasheets::add(&name, &bytes)).await.map_err(|e| e.to_string())??;
+    let _ = app.emit("changed", "datasheets");
+    Ok(format!("Added {}. Ask about it by its part name, or say \"the datasheet\".", deskstore::get(&item, "name")))
+}
+
+#[tauri::command]
+fn datasheet_remove(app: AppHandle, id: String) {
+    datasheets::remove(&id);
+    let _ = app.emit("changed", "datasheets");
+}
+
 #[tauri::command]
 fn source_set_project(app: AppHandle, name: String) -> String {
     let n = sources::set_current_project(&name);
@@ -1038,7 +1061,7 @@ fn main() {
             open_data_folder, make_report, wipe_history, quit, quit_leave_running, show_orb, show_window,
             natural_setup, record_own, record_own_stop, delete_own,
             accounts_status, google_client_file, account_sign_in, account_sign_out, blackboard_save, blackboard_delete, inbox_check,
-            update_check, update_install, cite_view, cite_copy, cite_save, sources_overview, sources_in, source_remove, source_set_project, project_notes, project_note_add, project_note_remove,
+            update_check, update_install, cite_view, cite_copy, cite_save, sources_overview, sources_in, source_remove, source_set_project, project_notes, project_note_add, project_note_remove, datasheets_list, datasheet_add, datasheet_remove,
             source_copy, works_cited_copy
         ])
         .setup(move |app| {

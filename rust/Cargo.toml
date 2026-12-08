@@ -40,6 +40,7 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 unicode-normalization = "0.1"
 bzip2 = "0.4"
 tar = { version = "0.4", default-features = false }
+pdf-extract = "0.12"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = [

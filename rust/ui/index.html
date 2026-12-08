@@ -158,6 +158,11 @@
           <div class="row" style="flex-wrap:nowrap; margin-top:8px"><input id="pn-in" placeholder="A note for this project, like: the status LED is on GPIO 5"><button class="btn" id="b-pn-add">Add</button></div>
           <p class="hint">Parts, pins and decisions for the project picked above. The AI is given them when a question is about the project. Kept on this PC, encrypted. Say "project note:" and the note, or "what are my project notes".</p>
         </div>
+        <div class="card sources-card">
+          <div class="sources-head"><h2>Datasheets</h2><div class="grow"></div><button class="btn" id="b-ds-add">Add a datasheet</button><input type="file" id="ds-file" accept=".pdf,.txt,.md,.docx" style="display:none"></div>
+          <div class="list sources-list" id="ds-list"></div>
+          <p class="hint">Add a part&#39;s datasheet (PDF, Word or text). Its words are read on this PC and kept here; the file is never uploaded. Then ask by the part name ("what&#39;s the max input of the 7805?") or say "the datasheet", and the pages that answer it go to the AI. A scanned PDF with no selectable text can&#39;t be read.</p>
+        </div>
       </div>
     </section>
 

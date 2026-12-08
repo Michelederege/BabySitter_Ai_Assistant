@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use std::path::PathBuf;
 
 pub type Item = Map<String, Value>;
-const PRIVATE_LISTS: &[&str] = &["memory.json"];
+const PRIVATE_LISTS: &[&str] = &["memory.json", "project_notes.json"];
 
 pub fn get(item: &Item, k: &str) -> String {
     match item.get(k) { Some(Value::String(s)) => s.clone(), Some(Value::Null) | None => String::new(), Some(v) => v.to_string() }

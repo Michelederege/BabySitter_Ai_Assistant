@@ -545,6 +545,7 @@ function refresh(what) {
   if (what === "today" || what === "schedule") loadAgenda();
   if (what === "desk" || what === "sources") loadSources();
   if (what === "desk" || what === "sources" || what === "projnotes") loadProjectNotes();
+  if (what === "desk" || what === "datasheets") loadDatasheets();
   if (what === "memory") { loadFacts(); }
   if (what === "history" && $("mem-history").style.display !== "none") loadSessions();
   if (what === "journal" && $("mem-journal").style.display !== "none") { loadJournal(0); journalButton(); }
@@ -889,5 +890,28 @@ const addProjectNote = async () => {
 };
 $("b-pn-add").onclick = addProjectNote;
 $("pn-in").onkeydown = (e) => { if (e.key === "Enter") addProjectNote(); };
+// ---- datasheets (Desk) -----------------------------------------------------------------
+async function loadDatasheets() {
+  const rows = await invoke("datasheets_list");
+  $("ds-list").innerHTML = rows.length
+    ? rows.map((r) => `<div class="src"><div class="body"><div class="cite">${esc(r.name)}</div><div class="used">${esc(r.words)} words</div></div><div class="acts"><button class="btn" data-ds-rm="${esc(r.id)}">Remove</button></div></div>`).join("")
+    : `<div class="empty">No datasheets yet.</div>`;
+  $("ds-list").querySelectorAll("[data-ds-rm]").forEach((b) => (b.onclick = () => invoke("datasheet_remove", { id: b.dataset.dsRm })));
+}
+$("b-ds-add").onclick = () => $("ds-file").click();
+$("ds-file").onchange = () => {
+  const f = $("ds-file").files[0];
+  $("ds-file").value = "";
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = async () => {
+    const b = $("b-ds-add");
+    b.disabled = true; b.textContent = "Reading…";
+    try { toast(await invoke("datasheet_add", { name: f.name, data: String(r.result).split(",")[1] || "" })); }
+    catch (e) { toast(String(e)); }
+    finally { b.disabled = false; b.textContent = "Add a datasheet"; }
+  };
+  r.readAsDataURL(f);
+};
 $("b-src-works").onclick = async () => toast(await invoke("works_cited_copy", { project: $("src-project").value, style: $("src-style").value }));
 
