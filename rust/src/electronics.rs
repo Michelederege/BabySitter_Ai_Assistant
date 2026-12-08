@@ -32,7 +32,8 @@ static TOPICS: LazyLock<Vec<Topic>> = LazyLock::new(|| vec![
         note: COMPONENTS },
     Topic { id: "circuits",
         strong: rx(r"\b(?:circuit design|design (?:a |the )?circuit|voltage divider|ohm'?s law|current[- ]limiting resistor|pull[- ]?(?:up|down) resistors?|breadboard\w*|arduino|esp32|esp8266|raspberry pi pico|rp2040|stm32|attiny|atmega|microcontrollers?|gpio|i2c|i²c|spi bus|uart|pwm|h[- ]bridge|motor drivers?|flyback diode|555 timer|op[- ]?amps?|operational amplifier|logic level|level shift\w*|buck converter|boost converter|linear regulator|low[- ]pass|high[- ]pass|rc filter|time constant|cutoff frequency|reverse polarity protection|led resistor|resistor for (?:an? )?leds?|power budget|current draw)\b"),
-        weak: Some((rx(r"\b(?:circuits?|schematics?|wiring|wire (?:up|in)|hook (?:up|it up)|drive|switch(?:ing)?|power(?:ing)?)\b"), rx(r"\b(?:leds?|motors?|relays?|sensors?|transistors?|mosfets?|resistors?|capacitors?|solenoids?|servos?|steppers?)\b"))),
+        // A part plus a power problem counts too: "my 12v led strip flickers when the motor starts".
+        weak: Some((rx(r"\b(?:circuits?|schematics?|wiring|wire (?:up|in)|hook (?:up|it up)|drive|switch(?:ing)?|power(?:ing)?|supply|supplies|psu|flicker\w*|resets?|noise|noisy|sags?|sagging|voltage drops?|brown ?outs?|\d+(?:\.\d+)? ?v(?:olts?)?)\b"), rx(r"\b(?:leds?|led strips?|motors?|relays?|sensors?|transistors?|mosfets?|resistors?|capacitors?|solenoids?|servos?|steppers?)\b"))),
         note: CIRCUITS },
     Topic { id: "test_gear",
         strong: rx(r"\b(?:multimeters?|dmm|diode mode|continuity (?:mode|test|beep\w*)|oscilloscopes?|scope probes?|logic analy[sz]ers?|bench (?:power )?supply|lab (?:power )?supply|current limit\w*|esr meter|lcr meter|component tester|thermal camera|freeze spray|signal generator|function generator|frequency counter|voltage injection|inject(?:ing)? voltage|measure (?:the )?(?:voltage|current|resistance|capacitance)|how do i (?:measure|test|check) (?:a |an |the )?\w+)\b"),
@@ -45,13 +46,13 @@ static TOPICS: LazyLock<Vec<Topic>> = LazyLock::new(|| vec![
 
 const SAFETY: &str = "SAFETY (say this first, since it applies here). Mains (120 or 230 volts AC) and anything above about 50 volts DC can kill. Work on mains gear unplugged; if it must be live, use an isolation transformer for the device under test and a dim-bulb tester (an incandescent bulb in series with the mains feed) for first power-up after a repair, keep one hand away, and never work alone. Never clip an ordinary oscilloscope ground lead to a mains-side node: the scope ground is earthed and it creates a short; use a differential probe or isolate the device, never the scope. The big capacitors in switch-mode supplies, TVs, monitors and amplifiers can hold a lethal or damaging charge after unplugging: measure across them, and discharge through a resistor (for example 1 to 10 kilohms rated 5 watts or more), never with a screwdriver. Do not open microwave ovens or CRTs: the high-voltage capacitor and transformer are lethal; refer those. Lithium cells: never short, puncture, or charge a swollen, damaged or hot pack; don't solder directly to 18650 cells (they are spot-welded); charge with a proper balance charger; a lithium fire needs people moved away and a fire service call. Wear eye protection when soldering or clipping leads, and ventilate flux fumes.";
 
-const PCB_DESIGN: &str = "PCB DESIGN, checked facts. Workflow (KiCad is free and the usual choice; EasyEDA ties into JLCPCB parts): schematic with real part numbers, run ERC; assign footprints that match the exact package in the datasheet; set board outline and design rules from the fab's capabilities before routing; place parts (connectors and mechanical first, then power, then decoupling right at the pins, then the rest) before routing; route power and critical signals first; pour ground; run DRC with zero errors; check 3D view and print it 1:1 to test footprints with the real parts; export Gerbers plus drill files, and BOM and position (CPL) files if the fab assembles. Typical budget fab limits (JLCPCB, PCBWay, OSH Park, check the current page): 0.127 to 0.15 mm (5 to 6 mil) trace and space, 0.3 mm minimum drill, 0.13 mm annular ring; staying at 0.2 mm trace and space or wider and 0.3 to 0.4 mm drills is cheap and robust. Trace width from IPC-2221 for 1 oz copper, outer layer, about 10 C rise: about 0.3 mm for 1 A, 0.8 mm for 2 A, 1.4 mm for 3 A (inner layers need roughly 2.5 times as wide); signal traces of 0.2 to 0.25 mm are fine. Ground: a solid, unbroken ground plane (on a 2-layer board, the whole bottom layer if possible) is the single most important layout rule; every signal's return current flows under it, so never route a fast signal across a split or slot. 4-layer stackup for anything with fast digital or RF: signal, ground, power, signal (or signal, ground, ground, signal). Decoupling: a 100 nF ceramic at every IC power pin, as close as possible with short wide connections and a via straight to ground, plus 1 to 10 microfarad bulk per rail. Switching regulators: follow the datasheet layout; keep the hot loop (input capacitor, switch, diode or low-side FET) tiny, keep the feedback trace away from the inductor and switch node. Crystals: right beside the chip, short traces, ground guard, no traces under them. USB 2.0 data lines: a 90 ohm differential pair, kept together and equal length, over solid ground. Mains on a board: keep at least 2.5 to 3 mm creepage and clearance from low-voltage parts (more for 230 V and for reinforced isolation per IEC 62368-1), add slots under optocouplers, fuse the input, and buy certified modules when possible. Vias carry about 1 A each for a standard 0.3 mm via; use several for power. Add test points, mounting holes, fiducials for assembly, a polarity mark and pin 1 marks in silkscreen, and thermal reliefs on ground pads so they can be hand soldered.";
+const PCB_DESIGN: &str = "PCB DESIGN, checked facts. Workflow (KiCad is free and the usual choice; EasyEDA ties into JLCPCB parts): schematic with real part numbers, run ERC; assign footprints that match the exact package in the datasheet; set board outline and design rules from the fab's capabilities before routing; place parts (connectors and mechanical first, then power, then decoupling right at the pins, then the rest) before routing; route power and critical signals first; pour ground; run DRC with zero errors; check 3D view and print it 1:1 to test footprints with the real parts; export Gerbers plus drill files, and BOM and position (CPL) files if the fab assembles. Typical budget fab limits (JLCPCB, PCBWay, OSH Park, check the current page): 0.127 to 0.15 mm (5 to 6 mil) trace and space, 0.3 mm minimum drill, 0.13 mm annular ring; staying at 0.2 mm trace and space or wider and 0.3 to 0.4 mm drills is cheap and robust. Trace width from IPC-2221 for 1 oz copper, outer layer, about 10 C rise: about 0.3 mm for 1 A, 0.8 mm for 2 A, 1.4 mm for 3 A (inner layers need roughly 2.5 times as wide); signal traces of 0.2 to 0.25 mm are fine. Ground: a solid, unbroken ground plane (on a 2-layer board, the whole bottom layer if possible) is the single most important layout rule; every signal's return current flows under it, so never route a fast signal across a split or slot. 4-layer stackup for anything with fast digital or RF: signal, ground, power, signal (or signal, ground, ground, signal). Decoupling: a 100 nF ceramic at every IC power pin, as close as possible with short wide connections and a via straight to ground, plus 1 to 10 microfarad bulk per rail. Switching regulators: follow the datasheet layout; keep the hot loop (input capacitor, switch, diode or low-side FET) tiny, keep the feedback trace away from the inductor and switch node. Crystals: right beside the chip, short traces, ground guard, no traces under them; each load capacitor is 2 times (crystal load capacitance minus about 3 to 5 pF stray), C0G type. ESP32 and other Wi-Fi or Bluetooth modules: put the module at the board edge with its PCB antenna overhanging the edge or over a keep-out with no copper on any layer (no ground pour, no traces, no parts) under and around the antenna, as the module datasheet shows; never place it in the middle of the board or under a metal case, or the range drops badly. Feed its 3.3 V with a supply good for about 500 mA peaks, with 10 to 22 microfarads plus 100 nF right at the module's power pin, and give the EN pin a 10 kilohm pull-up and 1 microfarad to ground so it starts cleanly. USB 2.0 data lines: a 90 ohm differential pair, kept together and equal length, over solid ground. Mains on a board: keep at least 2.5 to 3 mm creepage and clearance from low-voltage parts (more for 230 V and for reinforced isolation per IEC 62368-1), add slots under optocouplers, fuse the input, and buy certified modules when possible. Vias carry about 1 A each for a standard 0.3 mm via; use several for power. Add test points, mounting holes, fiducials for assembly, a polarity mark and pin 1 marks in silkscreen, and thermal reliefs on ground pads so they can be hand soldered.";
 
 const SOLDERING: &str = "SOLDERING, checked facts. Leaded 63/37 solder melts at 183 C and is the easiest to work with; set the iron around 320 to 350 C. Lead-free SAC305 melts around 217 to 220 C; use about 350 to 380 C. Higher temperatures only to push heat into big ground pads, and a bigger chisel tip beats more temperature. Flux does most of the work: add more flux whenever solder will not flow, bridges, or balls up. Keep the tip tinned and clean (brass wool), and tin it before switching off. A good joint is shiny (dull for lead-free), concave and wets both the pad and lead; a cold joint is grainy, blobby or ring-cracked around the lead: reflow it with flux. Heat the pad and lead together, feed solder into the joint, not onto the iron, about 2 to 3 seconds. Bridges between fine pins: flux, then drag a clean tip or use solder wick. SMD: tack one pad, align, solder the others, then reflow the first; drag soldering with lots of flux for fine-pitch ICs. Hot air: typically 300 to 380 C with moderate airflow, preheat large or multilayer boards from below (100 to 150 C) so parts come off without lifting pads, shield nearby plastic parts with Kapton tape. Removing through-hole parts: add fresh leaded solder first, then pump or wick; low-melt alloy (Chip Quik) frees multi-pin parts without heat damage. Old lead-free factory joints flow better after mixing in leaded solder. Clean flux residue with 99 percent isopropyl alcohol. Wash hands after handling leaded solder, don't eat at the bench, and use fume extraction.";
 
 const COMPONENTS: &str = "COMPONENTS, checked facts. Resistor bands: 4-band is digit, digit, multiplier, tolerance; 5-band is three digits, multiplier, tolerance. Colors 0 to 9: black, brown, red, orange, yellow, green, blue, violet, grey, white; gold multiplier is times 0.1 and tolerance 5 percent, silver times 0.01 and 10 percent, brown tolerance 1 percent. Read from the end opposite the tolerance band (the gold or silver one is on the right). SMD resistor codes: 3 digits are 2 digits plus number of zeros (103 is 10 kilohms), 4 digits are 3 digits plus zeros (1002 is 10 kilohms), R marks the decimal point (4R7 is 4.7 ohms), EIA-96 is two digits plus a letter (01C is 10 kilohms). Ceramic capacitor codes are in picofarads the same way (104 is 100 nanofarads, 103 is 10 nanofarads, 102 is 1 nanofarad); letters after it are tolerance (J 5, K 10, M 20 percent). Polarity: an aluminium electrolytic's stripe marks the NEGATIVE lead (and the shorter leg); a tantalum's stripe marks the POSITIVE side; a diode's band is the cathode; an LED's longer leg is the anode and the flat on the rim is the cathode. A reversed tantalum or electrolytic can fail violently. Replacing capacitors: same capacitance, voltage rating equal or higher, same type, and for switching supplies a low-ESR part rated 105 C; a bulged or leaking top means replace. Ceramic X5R and X7R capacitors lose much of their value under DC bias in small packages; check the curve. Replacing a MOSFET: match or beat voltage and current ratings, Rds(on), gate threshold (a logic-level part is specified at 4.5 or 2.5 volts gate drive) and package pinout. Testing out of circuit: a resistor should read within tolerance; a diode reads about 0.5 to 0.7 volts one way in diode mode (0.15 to 0.45 for Schottky) and open the other; an N-channel MOSFET reads its body diode source to drain, and a near-zero reading in both directions means it is shorted. In-circuit readings are affected by parallel parts: lift one leg when in doubt. Always check the datasheet for pinouts; transistors in the same package often have different pin orders.";
 
-const CIRCUITS: &str = "CIRCUITS, checked facts. Ohm's law: V = I times R; power P = V times I = I squared R. LED: series resistor R = (supply minus LED forward voltage) divided by current; red is about 1.8 to 2.2 volts, blue, white and true green about 2.8 to 3.3 volts; 5 to 20 milliamps is typical, and modern LEDs are bright at 2 to 5 milliamps. Voltage divider: Vout = Vin times R2 divided by (R1 plus R2); it is only for signals and references, never to power a load. RC: time constant tau = R times C; RC filter cutoff f = 1 divided by (2 pi R C). Pull-ups: 4.7 to 10 kilohms for buttons and open-drain lines; I2C usually 2.2 to 4.7 kilohms to the bus voltage. Microcontrollers: ESP32, RP2040 and most STM32 pins are 3.3 volt logic and the ESP32 and RP2040 are not 5 volt tolerant: use a level shifter or a divider on inputs from 5 volt parts. A GPIO pin supplies only a few milliamps to about 20 to 40 at most depending on chip; drive motors, relays, solenoids and LED strips through a transistor or MOSFET. Low-side switching with an N-channel logic-level MOSFET: gate resistor 100 to 220 ohms, a 10 to 100 kilohm pull-down from gate to source so it stays off at boot. Every inductive load (relay coil, motor, solenoid) needs a flyback diode across it, cathode to positive. Motors need a driver (H-bridge such as DRV8833 or TB6612 for small DC motors) and their own supply, with grounds joined. Linear regulator heat: P = (Vin minus Vout) times current; above about 0.5 to 1 watt use a buck converter instead. Reverse polarity protection: a series Schottky diode (simple, loses about 0.3 to 0.5 volts) or a P-channel MOSFET (almost no loss). Fuse every battery and mains input. Decouple every IC with 100 nanofarads. Common grounds: every part that exchanges signals must share ground.";
+const CIRCUITS: &str = "CIRCUITS, checked facts. Ohm's law: V = I times R; power P = V times I = I squared R. LED: series resistor R = (supply minus LED forward voltage) divided by current; red is about 1.8 to 2.2 volts, blue, white and true green about 2.8 to 3.3 volts; 5 to 20 milliamps is typical, and modern LEDs are bright at 2 to 5 milliamps. Voltage divider: Vout = Vin times R2 divided by (R1 plus R2); it is only for signals and references, never to power a load. RC: time constant tau = R times C; RC filter cutoff f = 1 divided by (2 pi R C). Pull-ups: 4.7 to 10 kilohms for buttons and open-drain lines; I2C usually 2.2 to 4.7 kilohms to the bus voltage. Microcontrollers: ESP32, RP2040 and most STM32 pins are 3.3 volt logic and the ESP32 and RP2040 are not 5 volt tolerant: use a level shifter or a divider on inputs from 5 volt parts. A GPIO pin supplies only a few milliamps to about 20 to 40 at most depending on chip; drive motors, relays, solenoids and LED strips through a transistor or MOSFET. Low-side switching with an N-channel logic-level MOSFET: gate resistor 100 to 220 ohms, a 10 to 100 kilohm pull-down from gate to source so it stays off at boot. Every inductive load (relay coil, motor, solenoid) needs a flyback diode across it, cathode to positive. Motors need a driver (H-bridge such as DRV8833 or TB6612 for small DC motors) and their own supply, with grounds joined. A motor on the same supply as LEDs or a microcontroller: its starting (stall) current is often 5 to 10 times its running current, so the supply voltage sags and LEDs flicker or the board resets, and the brushes and back-EMF put spikes on the line. Fixes, in order: a supply rated for the motor's stall current plus everything else (or a separate supply for the motor, grounds joined), a flyback diode across the motor (cathode to positive), a 100 nF ceramic across the motor terminals, a large bulk capacitor (470 to 1000 microfarads, rated above the supply voltage) at the LED strip or board, thick short wires with the motor's current returning on its own ground wire to the supply (star ground) so it doesn't flow through the LED or logic ground, and a soft start (ramp the PWM up) for big motors. LC resonance: f = 1 divided by (2 pi times the square root of L times C). Linear regulator heat: P = (Vin minus Vout) times current; above about 0.5 to 1 watt use a buck converter instead. Reverse polarity protection: a series Schottky diode (simple, loses about 0.3 to 0.5 volts) or a P-channel MOSFET (almost no loss). Fuse every battery and mains input. Decouple every IC with 100 nanofarads. Common grounds: every part that exchanges signals must share ground.";
 
 const TEST_GEAR: &str = "TEST GEAR, checked facts. Multimeter: measure voltage in parallel; measure current only in series, with the red lead moved to the A or mA jack, and move it back afterwards, because leaving it there and touching a voltage blows the meter's fuse or worse. Measure resistance, continuity and diode mode only with power off and capacitors discharged. Use a meter rated CAT II or CAT III for mains work with good probes, not a cheap unrated one. Diode mode reads a silicon junction at about 0.5 to 0.7 volts; on a board, 'diode mode to ground' readings on each rail compared with a good board find faults, and a reading near 0 on a rail means a short. Finding a short: inject a low voltage at limited current from a bench supply (start at 1 volt and 1 to 3 amps, never above the rail's normal voltage) and find the part that warms with a thermal camera, freeze spray, isopropyl alcohol that evaporates first, or a finger. Bench supply: always set the current limit before connecting a board; a first power-up at reduced current limit shows a fault as current limiting instead of smoke. Oscilloscope: compensate 10x probes on the calibration square; use the short ground spring for fast edges; the ground clip is earthed, so never connect it to a mains-referenced node. Logic analyzers (cheap 8-channel ones are fine) decode I2C, SPI and UART. An ESR meter tests electrolytic capacitors in circuit; capacitance meters need the part out of circuit.";
 
@@ -274,13 +275,17 @@ fn cap_code(code: &str) -> Option<f64> {
 static NUMBER: &str = r"(\d+(?:\.\d+)?|\.\d+)";
 
 fn si(prefix: &str) -> f64 {
+    match prefix.to_ascii_lowercase().as_str() {
+        "pico" => return 1e-12, "nano" => return 1e-9, "micro" => return 1e-6, "milli" => return 1e-3, "kilo" => return 1e3, "mega" => return 1e6,
+        _ => {}
+    }
     match prefix { "p" => 1e-12, "n" => 1e-9, "u" | "µ" | "μ" => 1e-6, "m" => 1e-3, "k" | "K" => 1e3, "M" | "meg" => 1e6, _ => 1.0 }
 }
 
 /// Every resistance in the text, in ohms: 4.7k, 4k7, 220 ohms, 10 kΩ, 1M.
 fn resistances(t: &str) -> Vec<f64> {
     let mut out = vec![];
-    let re = Regex::new(r"(?i)(\d+)([kKmMR])(\d+)\b|(\d+(?:\.\d+)?)\s*(k|K|M|meg)?\s*(?:Ω|ohms?\b|kohms?\b)|(\d+(?:\.\d+)?)\s*(k|K|M)\b(?:\s*(?:resistors?|Ω))?").unwrap();
+    let re = Regex::new(r"(?i)(\d+)([kKmMR])(\d+)\b|(\d+(?:\.\d+)?)\s*(kilo|mega|k|K|M|meg)?\s*(?:Ω|ohms?\b|kohms?\b|kilohms?\b|megohms?\b)|(\d+(?:\.\d+)?)\s*(k|K|M)\b(?:\s*(?:resistors?|Ω))?").unwrap();
     for c in re.captures_iter(t) {
         if let (Some(a), Some(p), Some(b)) = (c.get(1), c.get(2), c.get(3)) {
             let p = p.as_str();
@@ -289,7 +294,7 @@ fn resistances(t: &str) -> Vec<f64> {
         } else if let Some(n) = c.get(4) {
             let whole = c.get(0).unwrap().as_str().to_lowercase();
             let mut v: f64 = n.as_str().parse().unwrap_or(0.0);
-            if let Some(p) = c.get(5) { v *= si(p.as_str()); } else if whole.contains("kohm") { v *= 1e3; }
+            if let Some(p) = c.get(5) { v *= si(p.as_str()); } else if whole.contains("kohm") || whole.contains("kilohm") { v *= 1e3; } else if whole.contains("megohm") { v *= 1e6; }
             out.push(v);
         } else if let (Some(n), Some(p)) = (c.get(6), c.get(7)) {
             // A bare "10k" counts as a resistance only near resistor words.
@@ -302,7 +307,8 @@ fn resistances(t: &str) -> Vec<f64> {
 }
 
 fn quantities(t: &str, unit: &str) -> Vec<f64> {
-    let re = Regex::new(&format!(r"{NUMBER}\s*(p|n|u|µ|μ|m|k|M)?\s*(?:{unit})")).unwrap();
+    // Prefix words first ("100 nanofarads", "10 microhenry"), then the letters ("100nF", "10 uH").
+    let re = Regex::new(&format!(r"{NUMBER}\s*(pico|nano|micro|milli|kilo|mega|p|n|u|µ|μ|m|k|M)?\s*(?:{unit})")).unwrap();
     re.captures_iter(t).filter_map(|c| {
         let v: f64 = c.get(1)?.as_str().parse().ok()?;
         Some(v * c.get(2).map(|p| si(p.as_str())).unwrap_or(1.0))
@@ -313,6 +319,71 @@ fn volts(t: &str) -> Vec<f64> { quantities(t, r"(?:V\b|v\b|volts?\b|vdc\b|VDC\b|
 fn amps(t: &str) -> Vec<f64> { quantities(t, r"(?:A\b|a\b|amps?\b|amperes?\b)") }
 fn watts(t: &str) -> Vec<f64> { quantities(t, r"(?:W\b|w\b|watts?\b)") }
 fn farads(t: &str) -> Vec<f64> { quantities(t, r"(?:F\b|f\b|farads?\b)") }
+fn henries(t: &str) -> Vec<f64> { quantities(t, r"(?:H\b|h\b|henr(?:y|ys|ies)\b)") }
+
+/// A linear regulator's heat: P = (Vin - Vout) x I, with what that means for the part.
+fn regulator_heat(t: &str) -> Option<String> {
+    let l = t.to_lowercase();
+    let fixed = rx(r"\b(?:lm)?78(?:l|m)?(\d\d)\b").captures(&l).and_then(|c| c[1].parse::<f64>().ok());
+    let ams = rx(r"\b(?:ams|lm)1117[- ]?(\d(?:\.\d)?)\b").captures(&l).and_then(|c| c[1].parse::<f64>().ok());
+    if fixed.is_none() && ams.is_none() && !rx(r"\b(?:linear regulator|ldo|lm317|voltage regulator|regulator)\b").is_match(&l) { return None; }
+    let i = *amps(t).iter().find(|a| **a > 0.0)?;
+    let mut v = volts(t);
+    v.sort_by(|a, b| b.partial_cmp(a).unwrap());
+    let (vin, vout) = match fixed.or(ams) {
+        Some(out) => (*v.iter().find(|x| **x > out)?, out),
+        None if v.len() >= 2 => (v[0], v[1]),
+        None => return None,
+    };
+    if vout >= vin { return None; }
+    let p = (vin - vout) * i;
+    let rise = p * 50.0; // a TO-220 with no heatsink: about 50 C per watt
+    let headroom = if fixed.is_some() && vin - vout < 2.0 { " A 78xx needs about 2 V more in than out, so this one will drop out of regulation." } else { "" };
+    let advice = if p <= 0.5 { "fine without a heatsink" } else if p <= 1.5 { "it needs a heatsink" } else { "it needs a large heatsink; a buck converter would waste far less" };
+    Some(format!("linear regulator from {} V down to {} V at {}: it turns ({} minus {}) times {} = {} into heat; efficiency is only {}%. A TO-220 without a heatsink rises about 50 C per watt, so about {} C above the room: {advice}.{headroom}",
+        trim(vin), trim(vout), eng(i, "A"), trim(vin), trim(vout), eng(i, "A"), eng(p, "W"), trim((vout / vin * 100.0).round()), trim(rise.round())))
+}
+
+/// LC resonance: f = 1 / (2 pi sqrt(L C)).
+fn lc_resonance(t: &str) -> Option<String> {
+    if !rx(r"\b(?:resonan\w*|tank|lc|tuned|oscillat\w*|frequency)\b").is_match(t) { return None; }
+    let l = *henries(t).iter().find(|x| **x > 0.0)?;
+    let c = *farads(t).iter().find(|x| **x > 0.0)?;
+    let f = 1.0 / (2.0 * PI * (l * c).sqrt());
+    Some(format!("L {} with C {}: resonant frequency f = 1 / (2 pi times the square root of L times C) = {}, and the characteristic impedance, the square root of L over C, is {}. Real parts land a few percent lower because of tolerances and stray capacitance.",
+        eng(l, "H"), eng(c, "F"), eng(f, "Hz"), ohms((l / c).sqrt())))
+}
+
+/// Crystal load capacitors: each one is C = 2 x (CL - Cstray).
+fn crystal_caps(t: &str) -> Option<String> {
+    let l = t.to_lowercase();
+    if !rx(r"\b(?:crystals?|xtals?|resonators?)\b").is_match(&l) || !rx(r"\b(?:load|stray|parasitic|capacitors?|caps?)\b").is_match(&l) { return None; }
+    let c: Vec<f64> = farads(t).into_iter().filter(|x| *x > 0.0 && *x < 1e-9).collect();
+    if c.is_empty() { return None; }
+    // The stray value is the one said next to "stray" or "parasitic" ("5 pF stray", "stray of 5 pF");
+    // without those words the smaller of two values is the stray, as it almost always is.
+    let unit = r"\s*(?:pico|nano|p|n)?\s*(?:farads?|f)\b";
+    let named = Regex::new(&format!(r"(?i)(\d+(?:\.\d+)?){unit}[a-z ]{{0,12}}?\b(?:stray|parasitic)|(?:stray|parasitic)[a-z ]{{0,30}}?(\d+(?:\.\d+)?){unit}")).unwrap();
+    let stray_named = named.captures(t).and_then(|m| m.get(1).or(m.get(2))).and_then(|n| n.as_str().parse::<f64>().ok()).map(|v| v * 1e-12);
+    let (cl, stray, assumed) = match (c.len(), stray_named) {
+        (1, _) => (c[0], 5e-12, ", assuming a typical 5 pF of stray capacitance"),
+        (_, Some(s)) => (*c.iter().find(|x| (**x - s).abs() > 1e-15).unwrap_or(&c[0]), s, ""),
+        _ => (c.iter().cloned().fold(0.0, f64::max), c.iter().cloned().fold(f64::MAX, f64::min), ""),
+    };
+    let each = 2.0 * (cl - stray);
+    if each <= 0.0 { return Some(format!("the stray capacitance of {} is already at or above the crystal's {} load, so no load capacitors fit: use a crystal with a higher load capacitance.", eng(stray, "F"), eng(cl, "F"))); }
+    // In picofarads: standard_near rounds to millionths, which would wipe out a pF value.
+    let near12 = standard_near(each * 1e12, &E12) / 1e12;
+    let near24 = standard_near(each * 1e12, &E24) / 1e12;
+    let gives = |x: f64| eng(x / 2.0 + stray, "F");
+    let pick = if (near24 - each).abs() < (near12 - each).abs() && near24 != near12 {
+        format!("the nearest standard values are {} (E24, giving {} load) and {} (E12, giving {})", eng(near24, "F"), gives(near24), eng(near12, "F"), gives(near12))
+    } else {
+        format!("the nearest standard value is {}, giving {} load", eng(near12, "F"), gives(near12))
+    };
+    Some(format!("crystal load capacitors for a {} crystal{assumed} with {} stray: each capacitor is 2 times ({} minus {}) = {}; {pick}. Use C0G (NP0) ceramics, one from each crystal pin to ground, right beside the crystal.",
+        eng(cl, "F"), eng(stray, "F"), eng(cl, "F"), eng(stray, "F"), eng(each, "F")))
+}
 
 fn resistor_watts(p: f64) -> &'static str {
     if p <= 0.125 / 2.0 { "an eighth of a watt (0.125 W) or more" }
@@ -461,7 +532,8 @@ fn codes(t: &str) -> Option<String> {
 pub fn calculation(question: &str) -> Option<String> {
     let t = own(question);
     let t = t.as_str();
-    codes(t).or_else(|| led_resistor(t)).or_else(|| divider(t)).or_else(|| rc(t)).or_else(|| trace_width(t)).or_else(|| ohms_law(t))
+    crystal_caps(t).or_else(|| lc_resonance(t)).or_else(|| codes(t)).or_else(|| led_resistor(t)).or_else(|| divider(t)).or_else(|| regulator_heat(t))
+        .or_else(|| rc(t)).or_else(|| trace_width(t)).or_else(|| ohms_law(t))
 }
 
 #[cfg(test)]
@@ -570,3 +642,50 @@ mod everyday {
         }
     }
 }
+
+#[cfg(test)]
+mod new_calculators {
+    use super::calculation;
+
+    /// The three sums every model got wrong without thinking, now exact on every model.
+    #[test]
+    fn regulator_lc_and_crystal_are_exact() {
+        let s = calculation("A 7805 regulator gets 9 volts in and supplies 1 amp. How much heat does it make?").unwrap();
+        assert!(s.contains("= 4 W") && s.contains("56%") && s.contains("200 C"), "{s}");
+        let s = calculation("how hot will an LM7812 get with 15V in at 500mA").unwrap();
+        assert!(s.contains("= 1.5 W") && s.contains("needs a heatsink") && !s.contains("drop out"), "{s}");
+        let s = calculation("7812 regulator with 13 volts in at 100 mA").unwrap();
+        assert!(s.contains("= 100 mW") && s.contains("drop out"), "{s}");
+        assert!(calculation("my linear regulator takes 12 V down to 3.3 V at 200 mA, how much power does it waste").unwrap().contains("= 1.74 W"));
+        assert!(calculation("ams1117-3.3 with 5 volts in at 0.8 amps").unwrap().contains("= 1.36 W"));
+
+        let s = calculation("What's the resonant frequency of a 10 microhenry inductor with a 100 nanofarad capacitor?").unwrap();
+        assert!(s.contains("159.155 kHz") && s.contains("10 Ω"), "{s}");
+        assert!(calculation("LC tank with 4.7uH and 22nF, what frequency").unwrap().contains("494.948 kHz"));
+
+        let s = calculation("My crystal needs a load capacitance of 18 picofarads and I estimate 5 picofarads of stray capacitance. What capacitor goes on each pin?").unwrap();
+        assert!(s.contains("= 26 pF") && s.contains("27 pF") && s.contains("18.5 pF"), "{s}");
+        let s = calculation("what load caps for a 12.5 pF crystal").unwrap();
+        assert!(s.contains("assuming a typical 5 pF") && s.contains("= 15 pF"), "{s}");
+        assert!(calculation("crystal with 8 pF load and 9 pF stray capacitance").unwrap().contains("no load capacitors fit"));
+        assert!(calculation("stray is about 3 pF, the crystal wants 10 pF load, which capacitors").unwrap().contains("= 14 pF"));
+    }
+
+    /// Words spelled out are read like symbols, and everyday sentences don't trigger a sum.
+    #[test]
+    fn unit_words_and_near_misses() {
+        assert!(calculation("rc filter with 10 kilo ohms and 100 nanofarads cutoff").unwrap().contains("159.155 Hz"));
+        assert!(calculation("rc low pass with 4.7 kilohms and 10 nanofarads").unwrap().contains("3.386 kHz"));
+        assert!(calculation("what led resistor for a red led on 5 volts at 20 milliamps").unwrap().contains("150 Ω"));
+        for t in ["what frequency does wifi use", "is a 7805 regulator still worth using", "my crystal necklace broke",
+                  "what is the 7805 pinout", "how do I tune my guitar to the right frequency", "the regulator on my scuba tank leaks"] {
+            assert!(calculation(t).is_none(), "{t}: {:?}", calculation(t));
+        }
+        // The notes carry the layout and motor facts every model missed.
+        let n = super::expert_note("how should I lay out the ground on a 2-layer esp32 board in kicad", &[], 3);
+        assert!(n.contains("keep-out") && n.contains("board edge"), "{n}");
+        let n = super::expert_note("my 12v led strip flickers when the motor on the same supply starts", &[], 3);
+        assert!(n.contains("stall") && n.contains("star ground"), "{n}");
+    }
+}
+

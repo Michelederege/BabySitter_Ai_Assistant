@@ -554,7 +554,7 @@ impl Controller {
             "restore" => { self.remember(&format!("{} Going back to {}.", a.reason, get_mode(&a.level).label)); self.reload_model(Some(&a.level)); }
             "to_ram" => {
                 crate::ollama::set_memory_only(true);
-                self.remember(&format!("{} It may take a few seconds longer to start talking, and it can think things through again.", a.reason));
+                self.remember(&format!("{} Answers come slower while the game runs, and a hard question it thinks through can take a couple of minutes, but it stays just as smart.", a.reason));
                 self.reload_model(Some(&a.level));
             }
             "from_ram" => {

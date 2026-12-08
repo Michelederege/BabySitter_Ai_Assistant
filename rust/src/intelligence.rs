@@ -134,19 +134,19 @@ pub struct Mode {
 
 pub static MODES: Lazy<Vec<Mode>> = Lazy::new(|| vec![
     Mode { id: "very_low", label: "Very low",
-        summary: "For playing demanding games. Uses qwen3.5:4b, about 4.3 GB, when the game leaves room for it (it follows commands and tools much more reliably), and qwen3.5:2b, about 2.4 GB, when the game needs nearly all the card. Commands like timers and reminders don't need the AI at all. Game mode drops to it by itself when a game needs the card.",
+        summary: "For playing demanding games. Uses qwen3.5:4b, about 4.3 GB, when the game leaves room for it (it follows commands and tools much more reliably), and qwen3.5:2b, about 2.4 GB, when the game needs nearly all the card. Commands like timers and reminders don't need the AI at all. Game mode drops to it by itself when a game needs the card, unless the AI runs from system memory during games (Settings, Games), which keeps your own level.",
         model: VERY_LOW_MODEL, num_ctx: GAME_CONTEXT, num_batch: LOW_BATCH, vram_mib: need_mib(VERY_LOW_MODEL, GAME_CONTEXT), image_edge: 672 },
     Mode { id: "low", label: "Low",
-        summary: "The default, and the best for talking: quickest to answer and the most accurate in tests on this PC. Uses qwen3.5:9b for voice, tools, and pictures, with room for 8,192 tokens so a screenshot, a repair log, or a long question still fits. About 7 GB once the cache and CUDA are counted.",
+        summary: "The default, and the best for everyday talking: the quickest to answer. For hard electronics, code or reasoning questions, Medium and Expert were more accurate in tests on this PC. Uses qwen3.5:9b for voice, tools, and pictures, with room for 8,192 tokens so a screenshot, a repair log, or a long question still fits, counting the cache.",
         model: MAIN_MODEL, num_ctx: LOW_CONTEXT, num_batch: LOW_BATCH, vram_mib: need_mib(MAIN_MODEL, LOW_CONTEXT), image_edge: 896 },
     Mode { id: "medium", label: "Medium",
-        summary: "About 8 to 10 GB of video memory. Uses gemma4:12b, the stronger reasoner, for longer writing, code, and hard repair or electronics questions. Say \"think it through\" to have any mode reason first, which takes longer. It takes longer to load and to start answering than Low.",
+        summary: "About 8 to 10 GB of video memory. Uses gemma4:12b, the stronger reasoner, for longer writing, code, and hard repair or electronics questions. Electronics, PCB and repair questions are thought through before answering, in every mode; say \"think it through\" to have any other question reasoned out too. Both take longer. It takes longer to load and to start answering than Low.",
         model: WRITING_MODEL, num_ctx: 8192, num_batch: 512, vram_mib: need_mib(WRITING_MODEL, 8192), image_edge: 1280 },
     Mode { id: "high", label: "High",
         summary: "The writing model with a longer memory. It loads only when the card has room. A cloud brain is not used unless you turn it on, and it still asks first.",
         model: WRITING_MODEL, num_ctx: 16384, num_batch: 512, vram_mib: need_mib(WRITING_MODEL, 16384), image_edge: 1280 },
     Mode { id: "expert", label: "Expert",
-        summary: "For the hardest questions: complex repairs, circuit design, long code. Uses qwen3.6:35b, the strongest model this PC can run. It fills the graphics card and about 13 GB of system memory, takes about 20 seconds to load, and answers a little slower than Medium. Say \"think it through\" for its best work. Not for gaming or everyday chat.",
+        summary: "For the hardest questions: complex repairs, circuit design, long code. Uses qwen3.6:35b, the strongest model this PC can run. It scored best in the accuracy and PCB tests on this PC. It fills the graphics card and about 13 GB of system memory, takes about 20 seconds to load, and answers a little slower than Medium. It thinks technical questions through first, which takes longer. During games it can run from system memory (Settings, Games): much slower, but just as smart.",
         model: EXPERT_MODEL, num_ctx: EXPERT_CONTEXT, num_batch: 512, vram_mib: EXPERT_MIB, image_edge: 1280 },
 ]);
 
