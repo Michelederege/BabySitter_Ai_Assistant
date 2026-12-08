@@ -33,6 +33,8 @@ struct SoftUndo {
     until: Instant,
     /// A goal was just marked done: undo opens it again and takes one off the tally, instead of deleting it.
     reopen_goal: bool,
+    /// More entries of the same file made by the same change ("save those sources" keeps several pages).
+    also: Vec<String>,
 }
 
 /// A change from the PC scan that undo can speak to: a closed app, or a startup item.
@@ -1509,14 +1511,14 @@ impl Assistant {
             s.goal_last = turn.last_id.clone();
             s.goals_open = true;
             if !turn.added_id.is_empty() {
-                s.soft_undo = Some(SoftUndo { file: "goals.json".into(), id: turn.added_id.clone(), until: Instant::now() + Duration::from_secs(UNDO_SECS), reopen_goal: false });
+                s.soft_undo = Some(SoftUndo { file: "goals.json".into(), id: turn.added_id.clone(), until: Instant::now() + Duration::from_secs(UNDO_SECS), reopen_goal: false, also: vec![] });
             }
         }
         let mut speech = turn.speech.clone();
         let mut detail = turn.detail.clone();
         if turn.newly_done {
             let total = crate::goals::add_completed();
-            self.st.lock().soft_undo = Some(SoftUndo { file: "goals.json".into(), id: turn.last_id.clone(), until: Instant::now() + Duration::from_secs(UNDO_SECS), reopen_goal: true });
+            self.st.lock().soft_undo = Some(SoftUndo { file: "goals.json".into(), id: turn.last_id.clone(), until: Instant::now() + Duration::from_secs(UNDO_SECS), reopen_goal: true, also: vec![] });
             speech = format!("{speech} {}", crate::goals::cheer(total));
             detail = format!("Goals completed: {total}\n\n{detail}");
         }
@@ -1595,7 +1597,7 @@ impl Assistant {
             fields.push(("due", json!(due)));
         }
         let item = add_item(file, &fields);
-        self.st.lock().soft_undo = Some(SoftUndo { file: file.into(), id: get(&item, "id"), until: Instant::now() + Duration::from_secs(UNDO_SECS), reopen_goal: false });
+        self.st.lock().soft_undo = Some(SoftUndo { file: file.into(), id: get(&item, "id"), until: Instant::now() + Duration::from_secs(UNDO_SECS), reopen_goal: false, also: vec![] });
         self.changed(if file.starts_with("schedule") { "schedule" } else { "memory" });
         let s = if !speech_override.is_empty() {
             speech_override.to_string()
@@ -1627,7 +1629,7 @@ impl Assistant {
         }
         self.changed("schedule");
         // Undo now takes back the whole reminder, as it would have before the title.
-        self.st.lock().soft_undo = Some(SoftUndo { file: "schedule.json".into(), id: id.to_string(), until: Instant::now() + Duration::from_secs(UNDO_SECS), reopen_goal: false });
+        self.st.lock().soft_undo = Some(SoftUndo { file: "schedule.json".into(), id: id.to_string(), until: Instant::now() + Duration::from_secs(UNDO_SECS), reopen_goal: false, also: vec![] });
         let s = format!("Alright, the title is: {title}.");
         self.local(said, &s, &format!("Say undo within {UNDO_SECS} seconds to cancel the reminder. It stays on this PC."));
     }
@@ -1732,10 +1734,13 @@ impl Assistant {
                 return;
             }
             remove_item(&u.file, &u.id);
+            for id in &u.also {
+                remove_item(&u.file, id);
+            }
             if u.id == timer_id {
                 self.st.lock().timer_id.clear();
             }
-            for w in ["schedule", "memory", "goals"] {
+            for w in ["schedule", "memory", "goals", "sources"] {
                 self.changed(w);
             }
             let s = self.phrases.lock().undo_note_reply();
@@ -2496,8 +2501,13 @@ Bring goggles.").unwrap();
         // A reminder two seconds out rings by itself.
         let spoken = say("remind me in 2 seconds to stretch");
         assert!(spoken.contains("stretch"), "{spoken}");
-        std::thread::sleep(Duration::from_millis(3500));
-        let rung = replies.lock().iter().any(|r| r["spoken"] == "Reminder: stretch.");
+        // Wait for the ring, up to 10 s: with the whole suite running at once the check loop can be a little late.
+        let rung_by = |r: &Vec<Value>| r.iter().any(|r| r["spoken"] == "Reminder: stretch.");
+        let start = Instant::now();
+        while !rung_by(&replies.lock()) && start.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        let rung = rung_by(&replies.lock());
         assert!(rung, "the reminder did not ring: {:?}", replies.lock());
         assert_eq!(get(&load_list("schedule.json")[0], "fired"), "yes");
         // Goals.
@@ -2666,6 +2676,11 @@ Bring goggles.").unwrap();
         assert_eq!(say("i'm working on my bee essay"), "Alright, you're working on Bee essay. Citations you save go there.");
         assert_eq!(say("save those sources"), "Alright, I saved 2 sources to Bee essay.");
         assert_eq!(say("save those sources"), "Those are already saved in Bee essay.");
+        // Undo takes back the whole save, both pages.
+        assert_eq!(say("undo"), "Alright, I undid that.");
+        assert!(say("what are my sources").starts_with("Bee essay has no saved sources yet"));
+        assert!(say("what project am i on").starts_with("You're working on Bee essay. It has no saved sources yet."));
+        assert_eq!(say("save those sources"), "Alright, I saved 2 sources to Bee essay.");
         assert!(say("what are my sources").starts_with("Bee essay has 2 sources"));
         assert!(said("show my sources").1.contains("Used for: why are bees important"));
         assert!(say("make a works cited").contains("for Bee essay"));
@@ -2677,7 +2692,10 @@ Bring goggles.").unwrap();
         assert_eq!(a.cite_save(), "Saved to Bee essay.");
         assert_eq!(a.cite_save(), "Already saved in Bee essay.");
         assert_eq!(say("save that to my biology report"), "Alright, I saved that to Biology report.");
-        assert!(say("list my projects").contains("Biology report, 1"));
+        assert!(say("list my projects").contains("Biology report, with 1 source"));
+        assert_eq!(say("undo"), "Alright, I undid that.");
+        assert_eq!(say("list my projects"), "Your projects: Bee essay, with 3 sources; Biology report, with none yet.");
+        assert!(say("undo").starts_with("There's nothing to undo"), "one change only");
         // Other commands still work around it.
         assert!(say("what time is it").starts_with("It's "));
         for f in ["sources.json", "sources_meta.json"] {
@@ -3150,7 +3168,8 @@ impl Assistant {
                 if q.detail.trim().is_empty() {
                     let p = src::current_project();
                     let n = src::in_project(&p).len();
-                    self.local(text, &format!("You're working on {p}. It has {n} saved {}.", if n == 1 { "source" } else { "sources" }),
+                    let has = match n { 0 => "no saved sources yet".to_string(), 1 => "1 saved source".to_string(), n => format!("{n} saved sources") };
+                    self.local(text, &format!("You're working on {p}. It has {has}."),
                         "Say: I'm working on my history paper, to switch.");
                 } else {
                     let p = src::set_current_project(&q.detail);
@@ -3159,11 +3178,7 @@ impl Assistant {
                 }
             }
             "source_projects" => {
-                let all = src::projects();
-                let s = match all.len() {
-                    0 => "You don't have any saved sources yet.".to_string(),
-                    _ => format!("Your projects: {}.", all.iter().map(|(n, c)| format!("{n}, {c}")).collect::<Vec<_>>().join("; ")),
-                };
+                let s = src::projects_speech(&src::projects(), &src::current_project());
                 self.local(text, &s, &format!("Working on: {}", src::current_project()));
             }
             "sources_list" => {
@@ -3185,9 +3200,9 @@ impl Assistant {
                 let label = Self::style_label(&style);
                 let n = items.len();
                 let s = if copied {
-                    format!("Alright, the {label} {} for {p} is on your clipboard. It has {n} {}.", src::list_heading(&style).to_lowercase(), if n == 1 { "source" } else { "sources" })
+                    format!("Alright, I copied the {label} {} for {p}. It has {n} {}.", src::list_heading(&style).to_lowercase(), if n == 1 { "source" } else { "sources" })
                 } else {
-                    format!("The {} for {p} is below. I couldn't reach the clipboard.", src::list_heading(&style).to_lowercase())
+                    format!("Here's the {} for {p}. I couldn't reach the clipboard.", src::list_heading(&style).to_lowercase())
                 };
                 self.local(text, &s, &plain);
             }
@@ -3262,12 +3277,14 @@ impl Assistant {
             return;
         };
         let project = if target.trim().is_empty() { src::current_project() } else { src::set_current_project(target) };
-        let added = sources.iter().filter(|s| src::save(s, &project, &question)).count();
+        let ids: Vec<String> = sources.iter().filter_map(|s| src::save_id(s, &project, &question)).collect();
+        let added = ids.len();
         {
             let mut st = self.st.lock();
             st.shown_sources.clear();
             st.shown_sources_for.clear();
         }
+        self.remember_sources_undo(ids);
         self.changed("sources");
         let s = match (added, sources.len()) {
             (0, 1) => format!("That's already saved in {project}."),
@@ -3282,8 +3299,22 @@ impl Assistant {
     pub fn cite_save(&self) -> String {
         let Some(s) = self.st.lock().last_source.clone() else { return "There is no citation yet.".into() };
         let project = crate::sources::current_project();
-        let added = crate::sources::save(&s, &project, "");
+        let id = crate::sources::save_id(&s, &project, "");
+        let added = id.is_some();
+        self.remember_sources_undo(id.into_iter().collect());
         self.changed("sources");
         if added { format!("Saved to {project}.") } else { format!("Already saved in {project}.") }
+    }
+
+    /// Saved sources are a change like any other: "undo" in the next 30 seconds takes them back.
+    fn remember_sources_undo(&self, ids: Vec<String>) {
+        let Some((first, rest)) = ids.split_first() else { return };
+        self.st.lock().soft_undo = Some(SoftUndo {
+            file: crate::sources::FILE.into(),
+            id: first.clone(),
+            until: Instant::now() + Duration::from_secs(UNDO_SECS),
+            reopen_goal: false,
+            also: rest.to_vec(),
+        });
     }
 }

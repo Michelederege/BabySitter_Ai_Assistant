@@ -103,17 +103,19 @@ pub fn to_source(item: &Item) -> Source {
 }
 
 /// Keep a source in a project. false when that page is already in that project.
-pub fn save(source: &Source, project: &str, question: &str) -> bool {
+pub fn save(source: &Source, project: &str, question: &str) -> bool { save_id(source, project, question).is_some() }
+
+/// Like save, with the new entry's id (so undo can take it back).
+pub fn save_id(source: &Source, project: &str, question: &str) -> Option<String> {
     let key = if source.url.is_empty() { source.title.to_lowercase() } else { source.url.trim_end_matches('/').to_lowercase() };
     let dup = load_list(FILE).iter().any(|i| {
         let k = if get(i, "url").is_empty() { get(i, "title").to_lowercase() } else { get(i, "url").trim_end_matches('/').to_lowercase() };
         k == key && get(i, "project").eq_ignore_ascii_case(project)
     });
     if dup {
-        return false;
+        return None;
     }
-    add_item(FILE, &to_fields(source, project, question));
-    true
+    Some(get(&add_item(FILE, &to_fields(source, project, question)), "id"))
 }
 
 pub fn remove(id: &str) { remove_item(FILE, id); }
@@ -174,6 +176,10 @@ pub fn from_result(title: &str, url: &str) -> Source {
 
 // ---- what you say -------------------------------------------------------------------------------
 
+/// The words that make a name a piece of school work: "my history paper", "the chemistry lab".
+/// "I'm working on …" and "save that to …" both use this list, so they agree.
+const SCHOOL_WORK: &str = "paper|essay|project|report|assignment|thesis|dissertation|research|homework|presentation|lab|speech|article|proposal";
+
 /// Sources commands. detail is the project named, if any.
 pub fn command(text: &str) -> Option<QuickCommand> {
     let phrase = words(&crate::commands::strip_lead(text).to_lowercase()).join(" ");
@@ -189,7 +195,7 @@ pub fn command(text: &str) -> Option<QuickCommand> {
     if let Some(c) = rx(r"(?:please )?(?:save|keep|add|store|put)(?: (?:that|this|it|those|these|them|the))?(?: (?:citation|citations|source|sources|page|reference|references))?(?: (?:to|in|into|for|under) (.+?))?(?: please)?").fullmatch(p) {
         let target = gs(&c, 1).trim();
         let named_thing = rx(r"(?:save|keep|add|store|put) (?:that|this|it|those|these|them|the)?\s*(?:citation|citations|source|sources|page|reference|references)").is_search(p);
-        let to_project = !target.is_empty() && rx(r"\b(?:paper|essay|project|report|sources|class|assignment|thesis|research|homework|presentation|lab|book report)\b").is_search(target);
+        let to_project = !target.is_empty() && (rx(r"\b(?:sources|class)\b").is_search(target) || rx(&format!(r"\b(?:{SCHOOL_WORK})\b")).is_search(target));
         if named_thing || to_project {
             return Some(QuickCommand::new("source_save").detail(if target.is_empty() { "" } else { target }));
         }
@@ -200,7 +206,7 @@ pub fn command(text: &str) -> Option<QuickCommand> {
         // "I'm working on…" only when it names a paper: short, ending with the word, and asking for nothing.
         let n_words = name.split_whitespace().count();
         let is_paper = if p.starts_with('i') {
-            rx(r"(?:paper|essay|project|report|assignment|thesis|presentation|research)").fullmatch(name.split_whitespace().last().unwrap_or("")).is_some() && n_words <= 4
+            rx(&format!("(?:{SCHOOL_WORK})")).fullmatch(name.split_whitespace().last().unwrap_or("")).is_some() && n_words <= 4
         } else {
             n_words <= 5
         };
@@ -240,6 +246,24 @@ pub fn list_speech(project: &str, items: &[Item]) -> String {
     }
 }
 
+/// "Your projects: Bee essay, with 2 sources; History paper, with none yet." The project
+/// you're working on is named even before anything is saved to it.
+pub fn projects_speech(all: &[(String, usize)], current: &str) -> String {
+    if all.is_empty() {
+        return "You don't have any saved sources yet.".into();
+    }
+    let mut all = all.to_vec();
+    if !current.trim().is_empty() && !all.iter().any(|(n, _)| n.eq_ignore_ascii_case(current)) {
+        all.push((current.to_string(), 0));
+    }
+    let parts: Vec<String> = all.iter().map(|(n, c)| match c {
+        0 => format!("{n}, with none yet"),
+        1 => format!("{n}, with 1 source"),
+        c => format!("{n}, with {c} sources"),
+    }).collect();
+    format!("Your projects: {}.", parts.join("; "))
+}
+
 /// The detail lines under a list: each source, and the question it was saved for.
 pub fn list_detail(items: &[Item], style: &str) -> String {
     items.iter().map(|i| {
@@ -271,6 +295,11 @@ mod tests {
         assert_eq!(kind("i'm working on my history paper"), "source_project|history paper");
         assert_eq!(kind("switch to my english essay project"), "source_project|english essay");
         assert_eq!(kind("start a new project called climate essay"), "source_project|climate essay");
+        assert_eq!(kind("i am working on my chemistry lab"), "source_project|chemistry lab");
+        assert_eq!(kind("i'm writing my persuasive speech"), "source_project|persuasive speech");
+        assert_eq!(kind("i'm working on my science homework"), "source_project|science homework");
+        assert_eq!(kind("save that to my chemistry lab"), "source_save|my chemistry lab");
+        assert_eq!(kind("save that to my history class"), "source_save|my history class");
         assert_eq!(kind("what project am i on"), "source_project|");
         assert_eq!(kind("make a works cited"), "works_cited|");
         assert_eq!(kind("make a works cited for my history paper"), "works_cited|history paper");
@@ -281,7 +310,8 @@ mod tests {
         assert_eq!(kind("list my projects"), "source_projects|");
         // Ordinary talk is left alone.
         for l in ["i'm writing an essay about bees can you help", "i'm working on my essay about the war", "save the world", "i'm working on it", "keep going", "add milk to my list", "i am working on my car", "put it on my calendar",
-            "what's the weather", "save my game"] {
+            "what's the weather", "save my game", "i'm working on my homework can you help", "i'm writing a speech for my brother's wedding",
+            "i am working on my lab safety rules and need ideas", "save it to my desktop"] {
             assert_eq!(kind(l), "-", "{l}");
         }
     }
@@ -306,6 +336,9 @@ mod tests {
         assert!(save(&a, "Biology", ""), "the same page in another project is fine");
         assert!(save(&b, "Bee essay", "why are bees important"));
         assert_eq!(projects(), vec![("Bee essay".to_string(), 2), ("Biology".to_string(), 1)]);
+        assert_eq!(projects_speech(&projects(), "History paper"), "Your projects: Bee essay, with 2 sources; Biology, with 1 source; History paper, with none yet.");
+        assert_eq!(projects_speech(&projects(), "bee essay"), "Your projects: Bee essay, with 2 sources; Biology, with 1 source.");
+        assert_eq!(projects_speech(&[], "History paper"), "You don't have any saved sources yet.");
         let list = works_cited(&in_project("bee essay"), "mla");
         assert!(list.find("Honeybee").unwrap() < list.find("Why bees").unwrap(), "{list}");
         assert!(list_speech("Bee essay", &in_project("Bee essay")).starts_with("Bee essay has 2 sources"));
