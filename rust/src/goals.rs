@@ -160,7 +160,8 @@ const COUNT_FILE: &str = "goal_count.json";
 
 pub fn completed_count() -> i64 {
     let path = crate::paths::data_dir().join(COUNT_FILE);
-    std::fs::read_to_string(&path)
+    // Patiently: a held file read as 0 and the next goal set the tally back to 1.
+    crate::paths::read_text_patiently(&path)
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
         .and_then(|v| v.get("completed").and_then(|n| n.as_i64()))

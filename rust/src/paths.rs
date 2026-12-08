@@ -68,7 +68,7 @@ pub fn replace_with_retry(tmp: &Path, path: &Path) -> std::io::Result<()> {
 
 /// A small JSON file as an object, or an empty one if it is missing or damaged.
 pub fn read_json_dict(path: &Path) -> serde_json::Map<String, serde_json::Value> {
-    std::fs::read_to_string(path)
+    read_text_patiently(path)
         .ok()
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
         .and_then(|v| match v { serde_json::Value::Object(m) => Some(m), _ => None })
@@ -76,7 +76,25 @@ pub fn read_json_dict(path: &Path) -> serde_json::Map<String, serde_json::Value>
 }
 
 pub fn read_json(path: &Path) -> Option<serde_json::Value> {
-    std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str(&t).ok())
+    read_text_patiently(path).ok().and_then(|t| serde_json::from_str(&t).ok())
+}
+
+/// Read a file, waiting out a moment's hold by antivirus or Windows Search (up to a second).
+/// Without this, a held file read as empty, and the journal day or saved settings written back
+/// after it lost what was in them. A missing file answers at once.
+pub fn read_text_patiently(path: &Path) -> std::io::Result<String> {
+    let mut last = std::fs::read_to_string(path);
+    for _ in 0..20 {
+        match &last {
+            Ok(_) => break,
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData) => break,
+            Err(_) => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                last = std::fs::read_to_string(path);
+            }
+        }
+    }
+    last
 }
 
 pub fn write_json(path: &Path, value: &serde_json::Value) -> std::io::Result<()> {

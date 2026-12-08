@@ -1112,7 +1112,7 @@ pub fn read_all(s: &crate::settings::Settings, feed: bool, want_fresh: bool) -> 
 pub fn seen_path() -> PathBuf { crate::paths::data_dir().join("google_seen.json") }
 
 pub fn load_seen() -> std::collections::BTreeSet<String> {
-    std::fs::read_to_string(seen_path())
+    crate::paths::read_text_patiently(&seen_path())
         .ok()
         .and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok())
         .map(|v| v.into_iter().collect())

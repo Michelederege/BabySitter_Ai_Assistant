@@ -329,7 +329,16 @@ pub fn load_settings_from(path: &Path) -> Result<Settings, String> {
         let _ = save_settings_to(&st, path);
         return Ok(st);
     }
-    let raw = match std::fs::read(path).ok().and_then(|b| String::from_utf8(b).ok()).and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+    // A file held for a moment (antivirus, Windows Search) is read again rather than taken for
+    // damaged: that used to put every setting back to its default.
+    let mut bytes = std::fs::read(path);
+    for _ in 0..20 {
+        if bytes.is_ok() { break; }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        bytes = std::fs::read(path);
+    }
+    let bytes = bytes.map_err(|e| format!("settings.json could not be read ({e}). Close any program using it and open BabySitter again."))?;
+    let raw = match String::from_utf8(bytes).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
         Some(Value::Object(m)) => m,
         _ => return Ok(start_fresh(path)),
     };

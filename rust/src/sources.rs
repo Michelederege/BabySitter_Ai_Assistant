@@ -16,7 +16,7 @@ pub const GENERAL: &str = "General";
 
 pub fn current_project() -> String {
     let path = crate::paths::data_dir().join(META);
-    std::fs::read_to_string(path)
+    crate::paths::read_text_patiently(&path)
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
         .and_then(|v| v.get("project").and_then(|p| p.as_str()).map(String::from))

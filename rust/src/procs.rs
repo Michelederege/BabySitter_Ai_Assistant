@@ -14,7 +14,7 @@ fn refresh(with_exe: bool) -> parking_lot::MutexGuard<'static, System> {
 }
 
 #[derive(Clone, Debug)]
-pub struct ProcInfo { pub pid: u32, pub name: String, pub exe: String, pub parent: Option<u32>, pub memory: u64 }
+pub struct ProcInfo { pub pid: u32, pub name: String, pub exe: String, pub parent: Option<u32>, pub memory: u64, pub started: u64 }
 
 pub fn list(with_exe: bool) -> Vec<ProcInfo> {
     let s = refresh(with_exe);
@@ -24,6 +24,7 @@ pub fn list(with_exe: bool) -> Vec<ProcInfo> {
         exe: p.exe().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default(),
         parent: p.parent().map(|x| x.as_u32()),
         memory: p.memory(),
+        started: p.start_time(),
     }).collect()
 }
 
@@ -42,7 +43,13 @@ pub fn terminate_tree(pid: u32) {
     let mut i = 0;
     while i < victims.len() {
         let parent = victims[i];
-        for p in &all { if p.parent == Some(parent) && !victims.contains(&p.pid) { victims.push(p.pid); } }
+        // Windows reuses process numbers, and a program keeps its parent's number after the parent
+        // ends. A program started before this "parent" is not its child, so it is never stopped.
+        let parent_started = all.iter().find(|p| p.pid == parent).map(|p| p.started).unwrap_or(0);
+        for p in &all {
+            let truly_child = parent_started == 0 || p.started == 0 || p.started >= parent_started;
+            if p.parent == Some(parent) && truly_child && !victims.contains(&p.pid) { victims.push(p.pid); }
+        }
         i += 1;
     }
     let s = refresh(false);

@@ -14,11 +14,28 @@ pub fn get(item: &Item, k: &str) -> String {
 
 fn collapse(t: &str) -> String { t.split_whitespace().collect::<Vec<_>>().join(" ") }
 
-pub fn load_list(name: &str) -> Vec<Item> {
+pub fn load_list(name: &str) -> Vec<Item> { load_checked(name).unwrap_or_default() }
+
+/// None when the file is there but could not be read at all (held by another program), so a
+/// change must not be saved over it. Use this, not load_list, before save_list.
+pub fn load_checked(name: &str) -> Option<Vec<Item>> {
     let path = crate::paths::data_dir().join(name);
-    if !path.is_file() { return vec![]; }
-    let parsed = crate::privatefile::read_private(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
-    let Some(Value::Array(raw)) = parsed else { keep_unreadable(&path); return vec![]; };
+    if !path.is_file() { return Some(vec![]); }
+    // Antivirus and Windows Search hold a file for a moment after it changes. Such a read is tried
+    // again; only a file that was read whole and still makes no sense is set aside as damaged. Before,
+    // a moment's lock set the whole list aside, and the next save left only the newest item.
+    let mut bytes = std::fs::read(&path);
+    for _ in 0..20 {
+        if bytes.is_ok() { break; }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        bytes = std::fs::read(&path);
+    }
+    let Ok(bytes) = bytes else {
+        crate::logsetup::error(format!("{name} could not be read just now; it was left as it is."));
+        return None;
+    };
+    let parsed = crate::privatefile::unseal(&bytes).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    let Some(Value::Array(raw)) = parsed else { keep_unreadable(&path); return Some(vec![]); };
     let mut items: Vec<Item> = raw.into_iter().filter_map(|v| match v { Value::Object(m) => Some(m), _ => None }).collect();
     let mut seen = std::collections::HashSet::new();
     let mut changed = false;
@@ -27,7 +44,7 @@ pub fn load_list(name: &str) -> Vec<Item> {
         seen.insert(id);
     }
     if changed { let _ = save_list(name, &items); }
-    items
+    Some(items)
 }
 
 fn keep_unreadable(path: &PathBuf) {
@@ -57,10 +74,11 @@ pub fn hold() -> parking_lot::MutexGuard<'static, ()> { CHANGE.lock() }
 
 pub fn add_item(name: &str, fields: &[(&str, Value)]) -> Item {
     let _one = CHANGE.lock();
-    let mut items = load_list(name);
     let mut it = Item::new();
     it.insert("id".into(), Value::String(new_id(10)));
     for (k, v) in fields { it.insert((*k).into(), v.clone()); }
+    // A list that couldn't be read is never written over with just this one item.
+    let Some(mut items) = load_checked(name) else { return it };
     items.push(it.clone());
     let _ = save_list(name, &items);
     it
@@ -68,7 +86,7 @@ pub fn add_item(name: &str, fields: &[(&str, Value)]) -> Item {
 
 pub fn update_item(name: &str, id: &str, fields: &[(&str, Value)]) -> bool {
     let _one = CHANGE.lock();
-    let mut items = load_list(name);
+    let Some(mut items) = load_checked(name) else { return false };
     for it in items.iter_mut() {
         if get(it, "id") == id {
             for (k, v) in fields { it.insert((*k).into(), v.clone()); }
@@ -82,14 +100,16 @@ pub fn update_item(name: &str, id: &str, fields: &[(&str, Value)]) -> bool {
 pub fn restore_item(name: &str, item: &Item) {
     let id = get(item, "id");
     let _one = CHANGE.lock();
-    let mut items: Vec<Item> = load_list(name).into_iter().filter(|i| get(i, "id") != id).collect();
+    let Some(items) = load_checked(name) else { return };
+    let mut items: Vec<Item> = items.into_iter().filter(|i| get(i, "id") != id).collect();
     items.push(item.clone());
     let _ = save_list(name, &items);
 }
 
 pub fn remove_item(name: &str, id: &str) {
     let _one = CHANGE.lock();
-    let items: Vec<Item> = load_list(name).into_iter().filter(|i| get(i, "id") != id).collect();
+    let Some(items) = load_checked(name) else { return };
+    let items: Vec<Item> = items.into_iter().filter(|i| get(i, "id") != id).collect();
     let _ = save_list(name, &items);
 }
 

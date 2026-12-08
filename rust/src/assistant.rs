@@ -1521,7 +1521,11 @@ impl Assistant {
         let last = self.st.lock().goal_last.clone();
         let turn = {
             let _one = crate::deskstore::hold();
-            let turn = crate::goals::apply_spoken(&load_list("goals.json"), q, &last);
+            let Some(goals) = crate::deskstore::load_checked("goals.json") else {
+                self.local(text, "I couldn't open your goals just now, so nothing was changed. Try again in a moment.", "Another program was holding the goals file.");
+                return;
+            };
+            let turn = crate::goals::apply_spoken(&goals, q, &last);
             let _ = save_list("goals.json", &turn.items);
             turn
         };
@@ -1550,7 +1554,8 @@ impl Assistant {
 
     pub fn save_request(&self, text: &str) -> bool {
         let _one = crate::deskstore::hold();
-        let (items, added) = crate::wishlist::add(load_list(crate::wishlist::FILE), text, Local::now().date_naive());
+        let Some(saved) = crate::deskstore::load_checked(crate::wishlist::FILE) else { return false };
+        let (items, added) = crate::wishlist::add(saved, text, Local::now().date_naive());
         let _ = save_list(crate::wishlist::FILE, &items);
         self.changed("requests");
         added
