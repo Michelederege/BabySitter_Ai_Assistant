@@ -63,6 +63,7 @@ mod natural;
 mod accounts;
 mod sources;
 mod updates;
+mod report;
 mod packs;
 mod winhotkey;
 mod wishlist;
@@ -884,6 +885,15 @@ fn rate_tone(label: String) -> Result<String, String> {
 #[tauri::command]
 fn open_data_folder() -> Result<(), String> { platform::open_path(&paths::data_dir().to_string_lossy()) }
 
+/// Make a problem report (a zip on this PC, nothing personal in it) and show its folder.
+#[tauri::command]
+async fn make_report(s: State<'_, Shared>) -> Result<String, String> {
+    let a = s.a.clone();
+    let path = tauri::async_runtime::spawn_blocking(move || report::make(&a.ctl)).await.map_err(|e| e.to_string())??;
+    let _ = platform::open_path(&report::reports_dir().to_string_lossy());
+    Ok(path.to_string_lossy().to_string())
+}
+
 #[tauri::command]
 fn wipe_history(app: AppHandle) -> usize {
     let n = sessions::wipe_sessions();
@@ -996,7 +1006,7 @@ fn main() {
             app_state, send_line, power, stop, pin_reply, fresh_start, copy_text, copy_conversation, speak_text, briefing, start_timer,
             list_items, list_add, list_update, list_remove, reminder_lines, goal_rows, goal_count, goal_complete, goal_cheer, request_lines, request_remove,
             sessions_list, session_load, session_delete, journal_day, set_setting, voices, set_voice, rate_tone,
-            open_data_folder, wipe_history, quit, quit_leave_running, show_orb, show_window,
+            open_data_folder, make_report, wipe_history, quit, quit_leave_running, show_orb, show_window,
             natural_setup, record_own, record_own_stop, delete_own,
             accounts_status, google_client_file, account_sign_in, account_sign_out, blackboard_save, blackboard_delete, inbox_check,
             update_check, update_install, cite_view, cite_copy, cite_save, sources_overview, sources_in, source_remove, source_set_project,

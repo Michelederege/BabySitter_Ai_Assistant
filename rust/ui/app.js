@@ -462,6 +462,13 @@ $("b-game-add").onclick = async () => {
   await setSetting("game_processes", list);
 };
 $("b-folder").onclick = () => invoke("open_data_folder").catch((e) => toast(e));
+$("b-report").onclick = async () => {
+  const b = $("b-report");
+  b.disabled = true;
+  try { const p = await invoke("make_report"); toast("Report made: " + p.split(/[\\/]/).pop()); }
+  catch (e) { toast(String(e)); }
+  finally { b.disabled = false; }
+};
 $("b-quit").onclick = () => askQuit();
 
 async function loadSettings() {

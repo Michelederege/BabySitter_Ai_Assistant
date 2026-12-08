@@ -9,6 +9,7 @@ BabySitter uses version numbers like v1.2.3.
 - **Answers say where their numbers came from.** The details under an electronics answer now say either "BabySitter worked this out on this PC", with the working, or "the AI's memory, not a calculation", so you know which values to double-check.
 - **A second look at numbers no calculator covers.** After an electronics answer with values in it, the loaded model checks its own numbers once more. Anything it doubts goes into the details, and BabySitter says briefly that it flagged something. It never loads a second model. Turn it off in Settings › Brain.
 - **The AI stays loaded after a command suggestion.** Working out a command for you ("remind me…" said in an unusual way) told Ollama it could unload the AI after 5 idle minutes, so the next question waited for a full reload. It now keeps the AI loaded as usual.
+- **One-click problem report.** Settings › Updates and setup › Make a problem report puts one zip file on this PC with the version, this PC's hardware, the AI's state, the settings and the logs, then opens its folder. Your memory, history, journal, notes, reminders, accounts and keys are never in it; email addresses, your Windows user name and the PC's name are replaced, and personal settings (your town, Home Assistant address, folders) are blanked. Nothing is sent anywhere.
 
 ## Unreleased — Bug sweep
 
