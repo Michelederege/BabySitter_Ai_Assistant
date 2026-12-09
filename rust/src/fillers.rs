@@ -12,8 +12,18 @@ fn folder(voice: &str) -> PathBuf {
     if name.is_empty() || name == "Heart & Sarah blend" {
         return base; // the clips saved before voices had their own folders
     }
-    let slug: String = crate::pyre::rx(r"[^a-z0-9]+").sub(&name.to_lowercase(), "-", 0).trim_matches('-').chars().take(60).collect();
-    base.join(if slug.is_empty() { "voice".to_string() } else { slug })
+    let mut slug: String = crate::pyre::rx(r"[^a-z0-9]+").sub(&name.to_lowercase(), "-", 0).trim_matches('-').chars().take(60).collect();
+    if slug.is_empty() {
+        slug = "voice".into();
+    }
+    // A changed blend makes its clips again, so "One moment." matches the voice. (The EDITH
+    // blend from before this was added keeps the old folder name, which is never used again.)
+    if let Some(mix) = crate::kokoro::blend(name) {
+        let key: String = mix.iter().map(|(v, w)| format!("{v}:{w:.3};")).collect();
+        let hash = key.bytes().fold(0x811c9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x01000193));
+        slug = format!("{slug}-{:06x}", hash & 0xFF_FFFF);
+    }
+    base.join(slug)
 }
 
 fn wav_path(voice: &str, index: usize) -> PathBuf {
@@ -124,7 +134,11 @@ mod tests {
         assert_eq!((back.len(), rate), (2400, 24000));
         assert!(back.iter().zip(&samples).all(|(a, b)| (a - b).abs() < 1e-3));
         let _ = std::fs::remove_dir_all(dir);
-        assert!(super::folder("EDITH-style blend").ends_with("fillers/edith-style-blend"));
+        let edith = super::folder("EDITH-style blend");
+        let name = edith.file_name().unwrap().to_string_lossy().to_string();
+        assert!(name.starts_with("edith-style-blend-") && name.len() == "edith-style-blend-".len() + 6, "{name}");
+        assert_eq!(super::folder("EDITH-style blend"), edith, "the same blend, the same folder");
+        assert!(super::folder("Kokoro: Bella").ends_with("fillers/kokoro-bella"));
         assert!(super::folder("Heart & Sarah blend").ends_with("fillers"));
     }
 }

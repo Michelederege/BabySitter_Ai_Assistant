@@ -467,6 +467,16 @@ fn quick_first(sentence: &str) -> Vec<String> {
 
 /// Break a long reading into sentence-sized pieces the voice can say.
 pub fn speech_chunks(text: &str, limit: usize, quick_start: bool) -> Vec<String> {
+    split_speech(text, limit, quick_start, true)
+}
+
+/// The same pieces, but one sentence each (long ones still cut at `limit`), so each sentence
+/// can have its own pace (see human_pace).
+pub fn speech_sentences(text: &str, limit: usize, quick_start: bool) -> Vec<String> {
+    split_speech(text, limit, quick_start, false)
+}
+
+fn split_speech(text: &str, limit: usize, quick_start: bool, join: bool) -> Vec<String> {
     let spoken = plain_speech(text);
     if spoken.is_empty() {
         return vec![];
@@ -496,6 +506,10 @@ pub fn speech_chunks(text: &str, limit: usize, quick_start: bool) -> Vec<String>
         next.extend(bounded[1..].iter().cloned());
         bounded = next;
     }
+    if !join {
+        chunks.extend(bounded);
+        return chunks;
+    }
     let mut current = String::new();
     for s in bounded {
         if !current.is_empty() && ccount(&current) + 1 + ccount(&s) > limit {
@@ -509,6 +523,29 @@ pub fn speech_chunks(text: &str, limit: usize, quick_start: bool) -> Vec<String>
         chunks.push(current);
     }
     chunks
+}
+
+/// A small change in speed and pause for one sentence: (speed factor, pause factor).
+///
+/// People don't say every sentence at one speed. A short line like "Understood." or a
+/// question comes a touch slower; a long sentence runs a touch quicker. On top of that, a
+/// tiny steady wobble worked out from the words, so the same sentence always sounds the
+/// same. Pauses move by up to about 15%. It all stays within a few percent, so the voice
+/// keeps its character. (The Python app's 0.35.9, number for number.)
+pub fn human_pace(piece: &str) -> (f64, f64) {
+    let text = piece.trim();
+    if text.is_empty() {
+        return (1.0, 1.0);
+    }
+    let words = text.split_whitespace().count();
+    let mut speed = if words <= 3 { 0.96 } else if text.ends_with('?') { 0.98 } else if words >= 18 { 1.03 } else if words >= 11 { 1.015 } else { 1.0 };
+    let sum: u64 = text.chars().take(80).enumerate().map(|(i, c)| (i as u64 + 1) * c as u64).sum();
+    let seed = (sum % 1000) as f64 / 1000.0; // 0 to 1, steady
+    speed *= 0.985 + 0.03 * seed; // about 1.5% either way
+    let pause = 0.85 + 0.3 * ((seed * 7.31) % 1.0); // 0.85 to 1.15
+    // Python's round(x, 4): the exact value, correctly rounded (Rust's formatting does the same).
+    let round4 = |x: f64| format!("{x:.4}").parse::<f64>().unwrap_or(x);
+    (round4(speed), round4(pause))
 }
 
 /// Map the speed slider (80–130) onto the Windows voice rate (−10 to 10).
@@ -854,5 +891,104 @@ mod spoken_numbers {
         let c = super::speech_chunks("It's due Dec. 5th at 3:45 p.m. tomorrow. Then rest.", 400, false);
         assert_eq!(c.iter().map(|x| super::speakable(x)).collect::<Vec<_>>().join(" "),
             "It's due December fifth at three forty-five P M tomorrow. Then rest.");
+    }
+}
+
+#[cfg(test)]
+mod human_pace_tests {
+    use super::{human_pace, speech_chunks, speech_sentences};
+
+    #[test]
+    fn short_lines_and_questions_are_slower_and_long_sentences_quicker() {
+        let (short, _) = human_pace("Understood.");
+        let (question, _) = human_pace("Want the short version of why it ended?");
+        let (long, _) = human_pace(&format!("{}.", vec!["word"; 20].join(" ")));
+        assert!(short < 0.98 && question < 1.0 && long > 1.0, "{short} {question} {long}");
+        assert!(short < question && question < long);
+    }
+
+    #[test]
+    fn the_changes_stay_small_and_the_same_sentence_always_sounds_the_same() {
+        let lines = ["Done.", "It's 7 o'clock.", "Your timer is done, so take that break now.",
+            "World War 2 ended in 1945, when Japan formally surrendered.", "Is that what you meant?"];
+        let mut pauses = std::collections::BTreeSet::new();
+        for line in lines {
+            let (speed, pause) = human_pace(line);
+            assert!((0.93..=1.07).contains(&speed) && (0.85..=1.15).contains(&pause), "{line}: {speed} {pause}");
+            assert_eq!(human_pace(line), (speed, pause));
+            pauses.insert((pause * 10000.0) as i64);
+        }
+        assert!(pauses.len() > 3, "not one pause length for every sentence");
+        assert_eq!(human_pace(""), (1.0, 1.0));
+        // The Python app's numbers, so the voice sounds as it did there.
+        assert_eq!(human_pace("Understood."), (0.9593, 0.9895));
+    }
+
+    /// The Python app's 0.35.9 voice code, run on 913 texts from the test data
+    /// (testdata/pace_cases.json): the same sentences and the same pace, number for number.
+    #[test]
+    fn matches_the_python_voice() {
+        let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!("../testdata/pace_cases.json")).unwrap();
+        let strs = |v: &serde_json::Value| -> Vec<String> { v.as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect() };
+        let (mut sentences, mut bad) = (0, Vec::new());
+        for c in &cases {
+            let text = c["text"].as_str().unwrap();
+            let want = strs(&c["sentences"]);
+            let got = speech_sentences(text, 220, false);
+            if got != want { bad.push(format!("split {text:?}: {got:?} != {want:?}")); }
+            let quick = speech_sentences(text, 220, true);
+            if quick != strs(&c["quick"]) { bad.push(format!("quick {text:?}: {quick:?} != {:?}", c["quick"])); }
+            for (s, p) in want.iter().zip(c["pace"].as_array().unwrap()) {
+                sentences += 1;
+                let want = (p[0].as_f64().unwrap(), p[1].as_f64().unwrap());
+                if human_pace(s) != want { bad.push(format!("pace {s:?}: {:?} != {want:?}", human_pace(s))); }
+            }
+        }
+        assert!(cases.len() > 900 && sentences > 1400, "{} cases, {sentences} sentences", cases.len());
+        assert!(bad.is_empty(), "{} differences, first: {:#?}", bad.len(), &bad[..bad.len().min(8)]);
+    }
+
+    /// Said one sentence at a time, a reply has the same words in the same order as before.
+    #[test]
+    fn no_words_lost_or_moved() {
+        fn walk(v: &serde_json::Value, out: &mut Vec<String>) {
+            match v {
+                serde_json::Value::String(s) => out.push(s.clone()),
+                serde_json::Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
+                serde_json::Value::Object(o) => o.iter().for_each(|(k, x)| { out.push(k.clone()); walk(x, out) }),
+                _ => {}
+            }
+        }
+        let mut texts = Vec::new();
+        for f in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/testdata")).unwrap().flatten() {
+            if f.path().extension().is_some_and(|e| e == "json") {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(f.path()).unwrap()) { walk(&v, &mut texts); }
+            }
+        }
+        texts.sort();
+        texts.dedup();
+        // Every character, in order (spaces aside: a word longer than a piece is cut inside it).
+        let words = |pieces: Vec<String>| -> String { pieces.concat().chars().filter(|c| !c.is_whitespace()).collect() };
+        let mut bad = Vec::new();
+        for t in &texts {
+            for quick in [false, true] {
+                let (one, joined) = (speech_sentences(t, 220, quick), speech_chunks(t, 400, quick));
+                if words(one.clone()) != words(joined) { bad.push(t.clone()); }
+                if one.iter().any(|p| p.trim().is_empty() || p.chars().count() > 220) { bad.push(format!("piece size: {t:?}")); }
+            }
+        }
+        assert!(texts.len() > 20000, "{}", texts.len());
+        assert!(bad.is_empty(), "{} texts differ, first: {:#?}", bad.len(), &bad[..bad.len().min(5)]);
+    }
+
+    #[test]
+    fn sentences_can_be_kept_apart() {
+        let text = "World War 2 ended in 1945. It was long. Want more?";
+        assert_eq!(speech_chunks(text, 220, false), vec![text]);
+        assert_eq!(speech_sentences(text, 220, false), vec!["World War 2 ended in 1945.", "It was long.", "Want more?"]);
+        // The quick first piece still comes first.
+        let long = "The resistor limits the current through the LED, so it doesn't burn out when you connect it to five volts. More follows.";
+        let s = speech_sentences(long, 220, true);
+        assert!(s.len() == 3 && s[0].ends_with(',') && s[2] == "More follows.", "{s:?}");
     }
 }

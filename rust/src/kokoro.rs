@@ -18,7 +18,8 @@ const MAX_PHONEMES: usize = 510;
 pub const DEFAULT_VOICE: &str = "Heart & Sarah blend";
 const BLENDS: &[(&str, &[(&str, f32)])] = &[
     ("Heart & Sarah blend", &[("af_heart", 0.6), ("af_sarah", 0.4)]),
-    ("EDITH-style blend", &[("af_nova", 0.45), ("af_heart", 0.30), ("af_kore", 0.25)]),
+    // A little more Heart (from 30%), the most human of the three; Nova still leads, so it stays crisp.
+    ("EDITH-style blend", &[("af_nova", 0.40), ("af_heart", 0.38), ("af_kore", 0.22)]),
 ];
 const ENGLISH: &[(&str, &str)] = &[
     ("af_alloy", "Alloy"), ("af_aoede", "Aoede"), ("af_bella", "Bella"), ("af_heart", "Heart"), ("af_jessica", "Jessica"),
@@ -36,6 +37,13 @@ pub fn voice_names() -> Vec<String> {
 
 /// (speed factor, pause factor): the EDITH-style blend is calm but at a natural, conversational pace.
 pub fn cadence(name: &str) -> (f64, f64) { if name == "EDITH-style blend" { (0.98, 1.1) } else { (1.0, 1.0) } }
+
+/// Voices that say one sentence at a time, each at its own pace (speech::human_pace). One
+/// speed and one pause length for every sentence was much of what still sounded machine-made.
+pub fn human_pace(name: &str) -> bool { name == "EDITH-style blend" }
+
+/// A blend's voices and weights, to tell when it changed.
+pub fn blend(name: &str) -> Option<&'static [(&'static str, f32)]> { BLENDS.iter().find(|b| b.0 == name).map(|b| b.1) }
 
 /// The stock voice behind a single-voice name, like "Kokoro: Bella" or "af_heart".
 fn single(name: &str) -> Option<&'static str> {
@@ -568,9 +576,34 @@ pub fn speak(pieces: &[String], voice: &str, speed_percent: i64, pitch: i64, sto
     let speed = (speed_percent as f64 / 100.0 * speed_factor).clamp(0.5, 2.0) as f32;
     let rate = if pitch.abs() < 2 { SAMPLE_RATE } else { ((SAMPLE_RATE as f64) * 2f64.powf(pitch as f64 / 12.0)).clamp(8000.0, 48000.0) as u32 };
     let v = voice.to_string();
+    if human_pace(voice) {
+        let make: RenderFn = Box::new(move |piece: &str| render_human(piece, &v, speed).map(|a| (a, SAMPLE_RATE)));
+        return speak_rendered(pieces, make, Arc::new(move |piece: &str| pause_factor * crate::speech::human_pace(piece).1), Some(rate), stopped, phrase);
+    }
     let make: RenderFn = Box::new(move |piece: &str| render(piece, &v, speed).map(|a| (a, SAMPLE_RATE)));
-    speak_rendered(pieces, make, pause_factor, Some(rate), stopped, phrase)
+    speak_rendered(pieces, make, Arc::new(move |_: &str| pause_factor), Some(rate), stopped, phrase)
 }
+
+/// One sentence at its own pace (speech::human_pace), with room for its pause. Kokoro can leave
+/// as little as 0.32 s of silence after a sentence, and trimming can't make a pause longer than
+/// the silence there is, so a question's longer pause (up to about 0.48 s) was cut short. The
+/// silence is topped up to 0.65 s: enough for any pause, and inside the 0.9 s that trim_edges
+/// searches for the last sound (more, and it finds none and trims nothing).
+pub fn render_human(piece: &str, voice: &str, speed: f32) -> Result<Vec<f32>, String> {
+    let s = (speed as f64 * crate::speech::human_pace(piece).0).clamp(0.5, 2.0) as f32;
+    let mut audio = render(piece, voice, s)?;
+    if let Some(last) = audio.iter().rposition(|v| v.abs() > 0.02) {
+        let room = SAMPLE_RATE as usize * 650 / 1000;
+        let silence = audio.len() - last - 1;
+        if silence < room {
+            audio.extend(std::iter::repeat(0.0).take(room - silence));
+        }
+    }
+    Ok(audio)
+}
+
+/// How much longer than usual the pause after a piece is.
+pub type PauseFn = Arc<dyn Fn(&str) -> f64 + Send + Sync>;
 
 /// Makes one piece's sound: (samples, their rate).
 pub type RenderFn = Box<dyn Fn(&str) -> Result<(Vec<f32>, u32), String> + Send>;
@@ -578,7 +611,7 @@ pub type RenderFn = Box<dyn Fn(&str) -> Result<(Vec<f32>, u32), String> + Send>;
 /// The one player for every processor and natural voice (_play_sequence): a helper thread
 /// makes the next piece while this one plays. `play_rate` overrides the rate it is played at
 /// (Kokoro's pitch). Ok(true) when all was said; Err only when nothing could be said.
-pub fn speak_rendered(pieces: &[String], make: RenderFn, pause_factor: f64, play_rate: Option<u32>, stopped: Arc<dyn Fn() -> bool + Send + Sync>, phrase: &dyn Fn(&str)) -> Result<bool, String> {
+pub fn speak_rendered(pieces: &[String], make: RenderFn, pause_factor: PauseFn, play_rate: Option<u32>, stopped: Arc<dyn Fn() -> bool + Send + Sync>, phrase: &dyn Fn(&str)) -> Result<bool, String> {
     let (tx, rx) = std::sync::mpsc::sync_channel::<Result<(String, Vec<f32>, u32), String>>(2);
     let done = Arc::new(AtomicBool::new(false));
     let (owned, d, s) = (pieces.to_vec(), done.clone(), stopped.clone());
@@ -588,7 +621,7 @@ pub fn speak_rendered(pieces: &[String], make: RenderFn, pause_factor: f64, play
                 break;
             }
             let item = make(&piece).map(|(audio, r)| {
-                let tail = (crate::speech::pause_ms(&piece) as f64 * pause_factor) as u64;
+                let tail = (crate::speech::pause_ms(&piece) as f64 * pause_factor(&piece)) as u64;
                 let trimmed = trim_edges(&audio, r, 40, tail).to_vec();
                 (piece, trimmed, r)
             });
@@ -676,5 +709,81 @@ mod tests {
         }
         assert!(first.len() > 24000 && second.len() > 24000);
         assert!(second.iter().any(|v| v.abs() > 0.05));
+    }
+}
+
+#[cfg(test)]
+mod edith_audio {
+    //! The EDITH voice's per-sentence pace on real audio (the model files on this PC; nothing is
+    //! played). Run by hand: cargo test edith_pace_on_real_audio -- --ignored --nocapture
+    //! With EDITH_DUMP=<folder> it also writes before.wav and after.wav to listen to.
+
+    fn voiced(a: &[f32]) -> (usize, usize) {
+        let first = a.iter().position(|v| v.abs() > 0.02).unwrap_or(0);
+        let last = a.iter().rposition(|v| v.abs() > 0.02).map(|i| i + 1).unwrap_or(a.len());
+        (first, last)
+    }
+
+    #[test]
+    #[ignore]
+    fn edith_pace_on_real_audio() {
+        let real = std::path::PathBuf::from(std::env::var("LOCALAPPDATA").unwrap_or_default()).join("BabySitter");
+        if !real.join("models/kokoro/kokoro-v1.0.onnx").is_file() {
+            eprintln!("no Kokoro here; skipped");
+            return;
+        }
+        std::env::set_var("BABYSITTER_MODELS_DIR", &real);
+        let voice = "EDITH-style blend";
+        let (speed_factor, pause_factor) = super::cadence(voice);
+        let base = speed_factor as f32; // the speed slider at 100
+        let lines = [
+            "Understood.",
+            "Want the short version of why it ended?",
+            "Your timer is done, so take that break now.",
+            "World War 2 ended in 1945, when Japan formally surrendered after the atomic bombings and the Soviet declaration of war.",
+            "The 7805 drops four volts at one amp, so it turns four watts into heat, which needs a heatsink.",
+            "Done.",
+        ];
+        let rate = super::SAMPLE_RATE;
+        let (mut before, mut after) = (Vec::new(), Vec::new());
+        let mut problems = Vec::new();
+        eprintln!("{:<48} {:>6} {:>8} {:>8} {:>7} {:>8} {:>8} {:>8}", "sentence", "pace", "plain s", "paced s", "ratio", "want ms", "heard ms", "before");
+        for line in lines {
+            let (sp, pp) = crate::speech::human_pace(line);
+            let plain = super::render(line, voice, base).unwrap();
+            let paced = super::render_human(line, voice, base).unwrap();
+            for (name, a) in [("plain", &plain), ("paced", &paced)] {
+                if a.is_empty() || a.iter().any(|v| !v.is_finite()) { problems.push(format!("{line}: {name} audio empty or broken")); }
+                let peak = a.iter().fold(0f32, |m, v| m.max(v.abs()));
+                if peak > 1.0 { problems.push(format!("{line}: {name} clips (peak {peak:.2})")); }
+                if peak < 0.05 { problems.push(format!("{line}: {name} nearly silent (peak {peak:.3})")); }
+            }
+            let (f0, l0) = voiced(&plain);
+            let (f1, l1) = voiced(&paced);
+            let (d0, d1) = ((l0 - f0) as f64 / rate as f64, (l1 - f1) as f64 / rate as f64);
+            let ratio = d0 / d1; // should follow the pace: faster speech, shorter audio
+            // The pause after it: what BabySitter asks for, and the silence Kokoro left to give it.
+            let want_ms = crate::speech::pause_ms(line) as f64 * pause_factor * pp;
+            // The pause as it will be heard: the silence after the last sound, once trimmed.
+            let said = super::trim_edges(&paced, rate, 40, want_ms as u64);
+            let heard_ms = (said.len() - voiced(said).1) as f64 * 1000.0 / rate as f64;
+            let old_ms = { let t = super::trim_edges(&plain, rate, 40, (crate::speech::pause_ms(line) as f64 * pause_factor) as u64); (t.len() - voiced(t).1) as f64 * 1000.0 / rate as f64 };
+            eprintln!("{:<48} {:>6.3} {:>8.2} {:>8.2} {:>7.3} {:>8.0} {:>8.0} {:>8.0}", &line[..line.len().min(48)], sp, d0, d1, ratio, want_ms, heard_ms, old_ms);
+            // Kokoro's timing is in whole frames, so a change under 2% may not move the length.
+            if (ratio - sp).abs() > 0.03 || ((sp - 1.0).abs() > 0.02 && (ratio - 1.0) * (sp - 1.0) <= 0.0) {
+                problems.push(format!("{line}: pace {sp:.3} but the audio's length changed by {ratio:.3}"));
+            }
+            if (heard_ms - want_ms).abs() > 3.0 { problems.push(format!("{line}: wants a {want_ms:.0} ms pause, would be heard as {heard_ms:.0} ms")); }
+            let t0 = super::trim_edges(&plain, rate, 40, (crate::speech::pause_ms(line) as f64 * pause_factor) as u64).to_vec();
+            let t1 = super::trim_edges(&paced, rate, 40, want_ms as u64).to_vec();
+            before.extend(t0);
+            after.extend(t1);
+        }
+        if let Ok(dir) = std::env::var("EDITH_DUMP") {
+            crate::fillers::write_wav(&std::path::Path::new(&dir).join("before.wav"), &before, rate).unwrap();
+            crate::fillers::write_wav(&std::path::Path::new(&dir).join("after.wav"), &after, rate).unwrap();
+            eprintln!("wrote before.wav and after.wav to {dir}");
+        }
+        assert!(problems.is_empty(), "{problems:#?}");
     }
 }
