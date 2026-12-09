@@ -728,9 +728,11 @@ fn values_in(text: &str, unit: &str) -> Vec<f64> {
 
 fn close(a: f64, b: f64) -> bool { (a - b).abs() <= 0.02 * a.abs().max(b.abs()) + 1e-15 }
 
-/// The calculation's own result: the first "= value unit" in it.
+/// The calculation's own result: the first "= value unit" in it, or the value it recommends
+/// ("next standard value up, 150 Ω", "cutoff frequency 1.59 kHz", "means 100 nF"). Not a divider:
+/// any pair of resistors in the right ratio is correct, so its R1 is no headline.
 fn headline(calc: &str) -> Option<(String, &'static str)> {
-    let c = Regex::new(r"(?:=|total is) (\d+(?:\.\d+)?) ?(p|n|µ|m|k|M)?(Hz|W|Ω|F|V|A|J)(?:[^\w]|$)").unwrap().captures(calc)?;
+    let c = Regex::new(r"(?:=|total is|next standard value up,|cutoff frequency|means|read) (\d+(?:\.\d+)?) ?(p|n|µ|m|k|M)?(Hz|W|Ω|F|V|A|J)(?:[^\w]|$)").unwrap().captures(calc)?;
     let unit = CHECKED_UNITS.iter().find(|u| **u == &c[3])?;
     Some((format!("{} {}{}", &c[1], c.get(2).map(|m| m.as_str()).unwrap_or(""), &c[3]), unit))
 }
@@ -962,6 +964,27 @@ mod new_calculators {
         assert_eq!(check_numbers(q, "Use a 27 pF C0G capacitor on each pin.", &calc), NumberCheck::Agrees);
         assert!(matches!(check_numbers(q, "You need 13 picofarads on each pin, so use two 10 pF in parallel.", &calc), NumberCheck::Differs(_)));
         assert!(super::has_values("use 0.8 mm traces") && !super::has_values("use a solid ground plane"));
+
+        // The uncensored 9B model's real answer in the live test (2026-12-09): 300 ohms for 150.
+        let q = "What resistor do I need for a red LED on 5V?";
+        let calc = calculation(q).unwrap();
+        assert_eq!(check_numbers(q, "For a standard red LED on a 5-volt supply, you need a resistor value around 300 ohms, which comes out to about 150 millivolts per mA but actually requires roughly 300 ohms for 20 mA.", &calc), NumberCheck::Differs("150 Ω".into()));
+        assert_eq!(check_numbers(q, "You need a 150 ohm resistor rated for at least 0.125 watts.", &calc), NumberCheck::Agrees);
+        let q = "What resistor for a red LED on 9 volts at 20 mA?";
+        let calc = calculation(q).unwrap();
+        assert_eq!(check_numbers(q, "Use a 360 ohm resistor.", &calc), NumberCheck::Agrees);
+        assert_eq!(check_numbers(q, "The exact value is 350 ohms.", &calc), NumberCheck::Agrees);
+        assert!(matches!(check_numbers(q, "Use a 1k resistor.", &calc), NumberCheck::Differs(_)));
+    }
+
+    /// Every calculator with one answer can be checked: its result is found in its working.
+    #[test]
+    fn single_answer_sums_have_a_headline() {
+        for q in ["What resistor do I need for a red LED on 5V?",
+            "what's the cutoff frequency of a 10k resistor and 100nF capacitor", "what does capacitor code 104 mean"] {
+            let calc = calculation(q).unwrap_or_else(|| panic!("no sum for {q}"));
+            assert!(super::headline(&calc).is_some(), "{q}: {calc}");
+        }
     }
 
     #[test]
