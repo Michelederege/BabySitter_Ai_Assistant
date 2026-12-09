@@ -20,6 +20,12 @@ static TIME_WORD: Lazy<Regex> = Lazy::new(|| Regex::new(
 static QUESTION: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(?:what|why|how|who|where|which|is|are|was|were|do|does|did|can i|could i|should i|tell me about|explain)\b").unwrap());
 static EVENT: Lazy<Regex> = Lazy::new(|| Regex::new(r"\b(?:appointment|meeting|class|practice|game|exam|test|call|dentist|doctor|party|deadline|due|shift|pickup|pick up)\b").unwrap());
 static PHRASE_WORDS: Lazy<Regex> = Lazy::new(|| Regex::new(r"[a-z0-9:']+").unwrap());
+/// A memory is offered only when the line asks to keep something: "remember", "note", "save",
+/// "don't forget", "keep in mind", "my gate code is 4412". "I'm tired today" or "I had a great time
+/// at the party" is talk, not a note (an uncensored model turned both into "remember that…").
+static KEEP_WORD: Lazy<Regex> = Lazy::new(|| Regex::new(
+    r"\b(?:remember|note|notes|save|store|keep in mind|keep track|don't forget|dont forget|do not forget|write (?:it |that |this )?down|jot|log|record)\b|^my [\w']+(?: \w+)? (?:is|are)\b",
+).unwrap());
 
 /// Worth one quick try: it starts like an instruction, or names a time without asking something.
 pub fn looks_like_action(text: &str) -> bool {
@@ -116,6 +122,9 @@ pub fn accept(heard: &str, command: &str) -> Option<QuickCommand> {
     if !ALLOWED.contains(&parsed.kind.as_str()) {
         return None;
     }
+    if parsed.kind == "remember" && !KEEP_WORD.is_match(&strip_lead(heard).to_lowercase()) {
+        return None; // talk, not something to keep
+    }
     if parsed.kind == "remind" && parsed.when.is_empty() {
         return None; // a reminder that never rings is not worth a question
     }
@@ -206,5 +215,30 @@ mod tests {
         }
         assert_eq!(bad, 0);
         assert!(system_prompt(&Local::now()).ends_with("Answer only JSON: {\"command\": \"...\"}"));
+    }
+}
+
+#[cfg(test)]
+mod keep_tests {
+    use super::*;
+
+    /// Talk isn't turned into a memory; a line that asks to keep something still is.
+    #[test]
+    fn a_memory_needs_a_keep_word() {
+        for (heard, cmd) in [
+            ("I had a great time at the party on saturday", "remember that I had a great time at the party on saturday"),
+            ("put simply, I'm tired today", "remember that the user is tired today"),
+            ("write me a short poem about the ocean", "remember that the ocean is vast and deep"),
+        ] {
+            assert!(accept(heard, cmd).is_none(), "{heard}");
+        }
+        for (heard, cmd) in [
+            ("make a note that the gate code is 4412", "remember that the gate code is 4412"),
+            ("my wifi password is pickle99", "remember that my wifi password is pickle99"),
+            ("don't forget the spare key is under the mat", "remember that the spare key is under the mat"),
+            ("save that the printer ink is HP 63", "remember that the printer ink is HP 63"),
+        ] {
+            assert!(accept(heard, cmd).is_some_and(|p| p.kind == "remember"), "{heard}");
+        }
     }
 }

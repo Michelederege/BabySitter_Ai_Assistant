@@ -61,6 +61,7 @@ mod piper;
 mod supertonic;
 mod natural;
 mod accounts;
+mod arith;
 mod sources;
 mod updates;
 mod report;

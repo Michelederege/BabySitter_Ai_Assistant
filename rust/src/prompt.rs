@@ -142,6 +142,12 @@ pub fn chat_messages(prompt: &str, history: &[Value], now: Option<DateTime<Local
     messages
 }
 
+/// The context note with BabySitter's own arithmetic for the question, when it asks for a plain sum.
+fn with_sums(prompt: &str, context_note: &str) -> String {
+    let sums = crate::arith::note(prompt);
+    [context_note, sums.as_str()].iter().filter(|p| !p.trim().is_empty()).copied().collect::<Vec<_>>().join("\n")
+}
+
 /// The local chat request. Voice turns think only when `should_think` says so.
 #[allow(clippy::too_many_arguments)]
 pub fn chat_body(model: &str, prompt: &str, num_ctx: i64, history: &[Value], keep_alive: Value, num_batch: Option<i64>,
@@ -162,7 +168,7 @@ pub fn chat_body(model: &str, prompt: &str, num_ctx: i64, history: &[Value], kee
     }
     json!({
         "model": model,
-        "messages": chat_messages(prompt, history, None, facts, personality, context_note, num_ctx),
+        "messages": chat_messages(prompt, history, None, facts, personality, &with_sums(prompt, context_note), num_ctx),
         "stream": true,
         "keep_alive": keep_alive,
         "think": think,
@@ -323,5 +329,18 @@ mod live_deep {
         }
         o.unload_all().unwrap();
         o.stop_server();
+    }
+}
+
+#[cfg(test)]
+mod sums {
+    /// A plain sum's answer reaches the AI with the question.
+    #[test]
+    fn the_sum_goes_along() {
+        let body = super::chat_body("qwen3.5-heretic:9b", "What's 15 percent of 80?", 8192, &[], serde_json::json!("10m"), None, &[], "", "");
+        let all = body["messages"].to_string();
+        assert!(all.contains("15 percent of 80 = 12."), "{all}");
+        let body = super::chat_body("qwen3.5-heretic:9b", "tell me a joke", 8192, &[], serde_json::json!("10m"), None, &[], "", "");
+        assert!(!body["messages"].to_string().contains("Exact arithmetic"));
     }
 }

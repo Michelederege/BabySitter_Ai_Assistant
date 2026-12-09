@@ -283,23 +283,19 @@ impl OllamaClient {
                 return Err(OllamaError(friendly_network(&e.to_string())));
             }
         };
-        let answered = self.read_stream(BufReader::new(resp.into_reader()), cancel, &mut on_piece)?;
-        // Thinking that used the whole budget leaves no answer: ask again, straight out.
+        let mut thought = String::new();
+        let answered = self.read_stream(BufReader::new(resp.into_reader()), cancel, &mut on_piece, &mut thought)?;
+        // Thinking that used the whole budget leaves no answer: ask again without thinking, handing
+        // over the working so far so the answer builds on it instead of starting cold.
         if !answered && !cancel.load(Ordering::SeqCst) && body.get("think").and_then(Value::as_bool).unwrap_or(false) {
-            log_info!("Thinking used the whole budget with no answer; asking again without thinking.");
-            let mut plain = body.clone();
-            plain["think"] = json!(false);
-            let ctx = plain.pointer("/options/num_ctx").and_then(Value::as_i64).unwrap_or(0);
-            if let Some(n) = plain.pointer("/options/num_predict").and_then(Value::as_i64) {
-                plain["options"]["num_predict"] = json!((n - crate::prompt::think_tokens(ctx)).max(256));
-            }
-            return self.stream_chat(&plain, cancel, on_piece);
+            log_info!("Thinking used the whole budget with no answer; asking again without thinking, with its working.");
+            return self.stream_chat(&finish_from_thinking(body, &thought), cancel, on_piece);
         }
         Ok(())
     }
 
     /// Hands each piece of a streamed answer to `on_piece`. True when any answer text came.
-    fn read_stream(&self, reader: impl BufRead, cancel: &Arc<AtomicBool>, on_piece: &mut dyn FnMut(&str) -> bool) -> OResult<bool> {
+    fn read_stream(&self, reader: impl BufRead, cancel: &Arc<AtomicBool>, on_piece: &mut dyn FnMut(&str) -> bool, thought: &mut String) -> OResult<bool> {
         let mut answered = false;
         for line in reader.lines() {
             if cancel.load(Ordering::SeqCst) { break; }
@@ -312,6 +308,9 @@ impl OllamaClient {
             }
             let stats = stats_from_stream_line(&v);
             if !stats.is_empty() { *self.last_turn_stats.lock() = stats; }
+            if let Some(t) = v.pointer("/message/thinking").and_then(Value::as_str) {
+                thought.push_str(t);
+            }
             if let Some(piece) = v.pointer("/message/content").and_then(Value::as_str) {
                 if !piece.is_empty() {
                     answered = true;
@@ -331,6 +330,36 @@ impl OllamaClient {
         Ok(answered)
     }
 
+    }
+
+/// The thinking's last part that goes back with the question (about 2,000 tokens).
+const WORKING_KEPT: usize = 8000;
+
+/// The same question again without thinking, for when the thinking used the whole budget. The
+/// model's own working goes along, so the answer finishes the reasoning instead of starting cold:
+/// a model that thinks in long circles (the uncensored ones do) otherwise loses all of it.
+pub fn finish_from_thinking(body: &Value, thought: &str) -> Value {
+    let mut plain = body.clone();
+    plain["think"] = json!(false);
+    let ctx = plain.pointer("/options/num_ctx").and_then(Value::as_i64).unwrap_or(0);
+    if let Some(n) = plain.pointer("/options/num_predict").and_then(Value::as_i64) {
+        plain["options"]["num_predict"] = json!((n - crate::prompt::think_tokens(ctx)).max(256));
+    }
+    let thought = thought.trim();
+    if thought.is_empty() { return plain; }
+    let start = thought.char_indices().map(|(i, _)| i).find(|i| thought.len() - i <= WORKING_KEPT).unwrap_or(0);
+    let working = &thought[start..];
+    if let Some(last) = plain.get_mut("messages").and_then(Value::as_array_mut).and_then(|m| m.last_mut()) {
+        let q = last["content"].as_str().unwrap_or("").to_string();
+        last["content"] = json!(format!(
+            "{q}\n\n(Your own working on this so far{}:\n{working}\n\nStop working it out now. Check that working, then give your answer to the question in your usual spoken style. Don't mention these notes.)",
+            if start > 0 { ", its last part" } else { "" }
+        ));
+    }
+    plain
+}
+
+impl OllamaClient {
     pub fn installed_models(&self) -> OResult<Vec<String>> {
         let p = self.request("GET", "/api/tags", None, Duration::from_secs(8))?;
         Ok(p.get("models").and_then(Value::as_array).map(|a| a.iter().filter_map(|m| m.get("name").and_then(Value::as_str).map(String::from)).collect()).unwrap_or_default())
@@ -464,7 +493,7 @@ mod cut_short {
     fn read(lines: &[Value]) -> (String, bool) {
         let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
         let mut said = String::new();
-        let answered = OllamaClient::new().read_stream(std::io::Cursor::new(text), &Arc::new(AtomicBool::new(false)), &mut |p: &str| { said.push_str(p); true }).unwrap();
+        let answered = OllamaClient::new().read_stream(std::io::Cursor::new(text), &Arc::new(AtomicBool::new(false)), &mut |p: &str| { said.push_str(p); true }, &mut String::new()).unwrap();
         (said, answered)
     }
 
@@ -485,5 +514,31 @@ mod cut_short {
         assert_eq!((said.as_str(), answered), ("", false));
         // "yes" after the note asks the model for the rest.
         assert!(crate::speech::go_on_prompt("yes", &format!("Tie it down{CUT_SHORT}")).starts_with(crate::speech::GO_ON_START));
+    }
+}
+
+#[cfg(test)]
+mod finish_tests {
+    use serde_json::json;
+
+    /// Out of thinking room: the second ask has thinking off, the answer's own room, and the
+    /// working so far (its last part when long) under the question.
+    #[test]
+    fn the_retry_carries_the_working() {
+        let body = json!({"model": "qwen3.5-heretic:9b", "think": true,
+            "options": {"num_ctx": 8192, "num_predict": 512 + crate::prompt::think_tokens(8192)},
+            "messages": [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "Two 10k resistors in parallel?"}]});
+        let r = super::finish_from_thinking(&body, "Parallel: R = R1*R2/(R1+R2) = 100M/20k = 5k.");
+        assert_eq!(r["think"], json!(false));
+        assert_eq!(r["options"]["num_predict"], json!(512));
+        let q = r["messages"][1]["content"].as_str().unwrap();
+        assert!(q.starts_with("Two 10k resistors in parallel?") && q.contains("= 5k.") && q.contains("give your answer"), "{q}");
+        assert_eq!(r["messages"][0]["content"], json!("Be brief."));
+        let long = format!("{}THE END", "é".repeat(9000));
+        let r = super::finish_from_thinking(&body, &long);
+        let q = r["messages"][1]["content"].as_str().unwrap();
+        assert!(q.contains("its last part") && q.contains("THE END") && q.len() < 9000, "{}", q.len());
+        let r = super::finish_from_thinking(&body, "  ");
+        assert_eq!(r["messages"][1]["content"], json!("Two 10k resistors in parallel?"));
     }
 }

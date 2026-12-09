@@ -71,7 +71,14 @@ mod live_accuracy {
         }
         let t = Instant::now();
         let reply = post(&body).unwrap_or_default();
-        (reply.pointer("/message/content").and_then(Value::as_str).unwrap_or("").trim().to_string(), t.elapsed().as_secs_f64())
+        let mut text = reply.pointer("/message/content").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        // As the app does (ollama::stream_chat): thinking that ran out asks again with its working.
+        if text.is_empty() && body["think"].as_bool().unwrap_or(false) {
+            let thought = reply.pointer("/message/thinking").and_then(Value::as_str).unwrap_or("");
+            let again = post(&crate::ollama::finish_from_thinking(&body, thought)).unwrap_or_default();
+            text = again.pointer("/message/content").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        }
+        (text, t.elapsed().as_secs_f64())
     }
 
     fn next_weekday(w: Weekday) -> chrono::NaiveDate {
