@@ -120,7 +120,8 @@ textarea { resize: vertical; }
 .spoken.streaming { color: #cfd5e3; }
 .spoken.long { font-size: 20px; line-height: 1.45; }
 .spoken.longer { font-size: 17px; line-height: 1.5; font-weight: 400; }
-.actions { display: flex; gap: 6px; margin: 4px 0 8px -4px; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px -4px; }
+.actions .link { white-space: nowrap; }
 .detail { display: none; white-space: pre-wrap; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px;
   font-size: 14.5px; color: #dbe0ec; margin-top: 4px; }
 .detail.open { display: block; }

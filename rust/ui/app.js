@@ -941,3 +941,18 @@ $("b-prog-add").onclick = async () => {
 };
 $("b-src-works").onclick = async () => toast(await invoke("works_cited_copy", { project: $("src-project").value, style: $("src-style").value }));
 
+
+// ---- glitch report: the last few replies and which AI answered each, saved on this PC ----
+$("b-glitch").onclick = async () => {
+  const note = await dialog("Report a glitch",
+    "What went wrong? (You can leave it empty.) The last few replies, and which AI answered each, are saved in a file on this PC so the glitch can be found and fixed. Nothing is sent anywhere.",
+    [["Cancel", null], ["Save the report", "@input", true]], "");
+  if (note === null) return;
+  try {
+    const r = await invoke("glitch_report", { note });
+    const what = r.count === 1 ? "the last reply" : `the last ${r.count} replies`;
+    const go = await dialog("Glitch report saved", `Saved with ${what}:\n${r.path}`, [["Show the folder", "open"], ["Close", null, true]]);
+    if (go === "open") invoke("open_reports");
+  } catch (e) { toast(String(e)); }
+};
+$("b-reports-open").onclick = () => invoke("open_reports");

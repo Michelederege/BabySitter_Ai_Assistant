@@ -968,6 +968,17 @@ fn rate_tone(label: String) -> Result<String, String> {
 #[tauri::command]
 fn open_data_folder() -> Result<(), String> { platform::open_path(&paths::data_dir().to_string_lossy()) }
 
+/// The glitch button: the last few replies and who answered them, in one file on this PC.
+#[tauri::command]
+fn glitch_report(s: State<Shared>, note: String) -> Result<Value, String> {
+    let (path, n) = s.a.glitch_report(&note)?;
+    Ok(json!({"path": path.to_string_lossy(), "count": n}))
+}
+
+/// Shows the reports folder (problem and glitch reports).
+#[tauri::command]
+fn open_reports() { let _ = platform::open_path(&report::reports_dir().to_string_lossy()); }
+
 /// Make a problem report (a zip on this PC, nothing personal in it) and show its folder.
 #[tauri::command]
 async fn make_report(s: State<'_, Shared>) -> Result<String, String> {
@@ -1093,7 +1104,7 @@ fn main() {
             natural_setup, record_own, record_own_stop, delete_own,
             accounts_status, google_client_file, account_sign_in, account_sign_out, blackboard_save, blackboard_delete, inbox_check,
             update_check, update_install, cite_view, cite_copy, cite_save, sources_overview, sources_in, source_remove, source_set_project, project_notes, project_note_add, project_note_remove, datasheets_list, datasheet_add, datasheet_remove, board_check, programs_list, program_add, program_remove, program_open,
-            source_copy, works_cited_copy
+            source_copy, works_cited_copy, glitch_report, open_reports
         ])
         .setup(move |app| {
             let _ = APP.set(app.handle().clone());

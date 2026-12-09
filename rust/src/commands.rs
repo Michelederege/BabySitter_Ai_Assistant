@@ -559,6 +559,13 @@ const HEALTH_PHRASES: &[&str] = &[
     "how is my computer doing", "hows my computer doing", "how's my computer doing", "how is the computer",
     "hows the computer", "how's the computer", "pc health",
 ];
+/// Saving a glitch report (the last few replies and who answered them).
+const GLITCH_PHRASES: &[&str] = &[
+    "report a glitch", "report a bug", "report that", "report that glitch", "report that bug", "report this", "report this glitch", "report this bug",
+    "that was a glitch", "that was a bug", "that's a glitch", "thats a glitch", "that's a bug", "thats a bug", "log a bug", "log a glitch",
+    "log that as a bug", "log that as a glitch", "save a bug report", "save a glitch report", "make a bug report", "make a glitch report",
+    "bug report", "glitch report", "file a bug report",
+];
 const SCREEN_PHRASES: &[&str] = &[
     "look at my screen", "look at the screen", "whats on my screen", "what's on my screen", "what is on my screen",
     "whats on the screen", "what's on the screen", "what is on the screen", "what am i looking at",
@@ -632,6 +639,9 @@ fn match_inner(text: &str) -> Option<QuickCommand> {
     }
     if let Some(r) = request_command(phrase, original) {
         return Some(r);
+    }
+    if GLITCH_PHRASES.contains(&phrase) {
+        return qc("glitch");
     }
     if T.has("_COPY_THAT", phrase) {
         return qc("copy");

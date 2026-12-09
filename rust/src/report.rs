@@ -61,7 +61,7 @@ pub fn settings_text(settings: &crate::settings::Settings) -> String {
     scrub(&serde_json::to_string_pretty(&v).unwrap_or_default())
 }
 
-fn tail(path: &Path, limit: usize) -> Option<String> {
+pub fn tail(path: &Path, limit: usize) -> Option<String> {
     let data = std::fs::read(path).ok()?;
     let start = data.len().saturating_sub(limit);
     let text = String::from_utf8_lossy(&data[start..]).to_string();
@@ -69,7 +69,7 @@ fn tail(path: &Path, limit: usize) -> Option<String> {
     Some(if start > 0 { text.split_once('\n').map(|(_, r)| r.to_string()).unwrap_or(text) } else { text })
 }
 
-fn about(ctl: &crate::controller::Controller) -> String {
+pub fn about(ctl: &crate::controller::Controller) -> String {
     let mut sys = sysinfo::System::new();
     sys.refresh_memory();
     sys.refresh_cpu_all();
@@ -140,6 +140,40 @@ pub fn make(ctl: &crate::controller::Controller) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// A glitch report: the last few replies, who answered each (which AI model at which level,
+/// with or without thinking, or BabySitter itself with no AI), plus the version, settings and
+/// recent log. One plain-text file in the reports folder, kept on this PC; it is made only
+/// when you ask, so it holds those replies' words (unlike the problem report).
+pub fn glitch(ctl: &crate::controller::Controller, note: &str, recent: &[serde_json::Value]) -> Result<PathBuf, String> {
+    let now = chrono::Local::now();
+    let mode = ctl.reply_mode();
+    let mut t = String::from("BabySitter glitch report\n");
+    t += &format!("Saved {}\n", now.format("%Y-%m-%d %H:%M:%S"));
+    t += &format!("What went wrong, in your words: {}\n", if note.trim().is_empty() { "(not given)" } else { note.trim() });
+    t += &format!("The AI level now: {} ({}); the AI is {}.\n", mode.label, mode.model, ctl.state());
+    t += &format!("\n== The last {} replies, oldest first ==\n", recent.len());
+    if recent.is_empty() { t += "(none since BabySitter started)\n"; }
+    for (i, r) in recent.iter().enumerate() {
+        let get = |k: &str| r.get(k).and_then(serde_json::Value::as_str).unwrap_or("").trim().to_string();
+        t += &format!("\n--- Reply {} ---\n", i + 1);
+        for (k, label) in [("time", "Time"), ("by", "Answered by"), ("heard", "You said"), ("sent", "Sent to the AI"), ("spoken", "Spoken"), ("answer", "Full answer"), ("detail", "Details shown"), ("note", "Note")] {
+            let v = get(k);
+            // The full answer is left out when it is exactly what was spoken.
+            if v.is_empty() || (k == "answer" && v == get("spoken")) || (k == "sent" && v == get("heard")) { continue; }
+            t += &format!("{label}: {v}\n");
+        }
+    }
+    t += "\n== This PC and BabySitter ==\n";
+    t += &about(ctl);
+    t += "\n\n== Settings ==\n";
+    t += &settings_text(&ctl.settings.lock().clone());
+    t += "\n\n== Recent log ==\n";
+    t += &scrub(&tail(&crate::paths::logs_dir().join("babysitter.log"), 12_000).unwrap_or_default());
+    let path = reports_dir().join(format!("BabySitter glitch report {}.txt", now.format("%Y-%m-%d %H%M%S")));
+    std::fs::write(&path, t).map_err(|e| format!("Couldn't save the glitch report ({e})."))?;
+    Ok(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -182,5 +216,33 @@ mod tests {
         let t = settings_text(&s);
         assert!(!t.contains("Springfield") && !t.contains("192.168.1.20"), "{t}");
         assert!(t.contains("\"weather_place\": \"<set, not shown>\"") && t.contains("\"intelligence\""), "{t}");
+    }
+}
+
+#[cfg(test)]
+mod glitch_tests {
+    use serde_json::json;
+
+    /// The report names who answered each reply and keeps the words; a spoken answer that is
+    /// the whole answer isn't written twice.
+    #[test]
+    fn glitch_report_says_who_answered() {
+        let _private = crate::testenv::private();
+        let emit: crate::controller::Emit = std::sync::Arc::new(|_: &str, _: serde_json::Value| {});
+        let ctl = crate::controller::Controller::new(crate::settings::Settings::default(), emit);
+        let recent = vec![
+            json!({"time": "14:02:10", "by": "the AI: qwen3.5-heretic:9b (level Low), thinking off, room for 8192 tokens, 3.1 seconds",
+                "heard": "What resistor do I need for a red LED on 5V?", "spoken": "Use 300 ohms.", "answer": "Use 300 ohms.", "detail": "Where the numbers came from: …"}),
+            json!({"time": "14:02:40", "by": "BabySitter itself, without the AI (a command or a fixed answer)", "heard": "report a glitch", "spoken": "Alright."}),
+        ];
+        let path = super::glitch(&ctl, "It said 300 ohms, should be 150.", &recent).expect("report");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(text.contains("It said 300 ohms, should be 150."));
+        assert!(text.contains("Answered by: the AI: qwen3.5-heretic:9b (level Low), thinking off"));
+        assert!(text.contains("You said: What resistor do I need for a red LED on 5V?"));
+        assert_eq!(text.matches("Use 300 ohms.").count(), 1, "{text}");
+        assert!(text.contains("Answered by: BabySitter itself"));
+        assert!(text.contains("== Settings ==") && text.contains("== Recent log =="));
     }
 }

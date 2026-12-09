@@ -17,6 +17,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Replies kept in memory for a glitch report.
+const RECENT_KEPT: usize = 5;
 const HISTORY_MAX: usize = 20;
 const HISTORY_KEEP: usize = 12;
 pub const PIN_LIMIT: usize = 12;
@@ -107,6 +109,8 @@ struct State {
     shown_sources_for: String,
     /// A reminder saved without a title, waiting for one: (its id, until when).
     title_wanted: Option<(String, Instant)>,
+    /// The last few replies and who answered each, for a glitch report. Memory only.
+    recent: Vec<Value>,
 }
 
 pub struct Assistant {
@@ -338,7 +342,26 @@ impl Assistant {
         self.changed("history");
     }
 
+    /// Keeps a reply for a glitch report (the last few, in memory only).
+    fn record(&self, mut v: Value) {
+        v["time"] = json!(Local::now().format("%H:%M:%S").to_string());
+        let mut s = self.st.lock();
+        s.recent.push(v);
+        let cut = s.recent.len().saturating_sub(RECENT_KEPT);
+        s.recent.drain(..cut);
+    }
+
+    /// Saves a glitch report with the last few replies and who answered each. Returns the file
+    /// and how many replies it holds.
+    pub fn glitch_report(&self, note: &str) -> Result<(std::path::PathBuf, usize), String> {
+        let recent = self.st.lock().recent.clone();
+        let path = crate::report::glitch(&self.ctl, note, &recent)?;
+        crate::logsetup::info(format!("Glitch report saved with {} replies.", recent.len()));
+        Ok((path, recent.len()))
+    }
+
     fn local(self: &Arc<Self>, heard: &str, speech: &str, detail: &str) {
+        self.record(json!({"by": "BabySitter itself, without the AI (a command or a fixed answer)", "heard": heard, "spoken": speech, "detail": detail}));
         self.set_reply(heard, speech, detail);
         self.note_local(heard, speech);
         self.speak(speech);
@@ -749,6 +772,15 @@ impl Assistant {
                 let sheet = crate::datasheets::prompt_note(&prompt, sheet_limit).map(|(_, n)| n).unwrap_or_default();
                 let writing = [writing, notes, sheet].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
                 let mut body = make_body(&writing);
+                // Who answers, for a glitch report.
+                let started = Instant::now();
+                let by = format!(
+                    "the AI: {model} (level {}), thinking {}, room for {num_ctx} tokens{}",
+                    mode.label,
+                    if body["think"].as_bool().unwrap_or(false) { "on" } else { "off" },
+                    match images.len() { 0 => String::new(), n => format!(", with {n} picture(s)") }
+                );
+                let sent = if prompt != heard { prompt.clone() } else { String::new() };
                 if let Some(last) = body["messages"].as_array_mut().and_then(|m| m.last_mut()) {
                     if !shots.is_empty() {
                         // The watched monitor's words, read by Windows here, off the window's thread.
@@ -784,21 +816,27 @@ impl Assistant {
                 });
                 me.asking.store(false, Ordering::SeqCst);
                 me.emit("thinking", json!(false));
+                let by = format!("{by}, {:.1} seconds", started.elapsed().as_secs_f64());
                 if cancel.load(Ordering::SeqCst) {
                     if let Some(said) = &lead {
                         me.remember_exchange(&heard, said);
                     }
+                    me.record(json!({"by": by, "heard": heard, "sent": sent, "spoken": lead.clone().unwrap_or_default(),
+                        "answer": speech::strip_thinking(&text), "note": "Stopped before the answer was finished."}));
                     me.phase("Stopped.");
                     return;
                 }
                 match res {
                     Err(e) => {
                         me.set_reply(&heard, "The model did not answer.", &e.0);
+                        me.record(json!({"by": by, "heard": heard, "sent": sent, "spoken": "The model did not answer.", "note": e.0}));
                         me.send_queued();
                     }
                     Ok(()) => {
                         let reply = speech::unrepeated(&speech::strip_thinking(&text), &previous, &prompt, &previous_q);
                         me.asked(&heard, &reply, lead, tech, copy_wanted);
+                        let (_, spoken, detail) = me.st.lock().reply.clone();
+                        me.record(json!({"by": by, "heard": heard, "sent": sent, "spoken": spoken, "answer": reply, "detail": detail}));
                     }
                 }
             })
@@ -1516,6 +1554,17 @@ impl Assistant {
                     std::thread::spawn(move || me.send_heard(&line, true));
                 }
             }
+            "glitch" => match self.glitch_report("") {
+                Ok((path, n)) => {
+                    let s = if n == 0 {
+                        "Alright, I saved a glitch report, but there were no replies yet to put in it.".to_string()
+                    } else {
+                        format!("Alright, I saved a glitch report with the last {}.", if n == 1 { "reply".to_string() } else { format!("{n} replies") })
+                    };
+                    self.local(text, &s, &format!("Saved on this PC: {}. It holds those replies' words and which AI answered each. Nothing was sent anywhere.", path.display()));
+                }
+                Err(e) => self.local(text, &e, ""),
+            },
             "screen_text" => self.look_at_screen(true),
             "game_load" => self.say_game_load(),
             "cite" => self.cite(&q.detail),

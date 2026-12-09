@@ -2,6 +2,12 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## Unreleased — Check-up
+
+- **Report a glitch.** When an answer is wrong or something odd happens, press Report a glitch under the reply (or say "report a glitch" or "that was a bug"). You can say what went wrong in a line, or leave it empty. BabySitter saves one file on this PC with the last five replies: what you said, the full answer, what was spoken, the details, and who answered each, meaning which AI model at which level, with thinking on or off and how long it took, or BabySitter itself without the AI. The version, settings and the recent log come along. The file is in your BabySitter folder under reports (Settings › Updates and setup › Show the reports folder). It holds those replies' words, and nothing is sent anywhere.
+- **Wrong LED resistor values are now corrected.** BabySitter works out LED resistors, RC filter cutoffs and part codes itself, but its check of the AI's answer never ran for them, so a wrong value was spoken as it was. In a test, the uncensored everyday model said a red LED on 5 V needs 300 ohms; BabySitter now adds "One correction: by my own calculation, it's 150 Ω."
+- **Expert keeps working with uncensored off.** On this PC Expert's model exists only in its uncensored build, so turning uncensored off would have made Expert fail with "not downloaded". A level whose official model isn't installed now uses its uncensored build instead.
+
 ## Unreleased — Bench helpers
 
 - **More sums done exactly.** BabySitter now works these out itself, so no model has to guess them: resistors or capacitors in series and parallel, how long a battery lasts (mAh, amp-hours or watt-hours, with the realistic 80 percent), 555 timer frequency, duty cycle and pulse length, voltage lost along a wire (by AWG or mm²), energy stored in a capacitor, and conversions between mil, mm and inch, copper weight to thickness, and wire gauge to diameter.

@@ -47,6 +47,7 @@
             <button class="link" id="b-pin"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 2h6M6 2v5l-2 3h8l-2-3V2M8 10v5"/></svg>Pin</button>
             <button class="link" id="b-copy"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M3 11V3a1 1 0 0 1 1-1h7"/></svg>Copy</button>
             <button class="link" id="b-copy-all" title="Copy the whole conversation since the last fresh start"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M3 11V3a1 1 0 0 1 1-1h7M7.5 8h4M7.5 10.5h4"/></svg>Copy all</button>
+            <button class="link" id="b-glitch" title="Something went wrong? Save the last few replies and which AI answered each, so it can be fixed"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><ellipse cx="8" cy="9.5" rx="3.5" ry="4.5"/><path d="M8 5v9M4.5 9.5H2M14 9.5h-2.5M4.8 6.5L3 5M11.2 6.5L13 5M4.8 12.5L3 14M11.2 12.5L13 14M6 5.3a2 2 0 0 1 4 0"/></svg>Report a glitch</button>
             <button class="link" id="b-fresh"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13 8a5 5 0 1 1-1.5-3.5M13 2v3h-3"/></svg>Fresh start</button>
           </div>
           <div class="detail" id="detail"></div>
@@ -362,7 +363,7 @@
             <p class="hint">Ollama is checked each time BabySitter opens.</p>
             <p class="hint" id="ollama-ver"></p>
             <h3>SOMETHING WRONG?</h3>
-            <div class="row"><button class="btn" id="b-report">Make a problem report</button></div>
+            <div class="row"><button class="btn" id="b-report">Make a problem report</button><button class="btn" id="b-reports-open">Show the reports folder</button></div>
             <p class="hint">Makes one zip file on this PC with the version, this PC's hardware, the settings and the logs, so a problem can be found. Your memory, history, journal, notes, accounts and keys are never in it, and email addresses and your user name are hidden. Nothing is sent: the folder opens so you can share it if you choose.</p>
             <div class="row"><button class="btn danger" id="b-quit">Quit BabySitter</button></div>
           </section>
