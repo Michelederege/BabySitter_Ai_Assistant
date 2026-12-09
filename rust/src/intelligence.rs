@@ -187,11 +187,18 @@ pub fn set_uncensored(on: bool) { *UNCENSORED_ON.write() = on; }
 pub fn uncensored_on() -> bool { *UNCENSORED_ON.read() }
 
 /// The model to load in place of `model`: its heretic build when that is on and installed
-/// (or before the installed list is known).
+/// (or before the installed list is known). With it off, the official model, unless only the
+/// heretic build is installed (Expert on this PC): then that, rather than an error.
 pub fn chosen_model(model: &'static str) -> &'static str {
-    if !uncensored_on() { return model; }
     let known = !INSTALLED.read().is_empty();
-    match uncensored_for(model) { Some(h) if !known || model_ready(h) => h, _ => model }
+    let heretic = uncensored_for(model);
+    if !uncensored_on() {
+        if known && !model_ready(model) {
+            if let Some(h) = heretic.filter(|h| model_ready(h)) { return h; }
+        }
+        return model;
+    }
+    match heretic { Some(h) if !known || model_ready(h) => h, _ => model }
 }
 
 /// Choose the game-mode model for the room the game leaves: the 4B when it is
@@ -255,5 +262,11 @@ mod uncensored_tests {
         assert_eq!(get_mode("low").model, MAIN_MODEL);
         assert_eq!(get_mode("medium").model, "gemma4-heretic:12b");
         set_uncensored(false);
+        // This PC (2026-12-09): uncensored off, but Expert only exists as its heretic build. The
+        // other levels use the official models; Expert uses the heretic build rather than fail.
+        mark_installed(&["qwen3.5:9b".into(), "qwen3.5-heretic:9b".into(), "gemma4:12b".into(), "gemma4-heretic:12b".into(), "qwen3.6-heretic:35b".into()]);
+        assert_eq!(get_mode("low").model, MAIN_MODEL);
+        assert_eq!(get_mode("medium").model, WRITING_MODEL);
+        assert_eq!(get_mode("expert").model, "qwen3.6-heretic:35b");
     }
 }
