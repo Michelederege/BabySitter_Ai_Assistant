@@ -166,7 +166,9 @@ fn worker(rx: Receiver<Cmd>, gen: Arc<AtomicU64>, busy: Arc<AtomicU64>, failed: 
                 let (wanted, rate) = (prefs.windows_voice.clone(), prefs.rate);
                 // The natural voice first, when the AI is on and it can load.
                 if finished && prefs.engine == "kokoro" && NATURAL.load(Ordering::SeqCst) && crate::kokoro::is_kokoro(&prefs.name) && crate::kokoro::missing().is_none() {
-                    let mut pieces: Vec<String> = speech_chunks(&text, 400, quick).iter().map(|c| speakable(c)).filter(|p| !p.is_empty()).collect();
+                    // A voice with a human pace says one sentence at a time; the next is made while one plays.
+                    let split = if crate::kokoro::human_pace(&prefs.name) { crate::speech::speech_sentences(&text, 220, quick) } else { speech_chunks(&text, 400, quick) };
+                    let mut pieces: Vec<String> = split.iter().map(|c| speakable(c)).filter(|p| !p.is_empty()).collect();
                     if crate::kokoro::cadence(&prefs.name).1 > 1.0 && !pieces.is_empty() {
                         let first = pieces.remove(0);
                         let mut b = beat_after_opener(&first);
@@ -191,7 +193,7 @@ fn worker(rx: Receiver<Cmd>, gen: Arc<AtomicU64>, busy: Arc<AtomicU64>, failed: 
                     let g = gen.clone();
                     let stopped: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || asked_gen != g.load(Ordering::SeqCst));
                     let said = |piece: &str| { if let Some(p) = &phrase { p(piece) } };
-                    match crate::kokoro::speak_rendered(&pieces, extra_renderer(&prefs), 1.0, None, stopped, &said) {
+                    match crate::kokoro::speak_rendered(&pieces, extra_renderer(&prefs), Arc::new(|_: &str| 1.0), None, stopped, &said) {
                         Ok(all) => {
                             busy.fetch_sub(1, Ordering::SeqCst);
                             if let Some(d) = done { d(all) }
