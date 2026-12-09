@@ -2,6 +2,13 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## Unreleased — Accuracy
+
+- **No more blank or lost answers after long thinking.** On electronics and other hard questions the AI thinks first, and the uncensored models often used all their thinking room without answering. BabySitter then asked again from scratch, throwing the thinking away. Now the second ask gets that working and finishes from it. In testing, the uncensored 9B went from 36 to 43 out of 46 on everyday questions, and from 6 to 9 out of 10 on PCB questions. The uncensored Gemma went from 35 to 44 out of 46, and from 9 to 10 out of 10. That matches or beats the official models.
+- **Everyday arithmetic is worked out by BabySitter.** Percentages, tips, discounts and plain sums ("what's 15 percent of 80", "23 times 17") are calculated on this PC, and the AI is given the exact result.
+- **Small talk isn't offered as a memory.** "I'm tired today" no longer gets "Remember that you're tired today?". A memory is offered when you say remember, note, save, don't forget, or "my ___ is…".
+- **ESP32 fact added:** GPIO 34 to 39 are input-only and can't drive an LED.
+
 ## Unreleased — Check-up
 
 - **Report a glitch.** When an answer is wrong or something odd happens, press Report a glitch under the reply (or say "report a glitch" or "that was a bug"). You can say what went wrong in a line, or leave it empty. BabySitter saves one file on this PC with the last five replies: what you said, the full answer, what was spoken, the details, and who answered each, meaning which AI model at which level, with thinking on or off and how long it took, or BabySitter itself without the AI. The version, settings and the recent log come along. The file is in your BabySitter folder under reports (Settings › Updates and setup › Show the reports folder). It holds those replies' words, and nothing is sent anywhere.
