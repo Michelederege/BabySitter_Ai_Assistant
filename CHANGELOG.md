@@ -2,20 +2,22 @@
 
 BabySitter uses version numbers like v1.2.3.
 
-## Unreleased — Accuracy
+## 0.38.0 — More accurate answers, bench helpers, sources and a bug sweep
+
+### Accuracy
 
 - **No more blank or lost answers after long thinking.** On electronics and other hard questions the AI thinks first, and the uncensored models often used all their thinking room without answering. BabySitter then asked again from scratch, throwing the thinking away. Now the second ask gets that working and finishes from it. In testing, the uncensored 9B went from 36 to 43 out of 46 on everyday questions, and from 6 to 9 out of 10 on PCB questions. The uncensored Gemma went from 35 to 44 out of 46, and from 9 to 10 out of 10. That matches or beats the official models.
 - **Everyday arithmetic is worked out by BabySitter.** Percentages, tips, discounts and plain sums ("what's 15 percent of 80", "23 times 17") are calculated on this PC, and the AI is given the exact result.
 - **Small talk isn't offered as a memory.** "I'm tired today" no longer gets "Remember that you're tired today?". A memory is offered when you say remember, note, save, don't forget, or "my ___ is…".
 - **ESP32 fact added:** GPIO 34 to 39 are input-only and can't drive an LED.
 
-## Unreleased — Check-up
+### Check-up
 
 - **Report a glitch.** When an answer is wrong or something odd happens, press Report a glitch under the reply (or say "report a glitch" or "that was a bug"). You can say what went wrong in a line, or leave it empty. BabySitter saves one file on this PC with the last five replies: what you said, the full answer, what was spoken, the details, and who answered each, meaning which AI model at which level, with thinking on or off and how long it took, or BabySitter itself without the AI. The version, settings and the recent log come along. The file is in your BabySitter folder under reports (Settings › Updates and setup › Show the reports folder). It holds those replies' words, and nothing is sent anywhere.
 - **Wrong LED resistor values are now corrected.** BabySitter works out LED resistors, RC filter cutoffs and part codes itself, but its check of the AI's answer never ran for them, so a wrong value was spoken as it was. In a test, the uncensored everyday model said a red LED on 5 V needs 300 ohms; BabySitter now adds "One correction: by my own calculation, it's 150 Ω."
 - **Expert keeps working with uncensored off.** On this PC Expert's model exists only in its uncensored build, so turning uncensored off would have made Expert fail with "not downloaded". A level whose official model isn't installed now uses its uncensored build instead.
 
-## Unreleased — Bench helpers
+### Bench helpers
 
 - **More sums done exactly.** BabySitter now works these out itself, so no model has to guess them: resistors or capacitors in series and parallel, how long a battery lasts (mAh, amp-hours or watt-hours, with the realistic 80 percent), 555 timer frequency, duty cycle and pulse length, voltage lost along a wire (by AWG or mm²), energy stored in a capacitor, and conversions between mil, mm and inch, copper weight to thickness, and wire gauge to diameter.
 - **Numbers are checked before they are spoken.** When BabySitter has worked out a sum for an electronics question, it now compares the AI's answer with it before speaking. If the AI got it wrong (it once said a 7805 dropping 4 volts at 1 amp makes 3 watts), BabySitter says so: "One correction: by my own calculation, it's 4 W."
@@ -31,7 +33,7 @@ BabySitter uses version numbers like v1.2.3.
 - **Fixed: pauses after questions were cut short.** BabySitter asked for a longer pause after a question than after a statement, but the voice model only leaves about a third of a second of silence, so the extra pause was lost. EDITH now gets the full pause.
 - **Commands survive speech slips.** Speech recognition often writes a command slightly wrong: "opened" for "open", "cancels my reminder", "a timer four 10 minutes", "what is my schedule", "I am done gaming", or "Um, Kari, what time is it". These now run the command they were meant to, instead of going to the AI as a question (which could make up an answer). "Canceled my reminder" used to read out the reminder instead of cancelling it, and "a timer four 10 minutes" set a reminder called "four 10 minutes"; both are fixed. A mended line is only used when it is a command; everything else reaches the AI exactly as it was said, and everyday sentences like "Found my keys" or "Went to sleep" stay conversation. "Turn off AI" (without "the") works too.
 
-## Unreleased — Bug sweep
+### Bug sweep
 
 - **Turning the AI on while Ollama is already running works.** If Ollama was already open (its own tray app, or left over from before), the On button asked "use it or restart it?" in a box with no buttons that worked, so the AI could not be turned on at all. The question now has working buttons: "Use it as it is" or "Restart it under BabySitter". The window also comes forward for this and the other questions that need an answer.
 - **A double click on On loads the model once.** Two quick clicks (or a click and a voice command) could both get past the "already working on it" check and load the model twice. The same went for reloading and for game mode.
@@ -53,7 +55,7 @@ BabySitter uses version numbers like v1.2.3.
 - **Reminders keep ringing after a hiccup.** The once-a-second check for reminders and new mail stopped for good if anything in it ever went wrong once (a damaged reminder, an odd answer from an account), and no reminder or alarm rang again until BabySitter was restarted. It now notes the problem in the log and carries on.
 - **The PC scan sees every startup program.** One unusually long startup entry ended the list, so the programs after it were never checked.
 
-## Unreleased — The AI keeps working while you game, and commands checked
+### The AI keeps working while you game, and commands checked
 
 - **Game mode uses system memory (on by default).** On a PC with 48 GB or more, the AI runs from system memory while a game is running, instead of squeezing into what's left of the graphics card. Your game keeps the whole graphics card, and the AI stays at the level you picked, Expert included, just slower. At least 6 GB of memory is always kept free for the game and Windows. Turn it off in Settings › Games to go back to the small graphics-card-only model.
 - **Thinks first on hard questions.** Expert mode thinks before answering, and every mode thinks when you ask it to ("think it through", "step by step"). It's slower, but it got more of the hard electronics questions right in testing. At High and Expert thinking now has twice the room, so a long think no longer cuts the answer off mid-sentence. If an answer still runs out of room, BabySitter says so and asks "Want the rest?", and a plain "yes" carries on.
@@ -69,7 +71,7 @@ BabySitter uses version numbers like v1.2.3.
   - "Remind me what a resistor does" is a question, not a reminder, and so is something that already happened ("my brother's game was yesterday at 5").
   - More phrasings: "I want to set a goal of …", "make it a goal to …", "show my journal", "I'm done with my task", "turn game mode off", "end game mode", "I'm done playing", "what are my requests", "what have I asked you to do".
 
-## Unreleased — Sources you can keep
+### Sources you can keep
 
 - **Cite your sources.** After a "look up" answer, say "cite your sources" (or "what are your sources", "where did that come from"). BabySitter lists the web pages that answer was actually built from, as citations in your style. If the answer came only from the AI on this PC, it says so instead of making up a source: a local AI can't cite its own knowledge, and a made-up author or link is worse than none.
 - **A sources library, by project.** Say "save those sources" or "save that citation" to keep them. Each source remembers the question it answered ("Used for: why are bees important"). Say "I'm working on my history paper" to switch projects, or "save that to my biology report" to save and switch in one go. The same page is never saved twice in one project.
@@ -78,7 +80,7 @@ BabySitter uses version numbers like v1.2.3.
 - **Projects with more names.** "I'm working on my chemistry lab", "my persuasive speech", "my science homework" switch projects too, and "save that to …" understands the same words. "List my projects" says how many sources each has and includes the one you're on, even if it's still empty.
 - **Sources on the Desk page.** A new Sources card: pick the project and style, copy one citation or the whole list, remove one, or start a new project. The Citation window has a Save to sources button.
 
-## Unreleased — Shorter reminders, an undo that listens, and a goals tally
+### Shorter reminders, an undo that listens, and a goals tally
 
 - **Reminders are short now.** "Remind me in 10 minutes" answers "Alright, the timer will be set for 10 minutes. What should the title for this reminder be?" Your next words become the title, no wake word needed ("take out the trash", "call it laundry"). Say "no" to keep it as Reminder. A reminder that already has a title ("…to stretch") is one sentence: "Alright, the timer will be set for 15 minutes. Title: stretch." The reminder is saved straight away, so it rings even if you never answer. The "say undo in the next 10 seconds" part moved to the details under the reply.
 - **Undo works when you say it.** Two problems: a single word like "undo" after a reply, without the wake word, was thrown away by the follow-up listener, and the 10-second undo window started before the reply was even spoken, so it had often closed by the time you answered. "Undo" now counts on its own, the window is 30 seconds, and more ways of saying it work: "yes undo that", "undo it please", "cancel that", "scratch that", "take it back", "never mind that", "oops undo".
