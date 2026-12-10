@@ -18,6 +18,9 @@ use std::time::{Duration, Instant};
 
 pub type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
 
+/// How long a borrowed Expert stays loaded without an electronics question.
+const BORROW_IDLE: Duration = Duration::from_secs(10 * 60);
+
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct VersionReport { pub found: bool, pub version: Option<(u32, u32, u32)>, pub raw: String, pub older: bool, pub message: String, pub tray_running: bool }
 
@@ -65,6 +68,8 @@ pub struct Controller {
     pub games: Mutex<GameWatch>,
     pub budget: Mutex<GameBudget>,
     pub loaded_level: Mutex<String>,
+    /// Expert borrowed for electronics questions: the level it was borrowed from, and when it last answered.
+    pub borrowed: Mutex<Option<(String, Instant)>>,
     pub cancel: Arc<AtomicBool>,
     pub version: Mutex<Option<VersionReport>>,
     pub latest_status: Mutex<Option<StatusSnapshot>>,
@@ -94,7 +99,7 @@ impl Controller {
         Arc::new(Controller {
             settings: Mutex::new(settings), ollama, probe, power, gates,
             games: Mutex::new(GameWatch::default()), budget: Mutex::new(GameBudget::default()),
-            loaded_level: Mutex::new(String::new()), cancel: Arc::new(AtomicBool::new(false)),
+            loaded_level: Mutex::new(String::new()), borrowed: Mutex::new(None), cancel: Arc::new(AtomicBool::new(false)),
             version: Mutex::new(None), latest_status: Mutex::new(None), history: Mutex::new(vec![]),
             force_quit: AtomicBool::new(false), journal_paused: AtomicBool::new(false),
             reply_busy: Mutex::new(Box::new(|| false)), voice_wants_card: Mutex::new(Box::new(|| false)),
@@ -217,6 +222,7 @@ impl Controller {
             // and load the model twice.
             inner.busy = true;
         }
+        *self.borrowed.lock() = None;
         let (level, game) = self.level_for_start();
         self.pick_game_model(&level);
         let mode = get_mode(&level);
@@ -244,8 +250,11 @@ impl Controller {
         let snap = self.latest_status.lock().clone();
         let Some(snap) = snap.filter(|_| s.auto_game_mode) else { return (chosen, None) };
         let Some(game) = self.game_match(&snap) else { return (chosen, None) };
-        // A game is already running: with plenty of RAM, start in system memory and leave the card alone.
-        if self.memory_mode_allowed(&snap) {
+        // A game is already running. If the chosen level fits on the card beside it, it starts there;
+        // otherwise, with plenty of RAM, it starts in system memory and leaves the card alone.
+        let start_room = snap.gpu.as_ref().map(|g| room_mib(g.total_mib, g.used_mib, g.ollama_mib));
+        let start_busy = snap.load_of(Some(game.as_str())).map(|l| l.busy);
+        if self.memory_mode_allowed(&snap) && !crate::gamebudget::card_fits(&chosen, start_room, start_busy) {
             let free = snap.ram_total_bytes.saturating_sub(snap.ram_used_bytes);
             if let Some(level) = crate::gamebudget::ram_level(&chosen, free) {
                 crate::ollama::set_memory_only(true);
@@ -255,7 +264,7 @@ impl Controller {
             }
         }
         let may_unload = self.games.lock().auto_switch_target(Some(&game)).is_some();
-        let busy = snap.load_of(Some(&game)).map(|l| l.busy);
+        let busy = snap.load_of(Some(game.as_str())).map(|l| l.busy);
         if let (Some(b), Some(g)) = (busy, snap.gpu.as_ref()) {
             if b >= HEAVY_BUSY {
                 let room_now = room_mib(g.total_mib, g.used_mib, g.ollama_mib);
@@ -295,6 +304,72 @@ impl Controller {
         get_mode(&l).clone()
     }
 
+    /// The mode that answers this question. Electronics, PCB and repair questions borrow Expert
+    /// when the graphics card is free (the user ranks accuracy first, 2026-12-09); Ollama swaps
+    /// the model for that question. The next everyday question goes back to the level that was
+    /// loaded. Only one model is ever loaded. The second value is a line to show while it swaps.
+    pub fn mode_for_question(&self, tech: bool) -> (crate::intelligence::Mode, Option<String>) {
+        let loaded = { let l = self.loaded_level.lock().clone(); if l.is_empty() { self.settings.lock().intelligence.clone() } else { l } };
+        let held = self.borrowed.lock().clone();
+        if let Some((from, _)) = held {
+            if loaded != "expert" {
+                // Something else reloaded in the meantime (a game, a level change).
+                *self.borrowed.lock() = None;
+            } else if tech {
+                *self.borrowed.lock() = Some((from, Instant::now()));
+                return (get_mode("expert"), None);
+            } else {
+                *self.borrowed.lock() = None;
+                self.pick_game_model(&from);
+                *self.loaded_level.lock() = from.clone();
+                let m = get_mode(&from);
+                self.remember(&format!("An everyday question, so {} ({}) answers again and Expert unloads.", m.label, m.model));
+                let note = format!("Switching back to {}.", m.label);
+                return (m, Some(note));
+            }
+        }
+        if !tech || loaded == "expert" { return (get_mode(&loaded), None); }
+        if let Some(why) = crate::gamebudget::borrow_blocker(&self.borrow_check()) {
+            log_info!("An electronics question stays on {}: {why}.", get_mode(&loaded).label);
+            return (get_mode(&loaded), None);
+        }
+        *self.borrowed.lock() = Some((loaded.clone(), Instant::now()));
+        *self.loaded_level.lock() = "expert".into();
+        let m = get_mode("expert");
+        self.remember(&format!("An electronics question and the graphics card is free, so Expert ({}) answers it instead of {}.", m.model, get_mode(&loaded).label));
+        (m, Some("Asking Expert, the most accurate for electronics. Loading it takes a few seconds.".into()))
+    }
+
+    fn borrow_check(&self) -> crate::gamebudget::BorrowCheck {
+        let snap = self.latest_status.lock().clone();
+        let (in_ram, restore_pending) = { let b = self.budget.lock(); (b.in_ram, !b.restore_to.is_empty()) };
+        crate::gamebudget::BorrowCheck {
+            setting_on: self.settings.lock().expert_for_electronics,
+            ai_on: self.state() == ON,
+            power_busy: self.busy(),
+            game: snap.as_ref().and_then(|s| self.game_match(s)).is_some(),
+            in_ram: in_ram || crate::ollama::memory_only(),
+            restore_pending,
+            voice_on_card: (self.voice_wants_card.lock())(),
+            expert_installed: crate::intelligence::model_ready(get_mode("expert").model),
+            card_room_mib: snap.as_ref().and_then(|s| s.gpu.as_ref()).map(|g| room_mib(g.total_mib, g.used_mib, g.ollama_mib)),
+            ram_free: snap.as_ref().filter(|s| s.ram_total_bytes > 0).map(|s| s.ram_total_bytes.saturating_sub(s.ram_used_bytes)),
+        }
+    }
+
+    /// Borrowed Expert holds the whole card and about 13 GB of system memory. After 10 minutes
+    /// without an electronics question, the level it was borrowed from loads again.
+    fn return_borrowed_if_idle(&self) {
+        let from = match self.borrowed.lock().as_ref() {
+            Some((f, t)) if t.elapsed() >= BORROW_IDLE => f.clone(),
+            _ => return,
+        };
+        if self.busy() || self.state() != ON || (self.reply_busy.lock())() { return; }
+        if self.loaded_level.lock().as_str() != "expert" { *self.borrowed.lock() = None; return; }
+        self.remember(&format!("No electronics questions for 10 minutes, so {} loads again and Expert unloads.", get_mode(&from).label));
+        self.reload_model(Some(&from));
+    }
+
     /// Game mode: the 4B when the game leaves room for it, otherwise the 2B.
     fn pick_game_model(&self, level: &str) {
         if level != "very_low" { return; }
@@ -308,6 +383,7 @@ impl Controller {
 
     pub fn reload_model(&self, level: Option<&str>) {
         if !self.claim() { return; }
+        *self.borrowed.lock() = None;
         if level.is_none() { self.budget.lock().restore_to.clear(); }
         let mut level = level.map(String::from).unwrap_or_else(|| self.settings.lock().intelligence.clone());
         if (self.voice_wants_card.lock())() && level != "low" { level = "low".into(); }
@@ -327,6 +403,7 @@ impl Controller {
         if auto { let c = self.settings.lock().intelligence.clone(); self.budget.lock().entered_game(&c); } else { self.budget.lock().forget(); }
         self.games.lock().suppress(None);
         if !self.claim() { return; }
+        *self.borrowed.lock() = None;
         self.submit(Job::Game);
     }
 
@@ -456,6 +533,7 @@ impl Controller {
     pub fn remove_journal_excluded(&self, name: &str) { self.settings.lock().journal_excluded.retain(|g| !g.eq_ignore_ascii_case(name)); self.save(); }
 
     fn start_off(&self, emergency: bool, tray: &str) {
+        *self.borrowed.lock() = None;
         crate::ollama::set_memory_only(false);
         self.budget.lock().in_ram = false;
         self.set_busy(true);
@@ -506,6 +584,7 @@ impl Controller {
         (self.emit)("status", serde_json::to_value(&snap).unwrap_or(Value::Null));
         self.journal_tick();
         self.watch_ollama(&snap);
+        self.return_borrowed_if_idle();
         if self.busy() || !auto || !(st == ON || st == GAME) { return; }
         if (self.reply_busy.lock())() { return; }
         let game = self.game_match(&snap);
@@ -514,10 +593,13 @@ impl Controller {
         let ram_free = (snap.ram_total_bytes > 0).then(|| snap.ram_total_bytes.saturating_sub(snap.ram_used_bytes));
         let (chosen, loaded) = { let s = self.settings.lock(); let l = self.loaded_level.lock().clone(); (s.intelligence.clone(), if l.is_empty() { s.intelligence.clone() } else { l }) };
         let busy = snap.load_of(game.as_deref()).map(|l| l.busy);
-        // Memory mode first: with plenty of RAM the AI moves off the graphics card instead of shrinking.
+        // Memory mode first, but only when the chosen level doesn't fit on the card beside the game
+        // (or the game keeps the card heavily busy): then the AI moves off the card instead of shrinking.
         if self.memory_mode_allowed(&snap) {
             let ours_ram = if game.is_some() && !self.budget.lock().in_ram { self.our_ram_bytes() } else { 0 };
-            let ram_action = self.budget.lock().decide_ram(game.as_deref(), &st, &chosen, &loaded, ram_free, ours_ram);
+            let room = gpu.map(|(t, u, o)| room_mib(t, u, o));
+            let fits = crate::gamebudget::card_fits(&chosen, room, busy);
+            let ram_action = self.budget.lock().decide_ram(game.as_deref(), &st, &chosen, &loaded, ram_free, ours_ram, fits);
             if let Some(a) = ram_action { self.carry_out(a, game); return; }
         } else if self.budget.lock().in_ram {
             // Turned off mid-game: back onto the graphics card, and the card rules take over.
@@ -657,5 +739,70 @@ impl Controller {
         if n > 12 { h.drain(..n - 12); }
         drop(h);
         log_info!("{text}");
+    }
+}
+
+#[cfg(test)]
+mod expert_for_electronics {
+    use super::*;
+
+    fn controller(setting_on: bool) -> Arc<Controller> {
+        let s = Settings { intelligence: "very_low".into(), expert_for_electronics: setting_on, ..Settings::default() };
+        let ctl = Controller::new(s, Arc::new(|_: &str, _: Value| {}));
+        ctl.power.force_state(ON);
+        *ctl.loaded_level.lock() = "very_low".into();
+        crate::intelligence::add_installed(get_mode("expert").model);
+        ctl
+    }
+
+    #[test]
+    fn electronics_borrows_expert_and_everyday_talk_gives_it_back() {
+        let _env = crate::testenv::private();
+        let ctl = controller(true);
+        let (m, note) = ctl.mode_for_question(false);
+        assert_eq!((m.id, note), ("very_low", None), "everyday talk stays on the chosen level");
+        let (m, note) = ctl.mode_for_question(true);
+        assert_eq!(m.id, "expert");
+        assert!(note.is_some(), "the swap is shown");
+        assert_eq!(ctl.loaded_level.lock().as_str(), "expert");
+        let (m, note) = ctl.mode_for_question(true);
+        assert_eq!((m.id, note), ("expert", None), "a follow-up stays on Expert without a new note");
+        let (m, note) = ctl.mode_for_question(false);
+        assert_eq!(m.id, "very_low");
+        assert!(note.is_some());
+        assert_eq!(ctl.loaded_level.lock().as_str(), "very_low");
+        assert!(ctl.borrowed.lock().is_none());
+        assert_eq!(ctl.mode_for_question(false).1, None);
+    }
+
+    #[test]
+    fn stays_put_when_off_or_in_game_mode_or_already_expert() {
+        let _env = crate::testenv::private();
+        let ctl = controller(false);
+        assert_eq!(ctl.mode_for_question(true).0.id, "very_low", "setting off");
+        let ctl = controller(true);
+        ctl.power.force_state(GAME);
+        assert_eq!(ctl.mode_for_question(true).0.id, "very_low", "game mode");
+        let ctl = controller(true);
+        ctl.budget.lock().restore_to = "low".into();
+        assert_eq!(ctl.mode_for_question(true).0.id, "very_low", "lowered for a game");
+        // Chosen Expert is never "given back" to anything.
+        let ctl = controller(true);
+        *ctl.loaded_level.lock() = "expert".into();
+        let (m, note) = ctl.mode_for_question(true);
+        assert_eq!((m.id, note), ("expert", None));
+        assert_eq!(ctl.mode_for_question(false).0.id, "expert");
+    }
+
+    #[test]
+    fn a_reload_ends_the_borrow() {
+        let _env = crate::testenv::private();
+        let ctl = controller(true);
+        ctl.mode_for_question(true);
+        // A game lowered the level while Expert was borrowed.
+        *ctl.loaded_level.lock() = "low".into();
+        let (m, note) = ctl.mode_for_question(false);
+        assert_eq!((m.id, note), ("low", None));
+        assert!(ctl.borrowed.lock().is_none());
     }
 }

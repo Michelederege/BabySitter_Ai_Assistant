@@ -701,7 +701,8 @@ impl Assistant {
         let go_on = speech::go_on_prompt(heard, &previous);
         let prompt = if go_on.is_empty() { heard.to_string() } else { go_on };
         let mut history = self.st.lock().history.clone();
-        let mode = self.ctl.reply_mode();
+        // Electronics and PCB questions borrow Expert when the graphics card is free.
+        let (mode, swap_note) = self.ctl.mode_for_question(crate::prompt::is_expert(&prompt, &history));
         // A picture asked for once, or the watched monitors taken now (in memory only).
         let mut images = std::mem::take(&mut self.st.lock().pending_images);
         let mut shots: Vec<(Vec<u8>, String)> = Vec::new();
@@ -746,6 +747,7 @@ impl Assistant {
         crate::voice::speaker().stop();
         self.set_reply(heard, "", "Thinking on this PC…");
         self.emit("thinking", json!(true));
+        if let Some(n) = &swap_note { self.phase(n); }
         self.cue_filler(&cancel);
         let me = self.clone();
         let heard = heard.to_string();

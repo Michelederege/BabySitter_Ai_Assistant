@@ -20,6 +20,13 @@ pub fn ram_need_mib(level: &str) -> u64 {
     match level { "expert" => 24576, "high" => 12288, "medium" => 10240, "low" => 8192, _ => 4096 }
 }
 
+/// The chosen level can run on the graphics card beside the game: it fits in the room the game
+/// leaves and the game isn't keeping the card heavily busy. Unknown room counts as not fitting.
+pub fn card_fits(chosen: &str, room: Option<i64>, game_busy: Option<f64>) -> bool {
+    if game_busy.is_some_and(|b| b >= HEAVY_BUSY) { return false; }
+    room.is_some_and(|r| mode_vram(chosen) as i64 <= r)
+}
+
 /// The best level, from the chosen one down, that fits in free system memory with room left for the game.
 pub fn ram_level(chosen: &str, free_bytes: u64) -> Option<&'static str> {
     let free = free_bytes / MIB;
@@ -81,7 +88,7 @@ pub struct GameBudget {
 impl GameBudget {
     /// Memory mode, checked before the graphics-card rules. None: not decided here, use `decide`.
     /// ram_free counts the memory our own model will give back when it moves (ours_ram).
-    pub fn decide_ram(&mut self, game: Option<&str>, state: &str, chosen: &str, loaded: &str, ram_free: Option<u64>, ours_ram: u64) -> Option<Action> {
+    pub fn decide_ram(&mut self, game: Option<&str>, state: &str, chosen: &str, loaded: &str, ram_free: Option<u64>, ours_ram: u64, card_fits: bool) -> Option<Action> {
         let Some(game) = game else {
             if !self.in_ram { return None; }
             self.closed_count += 1;
@@ -106,6 +113,9 @@ impl GameBudget {
                 None => { self.in_ram = false; Action::new("game", "", format!("{game} is using nearly all the system memory.")) }
             });
         }
+        // The card comes first: memory mode is only for a game that leaves the model too little
+        // room or keeps the card too busy (the user, 2026-12-10). The card rules handle the rest.
+        if card_fits { self.pending = None; self.pending_count = 0; return None; }
         let level = ram_level(chosen, free + ours_ram)?;
         if !self.settled(("to_ram", level)) { return Some(Action::none()); }
         self.pending = None;
@@ -193,10 +203,89 @@ impl GameBudget {
     }
 }
 
+/// Video memory other programs must leave free before Expert is borrowed for one question.
+/// Expert fills the card on purpose; with less room it spills more into system memory and slows down.
+pub const BORROW_CARD_MIB: i64 = 8000;
+/// Free system memory needed to borrow Expert: on the card it keeps about 13 GB in system memory.
+pub const BORROW_RAM_BYTES: u64 = 16 * 1024 * 1024 * 1024;
+
+/// What decides whether an electronics question may borrow Expert.
+#[derive(Clone, Debug, Default)]
+pub struct BorrowCheck {
+    pub setting_on: bool,
+    pub ai_on: bool,
+    pub power_busy: bool,
+    pub game: bool,
+    pub in_ram: bool,
+    /// The level is already lowered for a game and waits to be put back.
+    pub restore_pending: bool,
+    pub voice_on_card: bool,
+    pub expert_installed: bool,
+    /// Room on the card, not counting our own model.
+    pub card_room_mib: Option<i64>,
+    pub ram_free: Option<u64>,
+}
+
+/// Why Expert can't be borrowed now, or None when it can. The card has to be free: no game,
+/// not in memory mode, no natural voice sharing the card, and the memory to spare.
+pub fn borrow_blocker(c: &BorrowCheck) -> Option<&'static str> {
+    if !c.setting_on { return Some("the setting is off"); }
+    if !c.ai_on || c.power_busy { return Some("the AI isn't simply on"); }
+    if c.game || c.in_ram || c.restore_pending { return Some("a game is using the graphics card"); }
+    if c.voice_on_card { return Some("a natural voice shares the graphics card"); }
+    if !c.expert_installed { return Some("Expert's model isn't downloaded"); }
+    if c.card_room_mib.is_some_and(|r| r < BORROW_CARD_MIB) { return Some("other programs are using the graphics card"); }
+    if c.ram_free.is_some_and(|r| r < BORROW_RAM_BYTES) { return Some("system memory is too full"); }
+    None
+}
+
+#[cfg(test)]
+mod borrow_expert {
+    use super::*;
+    const GB: u64 = 1024 * 1024 * 1024;
+
+    fn free_pc() -> BorrowCheck {
+        BorrowCheck { setting_on: true, ai_on: true, expert_installed: true, card_room_mib: Some(11500), ram_free: Some(40 * GB), ..Default::default() }
+    }
+
+    #[test]
+    fn borrows_only_when_the_card_is_free() {
+        assert_eq!(borrow_blocker(&free_pc()), None);
+        // Unknown readings don't block: the status reader may not have run yet.
+        assert_eq!(borrow_blocker(&BorrowCheck { card_room_mib: None, ram_free: None, ..free_pc() }), None);
+        let blocked = [
+            BorrowCheck { setting_on: false, ..free_pc() },
+            BorrowCheck { ai_on: false, ..free_pc() },
+            BorrowCheck { power_busy: true, ..free_pc() },
+            BorrowCheck { game: true, ..free_pc() },
+            BorrowCheck { in_ram: true, ..free_pc() },
+            BorrowCheck { restore_pending: true, ..free_pc() },
+            BorrowCheck { voice_on_card: true, ..free_pc() },
+            BorrowCheck { expert_installed: false, ..free_pc() },
+            BorrowCheck { card_room_mib: Some(6000), ..free_pc() },
+            BorrowCheck { ram_free: Some(12 * GB), ..free_pc() },
+        ];
+        for c in &blocked { assert!(borrow_blocker(c).is_some(), "{c:?}"); }
+    }
+}
+
 #[cfg(test)]
 mod memory_mode {
     use super::*;
     const GB: u64 = 1024 * 1024 * 1024;
+
+    #[test]
+    fn the_card_comes_first() {
+        let low = mode_vram("low") as i64;
+        assert!(card_fits("low", Some(low + 500), Some(40.0)), "room to spare and a calm card: stay on the card");
+        assert!(!card_fits("low", Some(low - 500), Some(40.0)), "the game leaves too little room");
+        assert!(!card_fits("low", Some(low + 500), Some(95.0)), "the game keeps the card heavily busy");
+        assert!(!card_fits("low", None, None), "video memory unknown");
+        // While the card fits, memory mode stays out of it and the card rules decide.
+        let mut b = GameBudget::default();
+        for _ in 0..5 { assert!(b.decide_ram(Some("Game"), "on", "low", "low", Some(40 * GB), 0, true).is_none()); }
+        assert!(!b.in_ram);
+    }
 
     #[test]
     fn picks_the_level_that_fits() {
@@ -210,7 +299,7 @@ mod memory_mode {
     #[test]
     fn moves_in_and_back_out() {
         let mut b = GameBudget::default();
-        let step = |b: &mut GameBudget, game: Option<&str>, free: u64| b.decide_ram(game, "on", "expert", "expert", Some(free), 0);
+        let step = |b: &mut GameBudget, game: Option<&str>, free: u64| b.decide_ram(game, "on", "expert", "expert", Some(free), 0, false);
         // No game, nothing in memory: not decided here.
         assert!(step(&mut b, None, 50 * GB).is_none());
         // A game: three steady readings, then Expert moves into memory.
@@ -233,8 +322,8 @@ mod memory_mode {
     fn counts_the_memory_our_model_gives_back() {
         let mut b = GameBudget::default();
         // Expert on the card keeps about 13 GB of system memory; moving it frees that first.
-        for _ in 0..2 { b.decide_ram(Some("Game"), "on", "expert", "expert", Some(18 * GB), 13 * GB); }
-        let a = b.decide_ram(Some("Game"), "on", "expert", "expert", Some(18 * GB), 13 * GB).unwrap();
+        for _ in 0..2 { b.decide_ram(Some("Game"), "on", "expert", "expert", Some(18 * GB), 13 * GB, false); }
+        let a = b.decide_ram(Some("Game"), "on", "expert", "expert", Some(18 * GB), 13 * GB, false).unwrap();
         assert_eq!((a.kind, a.level.as_str()), ("to_ram", "expert"));
     }
 
@@ -242,12 +331,12 @@ mod memory_mode {
     fn steps_down_when_the_game_needs_memory() {
         let mut b = GameBudget { in_ram: true, ..Default::default() };
         let low = GB / 2;
-        for _ in 0..2 { assert_eq!(b.decide_ram(Some("Game"), "on", "expert", "expert", Some(low), 0).unwrap().kind, "none"); }
-        let a = b.decide_ram(Some("Game"), "on", "expert", "expert", Some(low), 0).unwrap();
+        for _ in 0..2 { assert_eq!(b.decide_ram(Some("Game"), "on", "expert", "expert", Some(low), 0, false).unwrap().kind, "none"); }
+        let a = b.decide_ram(Some("Game"), "on", "expert", "expert", Some(low), 0, false).unwrap();
         assert_eq!((a.kind, a.level.as_str()), ("to_ram", "high"));
         let mut b = GameBudget { in_ram: true, ..Default::default() };
-        for _ in 0..2 { b.decide_ram(Some("Game"), "on", "very_low", "very_low", Some(low), 0); }
-        assert_eq!(b.decide_ram(Some("Game"), "on", "very_low", "very_low", Some(low), 0).unwrap().kind, "game");
+        for _ in 0..2 { b.decide_ram(Some("Game"), "on", "very_low", "very_low", Some(low), 0, false); }
+        assert_eq!(b.decide_ram(Some("Game"), "on", "very_low", "very_low", Some(low), 0, false).unwrap().kind, "game");
         assert!(!b.in_ram);
     }
 }

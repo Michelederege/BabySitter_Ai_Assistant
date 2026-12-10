@@ -2,6 +2,11 @@
 
 BabySitter uses version numbers like v1.2.3.
 
+## Unreleased — Expert answers electronics questions
+
+- **Electronics questions go to Expert.** Electronics, PCB and repair questions are now answered by Expert, the most accurate model, whenever the graphics card is free, whatever level you chose. Free means no game running, not in game mode, no natural voice sharing the card, and enough memory. Loading Expert takes a few seconds; the details say which model answered. Your next everyday question goes back to your chosen level, and so does a quiet ten minutes. Only one model is loaded at a time, and a game starting still makes room the usual way. Turn it off in Settings › Brain (Let Expert answer electronics questions).
+- **System memory only when a game needs the card.** Memory mode used to move the AI off the graphics card as soon as any game started. Now the AI stays on the card, where it's fastest, while the game leaves room for your level and doesn't keep the card 85% busy or more. Only when the game needs the card does the AI move to system memory. Expert still uses system memory beside the card as always, because it's too big for the card alone.
+
 ## 0.38.0 — More accurate answers, bench helpers, sources and a bug sweep
 
 ### Accuracy

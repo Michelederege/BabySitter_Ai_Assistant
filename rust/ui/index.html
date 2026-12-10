@@ -254,6 +254,8 @@
             <div id="modes"></div>
             <div class="slider"><span>Context (tokens)</span><input type="range" id="sl-ctx" min="2048" max="32768" step="1024"><span id="v-ctx"></span></div>
             <p class="hint" id="ctx-note"></p>
+            <label class="check"><input type="checkbox" data-set="expert_for_electronics">Let Expert answer electronics questions</label>
+            <p class="hint">Electronics, PCB and repair questions go to Expert, the most accurate model, whenever the graphics card is free: no game running and no natural voice on the card. Loading Expert takes a few seconds the first time. Your next everyday question goes back to your chosen level, and so does a quiet ten minutes. Only one model is loaded at a time.</p>
             <label class="check"><input type="checkbox" data-set="double_check_numbers">Double-check the numbers in electronics answers</label>
             <p class="hint">BabySitter always checks an answer against its own calculators before it speaks, and the details say where each number came from. With this on, when no calculator covers the question, the model takes a second look at its numbers after answering and anything it doubts is added to the details. It uses the model that is already loaded, so nothing else loads.</p>
             <label class="check"><input type="checkbox" data-set="uncensored_model">Use uncensored (heretic) models</label>
@@ -272,8 +274,8 @@
           <section data-s="games">
             <h2>Games</h2>
             <label class="check"><input type="checkbox" data-set="auto_game_mode">Switch to Game mode by itself when a game starts</label>
-            <label class="check"><input type="checkbox" data-set="game_ai_in_ram">During games, run the AI from system memory</label>
-            <p class="hint">The game keeps the whole graphics card, and the AI stays at your level instead of shrinking, so it can still think hard questions through. It writes 3 to 6 times slower: an everyday answer takes a few seconds longer, and a hard electronics question that it thinks through can take a couple of minutes. Needs 48 GB of memory or more; if the game needs more memory, a smaller level is used.</p>
+            <label class="check"><input type="checkbox" data-set="game_ai_in_ram">When a game needs the graphics card, run the AI from system memory</label>
+            <p class="hint">Only when it's needed: while the game leaves room on the graphics card for your level and doesn't keep it 85% busy or more, the AI stays on the card, where it's fastest. When the game needs the card, the game keeps all of it and the AI moves to system memory at your level instead of shrinking, so it can still think hard questions through. It writes 3 to 6 times slower: an everyday answer takes a few seconds longer, and a hard electronics question that it thinks through can take a couple of minutes. Needs 48 GB of memory or more; if the game needs more memory, a smaller level is used.</p>
             <label class="check"><input type="checkbox" data-set="game_mode_ask">Ask before switching</label>
             <label class="check"><input type="checkbox" data-set="detect_games">Notice games I haven't listed</label>
             <label class="check"><input type="checkbox" data-set="keep_off_game_cores">Keep BabySitter off the cores the game uses</label>

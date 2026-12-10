@@ -41,6 +41,8 @@ pub struct Settings {
     pub talk_over: bool,
     /// Electronics answers with numbers get a second look by the loaded model (and the sums are always checked).
     pub double_check_numbers: bool,
+    /// Electronics, PCB and repair questions go to Expert when the graphics card is free; everyday talk stays on the chosen level.
+    pub expert_for_electronics: bool,
     /// Every mode uses the heretic build of its model (refusals removed). On by default.
     pub uncensored_model: bool,
     pub proactivity: i64,
@@ -101,6 +103,7 @@ impl Default for Settings {
             echo_cancel: false,
             talk_over: false,
             double_check_numbers: true,
+            expert_for_electronics: true,
             uncensored_model: true,
             proactivity: 1,
             last_weekly_review: String::new(),
@@ -299,6 +302,7 @@ pub fn settings_from_map(d: &Map<String, Value>) -> Settings {
         echo_cancel: truthy(d.get("echo_cancel"), false),
         talk_over: truthy(d.get("talk_over"), false),
         double_check_numbers: truthy(d.get("double_check_numbers"), true),
+        expert_for_electronics: truthy(d.get("expert_for_electronics"), true),
         uncensored_model: truthy(d.get("uncensored_model"), true),
         proactivity: as_int(d.get("proactivity")).unwrap_or(1).clamp(0, 3),
         last_weekly_review: weekly,

@@ -44,6 +44,8 @@ impl PowerService {
     }
     pub fn state(&self) -> String { self.state.lock().clone() }
     fn set(&self, s: &str) { *self.state.lock() = s.into(); }
+    #[cfg(test)]
+    pub fn force_state(&self, s: &str) { self.set(s); }
 
     fn free_mib(&self) -> Option<i64> {
         self.probe.lock().read_gpu().ok().map(|g| g.total_mib - g.used_mib)
