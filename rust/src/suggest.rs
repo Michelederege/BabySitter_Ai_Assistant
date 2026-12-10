@@ -208,7 +208,10 @@ mod tests {
             let want = case[2].as_str().unwrap();
             // The references were made earlier in the day: a time already past today is tomorrow.
             let later = want.replacen(": ", " tomorrow: ", 1);
-            if got != want && got != later {
+            // And a weekday that is tomorrow is said as "tomorrow" ('on Friday' asked on a Thursday).
+            let tomorrow = (Local::now() + chrono::Duration::days(1)).format(" on %A").to_string();
+            let next_day = want.replacen(&tomorrow, " tomorrow", 1);
+            if got != want && got != later && got != next_day {
                 bad += 1;
                 eprintln!("accept: {} / {} -> {got:?} want {}", case[0], case[1], case[2]);
             }
