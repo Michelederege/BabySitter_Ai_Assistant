@@ -1010,6 +1010,16 @@ impl Assistant {
                 return true;
             }
         }
+        // Resetting a phone: the built-in, checked guide. It works with the AI off too.
+        // A reminder or a note about it ("remind me to reset my phone") stays a command.
+        if match_quick_command(text).is_none() {
+            let history = self.st.lock().history.clone();
+            if let Some((speech, detail)) = crate::phonereset::answer(text, &history) {
+                self.st.lock().goals_open = false;
+                self.local(text, &speech, &detail);
+                return true;
+            }
+        }
         // A program on your list: "open PCBMap".
         if let Some(q) = crate::launcher::command(text) {
             self.st.lock().goals_open = false;

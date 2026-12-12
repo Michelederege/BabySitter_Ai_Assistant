@@ -51,6 +51,7 @@ mod status;
 mod tables;
 mod techref;
 mod electronics;
+mod phonereset;
 mod timeutil;
 mod voice;
 mod fillers;

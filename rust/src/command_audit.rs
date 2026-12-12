@@ -13,6 +13,7 @@ mod audit {
         let text = crate::commands::strip_typed_name(raw.trim(), crate::settings::DEFAULT_KEYWORD);
         let text = crate::commands::strip_typed_name(&text, "kari");
         let text = crate::commands::as_heard(&text, &[crate::settings::DEFAULT_KEYWORD, "kari"]);
+        if match_quick_command(&text).is_none() && crate::phonereset::answer(&text, &[]).is_some() { return "phone_reset|".into(); }
         if let Some(q) = crate::launcher::command(&text) { return format!("{}|{}", q.kind, q.detail); }
         if let Some(q) = crate::sources::command(&text) { return format!("{}|{}", q.kind, q.detail); }
         if let Some(q) = match_quick_command(&text) { return format!("{}|{}", q.kind, q.detail); }
@@ -27,6 +28,7 @@ mod audit {
 
     /// The commands the help screen promises, each said several ways.
     pub const SAID: &[(&str, &[&str])] = &[
+        ("phone_reset", &["factory reset a phone", "how do I factory reset my phone", "help me reset this android phone", "I forgot the passcode to my iphone", "wipe my old samsung", "can you help me factory reset a cricket phone"]),
         ("time", &["what time is it", "What time is it?", "kari what time is it", "um what's the time", "do you know what time it is", "tell me the time please"]),
         ("date", &["what's the date", "what is today's date", "what day is it today", "what's today's date please"]),
         ("timer", &["set a timer for 10 minutes", "timer for 10 minutes", "start a 10 minute timer", "can you set a timer for ten minutes", "10 minute timer please", "set a 1 hour timer"]),
