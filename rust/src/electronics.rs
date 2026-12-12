@@ -31,7 +31,7 @@ static TOPICS: LazyLock<Vec<Topic>> = LazyLock::new(|| vec![
         weak: Some((rx(r"\b(?:resistors?|capacitors?|caps?|diodes?|transistors?|leds?|relays?|fuses?|crystals?|coils?|ics?)\b"), rx(r"\b(?:replace|swap|substitut\w*|equivalent|rating|value|which|what|polarity|test|testing|check|bad|blown|bulg\w*|swollen|leak\w*|burnt|burned)\b"))),
         note: COMPONENTS },
     Topic { id: "circuits",
-        strong: rx(r"\b(?:circuit design|design (?:a |the )?circuit|voltage divider|ohm'?s law|current[- ]limiting resistor|pull[- ]?(?:up|down) resistors?|breadboard\w*|arduino|esp32|esp8266|raspberry pi pico|rp2040|stm32|attiny|atmega|microcontrollers?|gpio|i2c|i²c|spi bus|uart|pwm|h[- ]bridge|motor drivers?|flyback diode|555 timer|op[- ]?amps?|operational amplifier|logic level|level shift\w*|buck converter|boost converter|linear regulator|low[- ]pass|high[- ]pass|rc filter|time constant|cutoff frequency|reverse polarity protection|led resistor|resistor for (?:an? )?leds?|power budget|current draw)\b"),
+        strong: rx(r"\b(?:circuit design|design (?:a |the )?circuit|voltage divider|ohm'?s law|current[- ]limiting resistor|pull[- ]?(?:up|down) resistors?|breadboard\w*|arduino|esp32|esp8266|raspberry pi pico|rp2040|stm32|attiny|atmega|microcontrollers?|gpio|i2c|i²c|spi bus|uart|pwm|h[- ]bridge|motor drivers?|flyback diode|555 timer|op[- ]?amps?|operational amplifier|logic level|level shift\w*|buck (?:converter|regulator)|boost (?:converter|regulator)|step[- ]?(?:up|down) (?:converter|regulator)|linear regulator|lm ?317\w*|reactance|low[- ]pass|high[- ]pass|rc filter|time constant|cutoff frequency|reverse polarity protection|led resistor|resistor for (?:an? )?leds?|power budget|current draw)\b"),
         // A part plus a power problem counts too: "my 12v led strip flickers when the motor starts".
         weak: Some((rx(r"\b(?:circuits?|schematics?|wiring|wire (?:up|in)|hook (?:up|it up)|drive|switch(?:ing)?|power(?:ing)?|supply|supplies|psu|flicker\w*|resets?|noise|noisy|sags?|sagging|voltage drops?|brown ?outs?|\d+(?:\.\d+)? ?v(?:olts?)?)\b"), rx(r"\b(?:leds?|led strips?|motors?|relays?|sensors?|transistors?|mosfets?|resistors?|capacitors?|solenoids?|servos?|steppers?)\b"))),
         note: CIRCUITS },
@@ -285,7 +285,7 @@ fn si(prefix: &str) -> f64 {
 /// Every resistance in the text, in ohms: 4.7k, 4k7, 220 ohms, 10 kΩ, 1M.
 fn resistances(t: &str) -> Vec<f64> {
     let mut out = vec![];
-    let re = Regex::new(r"(?i)(\d+)([kKmMR])(\d+)\b|(\d+(?:\.\d+)?)\s*(kilo|mega|k|K|M|meg)?\s*(?:Ω|ohms?\b|kohms?\b|kilohms?\b|megohms?\b)|(\d+(?:\.\d+)?)\s*(k|K|M)\b(?:\s*(?:resistors?|Ω))?").unwrap();
+    let re = Regex::new(r"(?i)(\d+)([kKmMR])(\d+)\b|(\d+(?:\.\d+)?)\s*(kilo|mega|milli|k|K|M|meg)?\s*(?:Ω|ohms?\b|kohms?\b|kilohms?\b|megohms?\b)|(\d+(?:\.\d+)?)\s*(k|K|M)\b(?:\s*(?:resistors?|Ω))?").unwrap();
     for c in re.captures_iter(t) {
         if let (Some(a), Some(p), Some(b)) = (c.get(1), c.get(2), c.get(3)) {
             let p = p.as_str();
@@ -298,7 +298,7 @@ fn resistances(t: &str) -> Vec<f64> {
             out.push(v);
         } else if let (Some(n), Some(p)) = (c.get(6), c.get(7)) {
             // A bare "10k" counts as a resistance only near resistor words.
-            if rx(r"\b(?:resistors?|ohms?|divider|r1|r2|pull[- ]?(?:up|down)|rc|filter|low[- ]pass|high[- ]pass|time constant|cut-?off|parallel|series|(?:ne)?555)\b|Ω").is_match(t) {
+            if rx(r"\b(?:resistors?|ohms?|divider|r1|r2|pull[- ]?(?:up|down)|rc|filter|low[- ]pass|high[- ]pass|time constant|cut-?off|parallel|series|(?:ne)?555|op[- ]?amps?|feedback)\b|Ω").is_match(t) {
                 out.push(n.as_str().parse::<f64>().unwrap_or(0.0) * si(p.as_str()));
             }
         }
@@ -326,6 +326,7 @@ fn regulator_heat(t: &str) -> Option<String> {
     let l = t.to_lowercase();
     let fixed = rx(r"\b(?:lm)?78(?:l|m)?(\d\d)\b").captures(&l).and_then(|c| c[1].parse::<f64>().ok());
     let ams = rx(r"\b(?:ams|lm)1117[- ]?(\d(?:\.\d)?)\b").captures(&l).and_then(|c| c[1].parse::<f64>().ok());
+    if rx(r"\b(?:buck|boost|switching|step[- ]?(?:up|down)) regulator").is_match(&l) { return None; }
     if fixed.is_none() && ams.is_none() && !rx(r"\b(?:linear regulator|ldo|lm317|voltage regulator|regulator)\b").is_match(&l) { return None; }
     let i = *amps(t).iter().find(|a| **a > 0.0)?;
     let mut v = volts(t);
@@ -403,7 +404,7 @@ fn led_forward(t: &str) -> Option<(f64, &'static str)> {
 }
 
 fn led_resistor(t: &str) -> Option<String> {
-    if !rx(r"\bleds?\b").is_match(t) || !rx(r"\b(?:resistors?|resistance|ohms?|current[- ]limit\w*)\b").is_match(t) { return None; }
+    if asks_base_resistor(t) || !rx(r"\bleds?\b").is_match(t) || !rx(r"\b(?:resistors?|resistance|ohms?|current[- ]limit\w*)\b").is_match(t) { return None; }
     let mut v = volts(t);
     v.sort_by(|a, b| b.partial_cmp(a).unwrap());
     let supply = *v.first()?;
@@ -474,6 +475,7 @@ fn trace_width(t: &str) -> Option<String> {
 
 fn ohms_law(t: &str) -> Option<String> {
     if !rx(r"\b(?:ohm'?s law|how much (?:current|power|voltage)|what (?:current|power|voltage|resistance)|calculate|work out|figure out|how many (?:amps|watts|volts|ohms)|draw|dissipat\w*)\b").is_match(t) { return None; }
+    if converter_kind(t).is_some() || (rx(r"\bmosfets?\b").is_match(t) && load_amps(t).is_none() && !amps(t).is_empty()) { return None; }
     let (v, i, r, p) = (volts(t).first().copied(), amps(t).first().copied(), resistances(t).first().copied(), watts(t).first().copied());
     let (v, i, r, p) = match (v, i, r, p) {
         (Some(v), Some(i), _, _) => (v, i, v / i, v * i),
@@ -653,6 +655,197 @@ fn cap_energy(t: &str) -> Option<String> {
         eng(c, "F"), trim(v), eng(e, "J"), eng(c * v, "C"), if e >= 1.0 { " That is enough to burn or weld a screwdriver tip: discharge it through a resistor." } else { "" }))
 }
 
+/// A resistor the question names: "R1 240", "R2 = 1.5k", "10k feedback resistor".
+/// The name first wins, so "R1 240 ohm R2 1.5k" doesn't read 240 as R2.
+fn named_ohms(t: &str, name: &str) -> Option<f64> {
+    let value = r"(\d+(?:\.\d+)?)(?:\s*(kilohms?|megohms?|kilo|mega|meg|k|M)(\d+)?)?";
+    let read = |c: regex::Captures| -> Option<f64> {
+        let digits = match c.get(3) { Some(d) => format!("{}.{}", &c[1], d.as_str()), None => c[1].to_string() };
+        Some(digits.parse::<f64>().ok()? * match c.get(2).map(|p| p.as_str().to_lowercase()).as_deref() { Some(p) if p.starts_with('k') => 1e3, Some(_) => 1e6, None => 1.0 })
+    };
+    let resistor = r"(?:\s+resistors?)?(?:\s+(?:is|of|at)|\s*[=:])?";
+    rx(&format!(r"\b(?:{name})\b{resistor}\s*{value}")).captures(t).and_then(read)
+        .or_else(|| rx(&format!(r"\b{value}\s*(?:ohms?|Ω)?\s*(?:resistor\s+)?(?:for |as |as the |of )?(?:{name})\b")).captures(t).and_then(read))
+        .filter(|v| *v > 0.0)
+}
+
+/// The current a question puts through a part. A lone current is it; with several (a "30 A MOSFET
+/// at 5 A") only the one after "at", "carrying" and the like counts, and otherwise none does.
+fn load_amps(t: &str) -> Option<f64> {
+    let all: Vec<f64> = amps(t).into_iter().filter(|x| *x > 0.0).collect();
+    if all.len() <= 1 { return all.first().copied(); }
+    let c = rx(r"\b(?:at|carry\w*|switch\w*|driv\w*|conduct\w*|pass\w*|with)\s+(?:an? |about |around )?(\d+(?:\.\d+)?\s*(?:milli|m)?\s*(?:amps?|amperes?|a)\b)").captures(t)?;
+    amps(&c[1]).first().copied()
+}
+
+/// Op-amp gain from the two resistors. Without "inverting" or "non-inverting" both are given.
+fn opamp_gain(t: &str) -> Option<String> {
+    if !rx(r"\b(?:op[- ]?amps?|operational amplifiers?|(?:non[- ]?)?inverting (?:amp|amplifier|gain))\b").is_match(t) || !rx(r"\b(?:gain|amplif\w*|output|volts? out)\b").is_match(t) { return None; }
+    let r = resistances(t);
+    let rf = named_ohms(t, "feedback|rf");
+    let rin = named_ohms(t, "rg|rin|ri|input|to ground");
+    let (rf, rin, guess) = match (rf, rin) {
+        (Some(f), Some(g)) => (f, g, ""),
+        _ if r.len() != 2 => return None,
+        (Some(f), None) => (f, *r.iter().find(|x| !close(**x, f)).unwrap_or(&f), ""),
+        (None, Some(g)) => (*r.iter().find(|x| !close(**x, g)).unwrap_or(&g), g, ""),
+        _ => (r[0].max(r[1]), r[0].min(r[1]), " (taking the larger one as the feedback resistor)"),
+    };
+    let (non, inv) = (1.0 + rf / rin, rf / rin);
+    let db = |g: f64| trim((200.0 * g.log10()).round() / 10.0);
+    let non_s = format!("non-inverting gain is 1 + Rf / Rg, {} ({} dB)", trim(non), db(non));
+    let inv_s = format!("inverting gain is minus Rf / Rin, -{} ({} dB)", trim(inv), db(inv));
+    let kind = if rx(r"\bnon[- ]?inverting\b").is_match(t) { Some((non, non_s.clone())) } else if rx(r"\binverting\b").is_match(t) { Some((-inv, inv_s.clone())) } else { None };
+    let head = format!("op-amp with feedback resistor {} and the other resistor {}{guess}: ", ohms(rf), ohms(rin));
+    let Some((gain, said)) = kind else { return Some(format!("{head}{non_s}; {inv_s}.")) };
+    // With one voltage given it could be the input or the supply, so only a named input is used.
+    let input = rx(r"(\d+(?:\.\d+)?\s*(?:milli|m)?\s*(?:volts?|v))\s+(?:input|signal|in\b)|\b(?:input|signal)\s+(?:is |of |voltage (?:is |of )?)?(\d+(?:\.\d+)?\s*(?:milli|m)?\s*(?:volts?|v)\b)")
+        .captures(t).and_then(|c| c.get(1).or(c.get(2)).and_then(|m| volts(m.as_str()).first().copied()));
+    let out = input.map(|v| format!(" With {} in, the output is {} times {} = {}, as long as the supply rails allow it.", eng(v, "V"), eng(v, "V"), trim(gain), eng(v * gain, "V"))).unwrap_or_default();
+    Some(format!("{head}{said}.{out}"))
+}
+
+/// LM317: the output its resistors set, the resistor for a wanted output, or a constant current.
+fn lm317(t: &str) -> Option<String> {
+    if !rx(r"\blm\s?317\w*\b").is_match(t) { return None; }
+    if rx(r"\b(?:constant|fixed)[- ]current\b|\bcurrent (?:source|regulator|limit\w*)\b").is_match(t) {
+        let i = load_amps(t)?;
+        let r = 1.25 / i;
+        return Some(format!("LM317 as a constant current source of {}: one resistor from OUT to ADJ, 1.25 V divided by {} = {}, dissipating {} (choose a rating of at least twice that). It needs about 3 V more in than the load plus the 1.25 V.",
+            eng(i, "A"), eng(i, "A"), ohms(r), eng(1.25 * i, "W")));
+    }
+    if let (Some(r1), Some(r2)) = (named_ohms(t, "r1"), named_ohms(t, "r2")) {
+        let v = 1.25 * (1.0 + r2 / r1) + 50e-6 * r2;
+        return Some(format!("LM317 with R1 (OUT to ADJ) {} and R2 (ADJ to ground) {}: Vout is 1.25 times (1 + R2 / R1) plus about 50 µA times R2 = {} V. The input must be about 3 V higher.", ohms(r1), ohms(r2), trim(v)));
+    }
+    if !rx(r"\b(?:resistors?|r1|r2|set|adjust\w*)\b").is_match(t) { return None; }
+    let v = volts(t);
+    let vout = v.iter().cloned().fold(f64::MAX, f64::min);
+    if !(1..=2).contains(&v.len()) || !(1.3..=37.0).contains(&vout) { return None; }
+    let r1 = named_ohms(t, "r1").unwrap_or(240.0);
+    let exact = (vout - 1.25) / (1.25 / r1 + 50e-6);
+    let r2 = standard_near(exact, &E24);
+    Some(format!("LM317 set for {} V with R1 (OUT to ADJ) {}: R2 (ADJ to ground) works out to {}; the nearest standard value, {}, gives {} V. A 5 kΩ trimmer for R2 allows fine adjustment. The input must be about 3 V higher than the output.",
+        trim(vout), ohms(r1), ohms(exact), ohms(r2), trim(1.25 * (1.0 + r2 / r1) + 50e-6 * r2)))
+}
+
+/// Which switching converter the question is about: Some(true) boost, Some(false) buck.
+fn converter_kind(t: &str) -> Option<bool> {
+    if rx(r"\bbuck[- /]?boost\b|\b(?:linear|ldo|(?:lm)?78[lm]?\d\d|lm317)\b").is_match(t) { return None; }
+    let boost = rx(r"\b(?:boost|step[- ]?up) (?:converters?|regulators?|modules?|circuits?)\b").is_match(t);
+    let buck = rx(r"\b(?:buck|step[- ]?down) (?:converters?|regulators?|modules?|circuits?)\b").is_match(t);
+    if boost == buck { None } else { Some(boost) }
+}
+
+/// A buck or boost converter: duty cycle and input current. The input current depends on the real
+/// efficiency, so it is written without "=" and never used to call an answer wrong.
+fn converter(t: &str) -> Option<String> {
+    let boost = converter_kind(t)?;
+    let mut v = volts(t);
+    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    v.dedup();
+    if v.len() != 2 || v[0] <= 0.0 { return None; }
+    let (vin, vout) = if boost { (v[0], v[1]) } else { (v[1], v[0]) };
+    let duty = if boost { 1.0 - vin / vout } else { vout / vin };
+    let mut s = format!("{} converter from {} V to {} V: ideal duty cycle is {}, {}%.", if boost { "boost" } else { "buck" }, trim(vin), trim(vout),
+        if boost { "1 minus Vin / Vout" } else { "Vout / Vin" }, trim((duty * 1000.0).round() / 10.0));
+    // A stated input current isn't the load.
+    let input_given = rx(r"\binput (?:current|limit\w*)(?: is| of)? (?:about )?\d|\d\s*m?a(?:mps?)? (?:input|from the input|limit)\b").is_match(t);
+    if let Some(i) = load_amps(t).filter(|_| !input_given) {
+        let p = vout * i;
+        s.push_str(&format!(" At {} out it delivers {}; the input draws {} if it were perfect, about {} at a typical 90% efficiency, wasting about {} as heat.",
+            eng(i, "A"), eng(p, "W"), eng(p / vin, "A"), eng(p / 0.9 / vin, "A"), eng(p / 0.9 - p, "W")));
+    }
+    Some(s)
+}
+
+/// A MOSFET's conduction heat: I squared times its on resistance.
+fn mosfet_heat(t: &str) -> Option<String> {
+    if !rx(r"\b(?:mosfets?|r ?ds ?\(?(?:on)?\)?)(?:\b|\s|$)").is_match(t) || !rx(r"\b(?:heat\w*|hot|power|watts?|dissipat\w*|loss\w*|wast\w*)\b").is_match(t) { return None; }
+    let r = resistances(t).into_iter().find(|x| *x > 0.0 && *x < 10.0)?;
+    let i = load_amps(t)?;
+    let p = i * i * r;
+    let advice = if p * 1.5 <= 0.5 { "fine on the board's copper" } else if p * 1.5 <= 1.5 { "give a surface-mount part plenty of copper; a bare TO-220 copes" } else { "it needs a heatsink or a lower-resistance MOSFET" };
+    Some(format!("MOSFET carrying {} with {} on resistance: current squared times resistance = {}; on resistance rises about 1.5 times when hot, so plan for {}: {advice}. Use the datasheet's on resistance at your real gate voltage. Fast PWM adds switching losses on top.",
+        eng(i, "A"), ohms(r), eng(p, "W"), eng(p * 1.5, "W")))
+}
+
+fn asks_base_resistor(t: &str) -> bool {
+    rx(r"\bbase resistors?\b|\bresistors?\b.{0,20}\b(?:on|for|to|at) (?:the |its )?base\b").is_match(t)
+        && rx(r"\b(?:transistors?|bjts?|npn|pnp|darlington|2n\d{4}\w?|bc\d{3}\w?|tip\d{2,3}\w?|s8050|s8550|relay|pin|gpio)\b").is_match(t)
+}
+
+/// The base resistor for a transistor used as a switch: a tenth of the load current into the base.
+fn base_resistor(t: &str) -> Option<String> {
+    if !asks_base_resistor(t) { return None; }
+    let ic = load_amps(t)?;
+    let l = t.to_lowercase();
+    let pin = rx(r"(\d+(?:\.\d+)?)\s*v(?:olts?)?\s+(?:\w+\s+)?(?:gpio|pins?|logic|signal|output|arduino|esp\w*|pico|stm32|microcontroller|mcu)\b").captures(&l).and_then(|c| c[1].parse::<f64>().ok());
+    let v = volts(t);
+    let (drive, how) = if let Some(p) = pin { (p, "") }
+        else if rx(r"\b(?:esp32|esp8266|pico|rp2040|stm32|raspberry pi)\b").is_match(&l) { (3.3, " (its pins are 3.3 V)") }
+        else if rx(r"\b(?:arduino|attiny\w*|atmega\w*)\b").is_match(&l) { (5.0, " (taking 5 V pins)") }
+        else if v.len() == 1 && v[0] <= 5.5 { (v[0], "") }
+        else { return None };
+    if rx(r"\b(?:darlington|tip12\d)\b").is_match(&l) || drive <= 0.9 { return None; }
+    let ib = ic / 10.0;
+    let r = standard_near((drive - 0.7) / ib, &E12);
+    let got = (drive - 0.7) / r;
+    let warn = if got > 0.02 { " That is too much for most microcontroller pins (keep them under about 12 to 20 mA): use a logic-level MOSFET instead." } else { "" };
+    Some(format!("transistor switching {} from {} V{how}: for full saturation put about a tenth of that, {}, into the base; ({} minus 0.7 V) divided by {} is {}, so a {} base resistor, giving about {}.{warn} Add a flyback diode across a relay, motor or solenoid.",
+        eng(ic, "A"), trim(drive), eng(ib, "A"), trim(drive), eng(ib, "A"), ohms((drive - 0.7) / ib), ohms(r), eng(got, "A")))
+}
+
+/// The series resistor for a zener reference: it carries the load plus a few milliamps for the zener.
+fn zener_resistor(t: &str) -> Option<String> {
+    if !rx(r"\bzeners?\b").is_match(t) || !rx(r"\b(?:resistors?|resistance|ohms?)\b").is_match(t) || !resistances(t).is_empty() { return None; }
+    let mut v = volts(t);
+    v.sort_by(|a, b| b.partial_cmp(a).unwrap());
+    v.dedup();
+    if v.len() != 2 || v[1] <= 0.0 { return None; }
+    let load = load_amps(t);
+    let total = load.unwrap_or(0.0) + 0.005;
+    let exact = (v[0] - v[1]) / total;
+    let r = standard_near(exact, &E24);
+    let i = (v[0] - v[1]) / r;
+    let carries = match load { Some(a) => format!("{} of load plus 5 mA for the zener", eng(a, "A")), None => "5 mA for the zener and no load, as none was given (add the load's current to it)".into() };
+    Some(format!("zener series resistor from {} V to {} V, carrying {carries}: ({} minus {}) divided by {} is {}, so use about {}. The resistor dissipates {}, so use {}; with the load removed the zener dissipates {}, so rate it for at least twice that. At the lowest input voltage the zener still needs a few milliamps.",
+        trim(v[0]), trim(v[1]), trim(v[0]), trim(v[1]), eng(total, "A"), ohms(exact), ohms(r), eng(i * (v[0] - v[1]), "W"), resistor_watts(i * (v[0] - v[1])), eng(i * v[1], "W")))
+}
+
+/// How long a capacitor takes to charge or discharge through a resistor to a given voltage.
+fn charge_time(t: &str) -> Option<String> {
+    let discharge = rx(r"\b(?:discharg\w*|drain\w*|bleed\w*)\b").is_match(t);
+    if !discharge && !rx(r"\bcharg\w*\b").is_match(t) || !rx(r"\b(?:how long|time|how fast|seconds?)\b").is_match(t) { return None; }
+    let c = *farads(t).iter().find(|x| **x > 0.0)?;
+    // "through 10k" is a resistance even without the word resistor.
+    let r = resistances(t).first().copied().or_else(|| named_ohms(t, "through|through a|via|via a")).filter(|x| *x > 0.0)?;
+    let mut v = volts(t);
+    v.sort_by(|a, b| b.partial_cmp(a).unwrap());
+    v.dedup();
+    if v.len() != 2 || v[1] <= 0.0 { return None; }
+    let (hi, lo) = (v[0], v[1]);
+    let tau = r * c;
+    Some(if discharge {
+        format!("discharging {} through {} from {} V to {} V: the time constant is {}, and the time is R times C times ln({} / {}) = {}.", eng(c, "F"), ohms(r), trim(hi), trim(lo), eng(tau, "s"), trim(hi), trim(lo), eng(tau * (hi / lo).ln(), "s"))
+    } else {
+        format!("charging {} from empty through {} to {} V on a {} V supply: the time constant is {}, and the time is minus R times C times ln(1 minus {} / {}) = {}.", eng(c, "F"), ohms(r), trim(lo), trim(hi), eng(tau, "s"), trim(lo), trim(hi), eng(-tau * (1.0 - lo / hi).ln(), "s"))
+    })
+}
+
+/// Reactance of one capacitor or inductor at a frequency.
+fn reactance(t: &str) -> Option<String> {
+    if !rx(r"\b(?:reactance|impedance)\b").is_match(t) || rx(r"\b(?:characteristic|trace|controlled|differential)\b").is_match(t) { return None; }
+    let f = *quantities(t, r"(?:[Hh][Zz]\b|[Hh]ertz\b)").iter().find(|x| **x > 0.0)?;
+    let c = farads(t).into_iter().find(|x| *x > 0.0);
+    let l = henries(t).into_iter().find(|x| *x > 0.0);
+    match (c, l) {
+        (Some(c), None) => Some(format!("a {} capacitor at {}: reactance is 1 / (2 pi f C) = {}.", eng(c, "F"), eng(f, "Hz"), ohms(1.0 / (2.0 * PI * f * c)))),
+        (None, Some(l)) => Some(format!("a {} inductor at {}: reactance is 2 pi f L = {}.", eng(l, "H"), eng(f, "Hz"), ohms(2.0 * PI * f * l))),
+        _ => None,
+    }
+}
+
 /// Board and wire units: mil, inch, millimetre, copper weight, wire gauge.
 fn conversions(t: &str) -> Option<String> {
     let l = t.to_lowercase();
@@ -760,7 +953,11 @@ pub fn has_values(reply: &str) -> bool {
 pub fn calculation(question: &str) -> Option<String> {
     let t = own(question);
     let t = t.as_str();
-    crystal_caps(t).or_else(|| lc_resonance(t)).or_else(|| timer_555(t)).or_else(|| codes(t)).or_else(|| led_resistor(t)).or_else(|| combine(t))
+    // The named circuits go first: a base resistor for an LED strip is no LED resistor, and a buck
+    // regulator makes none of a linear regulator's heat.
+    base_resistor(t).or_else(|| converter(t)).or_else(|| lm317(t)).or_else(|| opamp_gain(t)).or_else(|| mosfet_heat(t)).or_else(|| zener_resistor(t))
+        .or_else(|| charge_time(t)).or_else(|| reactance(t))
+        .or_else(|| crystal_caps(t)).or_else(|| lc_resonance(t)).or_else(|| timer_555(t)).or_else(|| codes(t)).or_else(|| led_resistor(t)).or_else(|| combine(t))
         .or_else(|| divider(t)).or_else(|| regulator_heat(t)).or_else(|| battery_life(t)).or_else(|| wire_drop(t)).or_else(|| cap_energy(t))
         .or_else(|| rc(t)).or_else(|| trace_width(t)).or_else(|| conversions(t)).or_else(|| ohms_law(t))
 }
@@ -1012,3 +1209,67 @@ mod new_calculators {
     }
 }
 
+
+#[cfg(test)]
+mod bench_calculators {
+    use super::{calculation, check_numbers, NumberCheck};
+
+    /// Each expected value was worked out by hand from the textbook formula.
+    #[test]
+    fn named_circuits() {
+        for (q, wants) in [
+            // 12 to 5 V at 2 A: 10 W out, 0.833 A in if perfect, 0.926 A at 90%.
+            ("buck regulator from 12V to 5V at 2 amps, how much current does it draw", &["duty cycle is Vout / Vin, 41.7%", "833.333 mA", "925.926 mA"][..]),
+            ("boost converter from 5V to 12V at 1 amp, how much current does it draw from the input", &["58.3%", "2.4 A", "2.667 A"]),
+            ("what base resistor for a 2N2222 switching a 200 mA LED strip from a 3.3V ESP32 pin", &["(3.3 minus 0.7 V) divided by 20 mA is 130 Ω", "a 120 Ω base resistor", "too much for most"]),
+            ("what base resistor for an NPN transistor switching a 12V relay at 70 mA from an Arduino", &["from 5 V", "614.286 Ω", "a 560 Ω base"]),
+            ("what is the gain of a non-inverting op amp with a 10k feedback resistor and 1k to ground", &["Rf / Rg, 11 (20.8 dB)"]),
+            ("inverting op amp with 1k input resistor and 47 kilohms feedback, what's the gain", &["-47 (33.4 dB)"]),
+            ("inverting op-amp, 10k feedback and 20k input resistor, output for a 2V input", &["-0.5", "= -1 V"]),
+            ("op amp gain with 100k and 10k", &["non-inverting gain is 1 + Rf / Rg, 11", "-10 (20 dB)"]),
+            ("LM317 with R1 240 ohms and R2 1.5k, what output voltage", &["= 9.13"]),
+            ("lm317 output with a 240 ohm R1 and a 720 ohm R2", &["= 5.036 V"]),
+            ("what resistors for an LM317 to get 5V", &["works out to 713.154 Ω", "680 Ω, gives 4.826 V", "240 Ω"]),
+            ("lm317 constant current source for 350 mA", &["= 3.571 Ω", "437.5 mW"]),
+            ("how much power does a MOSFET with 20 milliohms dissipate at 10 amps", &["= 2 W", "3 W"]),
+            ("how hot will a 30A mosfet with 10 mΩ on resistance get carrying 5A", &["= 250 mW"]),
+            ("what resistor for a 5.1V zener from 12V with a 10 mA load", &["divided by 15 mA is 460 Ω", "470 Ω"]),
+            // 1 s time constant; minus ln(0.4) = 0.916.
+            ("how long does a 100uF capacitor take to charge to 3V through 10k from 5V", &["= 916.291 ms"]),
+            ("how long to discharge a 1000uF capacitor from 50V to 5V through a 1k resistor", &["= 2.303 s"]),
+            ("what is the reactance of a 100nF capacitor at 1 kHz", &["= 1.592 kΩ"]),
+            ("impedance of a 10uH inductor at 100 kHz", &["= 6.283 Ω"]),
+        ] {
+            let s = calculation(q).unwrap_or_default();
+            for w in wants { assert!(s.contains(w), "{q}\n  wanted {w}\n  got {s}"); }
+            assert!(super::is_electronics(q, &[]), "not seen as electronics: {q}");
+        }
+    }
+
+    /// Too little said, or another kind of question: no sum beats a wrong one.
+    #[test]
+    fn unclear_questions_get_no_sum() {
+        for q in ["buck regulator at 2 amps, is that too hot", "should I use a buck converter or a boost converter with 5V and 12V at 1 A",
+            "how much power does a 30A mosfet rated 10 milliohms and 55A peak waste", "what base resistor for a 2N2222", "is an LM317 any good",
+            "which op amp has low noise", "the bass player needs a boost", "how long does my phone take to charge", "what is the impedance of my headphones"] {
+            assert!(calculation(q).is_none(), "{q}: {:?}", calculation(q));
+        }
+        // The linear sums still work.
+        assert!(calculation("my linear regulator takes 12 V down to 5 V at 1 A, how much heat, or would a buck converter be better").unwrap().contains("= 7 W"));
+    }
+
+    /// Estimates and free choices never call a sound answer wrong; single right answers are checked.
+    #[test]
+    fn only_exact_results_correct_an_answer() {
+        for (q, a) in [
+            ("buck regulator from 12V to 5V at 2 amps, how much current does it draw", "About 0.98 amps at 85 percent efficiency."),
+            ("what base resistor for an NPN transistor switching a 12V relay at 70 mA from an Arduino", "Use a 1k resistor."),
+            ("what resistors for an LM317 to get 5V", "Use 120 ohms and 360 ohms."),
+            ("what resistor for a 5.1V zener from 12V with a 10 mA load", "Use 330 ohms."),
+        ] { assert_eq!(check_numbers(q, a, &calculation(q).unwrap()), NumberCheck::Silent, "{q}"); }
+        let q = "how much power does a MOSFET with 20 milliohms dissipate at 10 amps";
+        let calc = calculation(q).unwrap();
+        assert_eq!(check_numbers(q, "It dissipates 2 watts.", &calc), NumberCheck::Agrees);
+        assert_eq!(check_numbers(q, "It dissipates 20 watts.", &calc), NumberCheck::Differs("2 W".into()));
+    }
+}
